@@ -2296,6 +2296,23 @@
       const heads = Array.from(t.querySelectorAll('thead th')).map(th => th.textContent.trim()); t.classList.add('rt');
       t.querySelectorAll('tbody tr').forEach(tr => Array.from(tr.children).forEach((td, i) => { if (heads[i] && td.tagName === 'TD' && !td.getAttribute('colspan')) td.dataset.l = heads[i]; }));
     });
+    layoutStacked(root);
+  }
+  /* 카드형 표 배치: 칸마다 실제 내용 폭(항목명+값)을 재서 짧으면 「항목명 …… 값」 한 줄(2~3열), 길면 행 전체 폭(항목명 위·내용 아래).
+     읽기 1회(측정) → 쓰기 1회(배치)로 나눠 레이아웃 재계산을 최소화한다 */
+  function layoutStacked(root) {
+    const ts = [...root.querySelectorAll('table.rt')]; if (!ts.length) return;
+    ts.forEach(t => t.classList.add('rtm'));
+    const meas = ts.map(t => ({ t, W: t.clientWidth, cells: [...t.querySelectorAll('tbody tr')].flatMap(tr => [...tr.children].slice(1).filter(td => td.tagName === 'TD' && !td.getAttribute('colspan')).map(td => [td, td.offsetWidth])) }));
+    ts.forEach(t => t.classList.remove('rtm'));
+    for (const { t, W, cells } of meas) {
+      if (!W || !cells.length) continue; const GAP = 16, ws = cells.map(c => c[1]).sort((a, b) => a - b), p90 = ws[Math.floor(ws.length * 0.9)] || 0;
+      const cols = p90 + GAP <= W / 3 ? 3 : 2, cw = (W - GAP * (cols - 1)) / cols; t.style.setProperty('--rtc', cols);
+      for (const [td, w] of cells) td.classList.toggle('wide', w > cw), td.classList.toggle('kv', w <= cw);
+      t.querySelectorAll('tbody tr').forEach(tr => { const f = tr.firstElementChild, n = f && f.nextElementSibling;   // 순위처럼 짧은 첫 칸(3자 이하)은 다음 칸 앞에 붙여 보여 준다(칸 하나를 통째로 쓰면 이름이 오른쪽으로 밀림)
+        if (f && n && f.tagName === 'TD' && n.tagName === 'TD' && !f.getAttribute('colspan') && !n.querySelector('.rkn') && f.textContent.trim() && f.textContent.trim().length <= 3 && !f.querySelector('img, svg, button, input, select')) {
+          const sp = document.createElement('b'); sp.className = 'rkn'; sp.textContent = f.textContent.trim(); n.prepend(sp); f.classList.add('rkh'); n.classList.remove('kv'); n.classList.add('rkc'); } });
+    }
   }
   const INNER_SEL = '.tablewrap, .plist, .neg-panel, .neg-chat, .mbody, .sheet, .modal-bg, [style*="overflow-y"]';
   function snapInner(root) {
