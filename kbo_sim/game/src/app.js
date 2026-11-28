@@ -627,10 +627,10 @@
     const S = L.S, rows = TEAMS.map(t => ({ t, v: L.cbtPreview(t), fee: (S.cbt.fees || {})[t] || 0 })).sort((a, b) => b.v.pay - a.v.pay), cap = rows[0].v.cap;
     const last = (S.cbt.log || []).filter(x => x.team === U()).slice(-3).reverse();
     const ex = L.cbtExc(U()), el = L.players(U()).filter(p => L.excEligible(p, U())).sort((a, b) => L.cbtVal(b) - L.cbtVal(a)), g = L.capGrowth();
-    const capHtml = `<label class="row small" style="gap:6px;margin:6px 0"><input type="checkbox" data-act="allowOver" ${S.cbt && S.cbt.allowOver ? 'checked' : ''}><b>상한 초과 영입 허용</b> <span class="muted">(기본 꺼짐 — 켜지 않으면 FA 영입으로 상위 40명 합계가 상한을 넘는 계약은 예산이 남아도 막힙니다. 1~2년 상한을 깨고 우승에 도전할 때만 켜세요)</span></label>`;
-    const excHtml = `<div class="small" style="margin:6px 0"><b>래리 버드 룰(예외 선수)</b>: 우리 구단에 7시즌 이상 소속(등록)한 선수 1명을 지정하면 그 선수 보수(계약금·옵션 포함)의 50%가 상위 40명 합계에서 제외됩니다(KBO 2027~). 현재 ${ex ? `<b>${esc(ex.ko)}</b> (보수 ${L.cbtVal(ex).toFixed(1)}억 → ${(L.cbtVal(ex) / 2).toFixed(1)}억 제외, 소속 ${ex.tn}시즌)${S.cbt.excManual && S.cbt.excManual[U()] ? '' : ' · 자동 지정'}` : '지정 가능한 선수 없음'}.
-      ${el.length ? `<select data-sel="excsel">${el.slice(0, 40).map(p => `<option value="${p.id}" ${ex && ex.id === p.id ? 'selected' : ''}>${esc(p.ko)} · ${L.cbtVal(p).toFixed(1)}억 · ${p.tn}시즌</option>`).join('')}</select> <button class="sm" data-act="setExc">지정</button>` : ''}</div>
-      <div class="small" style="margin:6px 0">2029년 이후 상한·하한 인상률 가정(공식 확정은 2028년까지 매년 5%): <select data-sel="capg">${[0, 0.03, 0.05, 0.07].map(v => `<option value="${v}" ${Math.abs(g - v) < 1e-9 ? 'selected' : ''}>${v === 0 ? '동결' : '+' + Math.round(v * 100) + '%/년'}</option>`).join('')}</select> <span class="muted">(2029 상한 ${L.cbtCap(2029).toFixed(1)}억 · 2032 ${L.cbtCap(2032).toFixed(1)}억)</span></div>`;
+    const capHtml = `<div class="setrow"><label class="row small" style="gap:6px;margin:0"><input type="checkbox" data-act="allowOver" ${S.cbt && S.cbt.allowOver ? 'checked' : ''}><b>상한 초과 영입 허용</b></label><span class="small muted">꺼짐이면 상한을 넘기는 FA 계약을 막습니다</span>${moreTip('기본 꺼짐 — 켜지 않으면 FA 영입으로 상위 40명 합계가 상한을 넘는 계약은 예산이 남아도 막힙니다. 1~2년 상한을 깨고 우승에 도전할 때만 켜세요.')}</div>`;
+    const excHtml = `<div class="setrow"><div class="small"><b>래리 버드 룰</b> · 7시즌 이상 뛴 1명의 보수 50%를 합계에서 제외 — ${ex ? `현재 <b>${esc(ex.ko)}</b> ${(L.cbtVal(ex) / 2).toFixed(1)}억 제외${S.cbt.excManual && S.cbt.excManual[U()] ? '' : ' (자동)'}` : '지정 가능한 선수 없음'}</div>
+      ${el.length ? `<div class="row" style="gap:6px;margin-top:4px"><select data-sel="excsel">${el.slice(0, 40).map(p => `<option value="${p.id}" ${ex && ex.id === p.id ? 'selected' : ''}>${esc(p.ko)} · ${L.cbtVal(p).toFixed(1)}억 · ${p.tn}시즌</option>`).join('')}</select><button class="sm" data-act="setExc">지정</button></div>` : ''}${moreTip(`우리 구단에 7시즌 이상 소속(등록)한 선수 1명을 지정하면 그 선수 보수(계약금·옵션 포함)의 50%가 상위 40명 합계에서 제외됩니다(KBO 2027~).${ex ? ` 현재 ${esc(ex.ko)}: 보수 ${L.cbtVal(ex).toFixed(1)}억 → ${(L.cbtVal(ex) / 2).toFixed(1)}억 제외, 소속 ${ex.tn}시즌.` : ''}`)}</div>
+      <div class="setrow"><div class="row small" style="gap:6px;flex-wrap:wrap"><b>2029년~ 상한 인상률</b> <span class="muted">⚠ 가정</span><select data-sel="capg">${[0, 0.03, 0.05, 0.07].map(v => `<option value="${v}" ${Math.abs(g - v) < 1e-9 ? 'selected' : ''}>${v === 0 ? '동결' : '+' + Math.round(v * 100) + '%/년'}</option>`).join('')}</select><span class="muted">2029 ${L.cbtCap(2029).toFixed(1)}억 · 2032 ${L.cbtCap(2032).toFixed(1)}억</span></div>${moreTip('공식 확정은 2028년까지 매년 5% 인상입니다. 2029년 이후 상한·하한 인상률은 정해지지 않아 가정으로 고릅니다.')}</div>`;
     return `<div class="card"><h2>팀 연봉 현황 (경쟁균형세)</h2><div class="small muted">연봉 상위 40명 합계(신인·외국인 제외). 상한 ${cap.toFixed(1)}억 초과 시 초과분의 30%(2회 연속 50%, 3회 연속 100%)를 야구발전기금으로 내고, 3회 연속이면 다음 드래프트 1라운드 지명이 9단계 내려갑니다. 2027년부터 하한 ${L.cbtFloor(Math.max(2027, S.year)).toFixed(1)}억 미달 시에도 같은 비율로 납부합니다. 시즌 종료 시 정산합니다.</div>${capHtml}${excHtml}
       <div class="tablewrap"><table><thead><tr><th class="l">팀</th><th>상위 40 합계</th><th class="l">상한 대비</th><th>상태</th><th class="hm">누적 기금</th></tr></thead><tbody>${rows.map(r => `<tr class="${r.t === U() ? 'me' : ''}"><td class="l">${teamTag(r.t)}</td><td class="n">${r.v.pay}</td><td class="l"><div class="bar"><i style="width:${Math.min(100, r.v.pay / cap * 100)}%"></i></div></td><td>${r.v.kind === 'over' ? '<span class="chip warn">초과</span>' : r.v.kind === 'under' ? '<span class="chip warn">하한 미달</span>' : '<span class="chip in">정상</span>'}</td><td class="n hm">${r.fee ? r.fee.toFixed(1) + '억' : '-'}</td></tr>`).join('')}</tbody></table></div>
       ${last.length ? `<div class="small muted">내 팀 정산 기록: ${last.map(x => `${x.year} ${x.pay}억 ${x.kind === 'over' ? `초과 ${x.n}회차 기금 ${x.fee}억${x.drop ? ' · 지명 9단계 하락' : ''}` : x.kind === 'under' ? `미달 ${x.n}회차 기금 ${x.fee}억` : '정상'}`).join(' / ')}</div>` : ''}</div>`;
@@ -884,6 +884,7 @@
       <div class="card"><h2>${KO[T.team]} 선수 (영입)</h2><div class="tablewrap" style="max-height:480px;overflow-y:auto"><table>${th}<tbody>${theirs.map(p => playerRow(p, T.get.has(p.id), 'tget')).join('')}</tbody></table></div></div></div>`;
   }
   const f1 = x => (Math.round(x * 10) / 10).toFixed(1);
+  const moreTip = full => `<details class="dmore"><summary>자세히</summary><div class="dfull small muted">${full}</div></details>`;   // 설명 원문(근거·가정)은 접어서 보존
   /* ---- 보직(30세 이상 투수) ---- */
   function roleBlock(p) {
     if (p.team !== U() || p.type !== 'P' || p.age < 30) return '';
@@ -2287,6 +2288,58 @@
       <div class="tablewrap" style="margin-top:6px"><table><thead><tr><th class="l">순번</th><th class="l">선수</th><th>보드</th><th>OVR(추정)</th><th class="l">성장 상한(추정)</th><th class="l">평가</th></tr></thead><tbody>${r.mine.map(x => `<tr class="click" data-act="player" data-a="${x.id}"><td class="l n">${x.round}R · ${x.pick}</td><td class="l"><b>${esc(x.name)}</b></td><td class="n">${x.rank === null ? '-' : x.rank + '위'}</td><td class="n">${x.est ? x.est.o : '-'}</td><td class="l small">${x.est ? `${x.est.ceil}±${x.est.sd}` : '-'}</td><td class="l">${x.kind ? rxChip({ kind: x.kind, label: { steal: '스틸', reach: '이른 지명', fair: '예상 범위' }[x.kind], text: '' }) : ''}</td></tr>`).join('')}</tbody></table></div>
       <div class="small muted" style="margin-top:6px">입단 후 성장은 훈련 센터의 유망주 노트와 연말 성장 공개에서 이어서 볼 수 있습니다.</div></div>`;
   }
+  /* ---------------- 긴 설명 요약 ----------------
+     카드의 긴 설명(규칙·가정·출처)은 한 줄 요약만 보이고, 원문은 「자세히」를 펼치면 그대로 보인다(근거·⚠ 가정 표시는 지우지 않는다).
+     요약 속 숫자는 원문에서 뽑아 쓴다(원문과 어긋나지 않게). 입력 요소가 든 설명은 자동으로 접지 않는다(조작이 숨겨지지 않게) */
+  const pick = (t, re, i = 1) => { const m = t.match(re); return m ? m[i] : ''; };
+  const DESC = [
+    ['프로젝트 5개 × 3단계', '시설 5개 × 3단계 · 한 번에 1단계 착공 → 다음 개막에 완공 · 수치는 모두 게임 균형용 가정 ⚠'],
+    ['2025 감사보고서·보도 기준 매출', t => ['매출 ' + pick(t, /매출 ([\d.,-]+억)/), '영업이익 ' + pick(t, /영업이익 ([\d.,-]+억)/), pick(t, /좌석 ([\d,]+석)/), '객단가 ' + pick(t, /객단가 ([\d,]+원)/)].filter(x => !/ $/.test(x) && x).join(' · ') + ' (2025 감사보고서·보도)'],
+    ['스카우트를 고용하고', '관심 후보를 정규시즌 중 매주 관찰해 성장 상한 추정 오차를 줄입니다 · 스카우트가 많을수록 정확'],
+    ['능력치 등급 S≥75', '등급 S≥75 · A≥65 · B≥55 · C≥45 · D≥35 · 굵은 등급 = 전문 분야 · 능력치는 가상 값 ⚠'],
+    ['수입 = 입장', t => `수입 = 입장 + 모기업 후원 + 중계권${pick(t, /구단당 (\d+억)/) ? '(' + pick(t, /구단당 (\d+억)/) + ')' : ''} + MD · 비용 = 보수 + 운영비 + 기금`],
+    ['† 두산은', '† 구단마다 공시 방식이 달라 일부 항목은 추정 분류입니다'],
+    ['* 모기업 지원 의존도', t => `* 모기업 지원 의존도: 10개 구단 합산 약 ${pick(t, /합산 약 (\d+%)/)} (구단별 비율은 자세히)`],
+    ['포스트시즌: 입장수입', '포스트시즌 배당: 입장수입에서 운영비를 뺀 재원을 순위별로 분배 · 우승 시 모기업 보너스(포상 비율 가정)'],
+    ['켜면 관심 목록과 상관없이', '켜면 아래 분류 전체를 매주 자동 관찰합니다(유망·불확실한 후보부터, 스카우트끼리 분산)'],
+    ['시즌이 끝나면 외국인 선수 시장', t => `시즌 뒤 외국인 시장에 나올 가상 후보 · 관찰하면 진짜 가치를 미리 압니다${pick(t, /(관심 \d+명 · 주간 관찰 \d+건)/) ? ' · ' + pick(t, /(관심 \d+명 · 주간 관찰 \d+건)/) : ''}`, /^\d{4} 시즌이 끝나면 외국인/],
+    ['선수 한 명이 80일간', '80일간 폼·구종 다듬기 → 성공 시 영구 보너스, 실패 시 20일 컨디션 저하 (확률 가정 ⚠)'],
+    ['선수단 보수는 현재 계약', '선수단 보수만 게임 값이고 나머지는 2025 영업비용 기준 고정비입니다'],
+    ['자리를 누른 뒤 후보를', '자리 → 후보를 누르면 교체 · 선발은 4일 휴식 · 불펜은 상황별 자동 투입'],
+    ['연봉 상위 40명 합계', t => `상위 40명(신인·외국인 제외) 합계가 상한 ${pick(t, /상한 ([\d.]+억)/)} 초과 또는 하한 ${pick(t, /하한 ([\d.]+억)/)} 미달이면 기금 납부 · 시즌 종료 시 정산`],
+    ['지금 시즌이 끝나면 받는', t => `지금 시즌이 끝나면 받는 선수 · 규정 ${pick(t, /규정 ([^(]+?)\(/).trim()} · 득점 기여로 계산(실제는 기자 투표)`],
+    ['대표는 KBO 선수 중', '포지션별 가치 상위로 선발 · 올림픽 3위 이상·AG 금메달이면 병역 특례 · 전력은 가정 ⚠'],
+    ['세부 능력을 같은 유형', '리그 평균보다 가장 뒤처진 능력을 골라 개별 훈련 시작 · 30세 이하일수록 효과 큼'],
+    ['가치는 능력치·나이·잠재력', t => `시장 가치 기준 · 상대는 ${pick(t, /보통 (\d+%) 이상/) || '12%'}+ 차액 요구 · 시즌 중 ${pick(t, /(\d+)일차까지/) || 110}일차까지 · 영입 선수는 2군 합류`],
+    ['차기 WBC', '차기 WBC는 2030년 3월 · 20개국 · 한국 도쿄 조로 가정 ⚠'],
+    ['시설에 투자하면', '시설 투자 → 몇 시즌에 걸쳐 훈련·부상·스카우팅·육성·관중 보정 · 비용은 올해 손익에 반영'],
+    ['열 머리를 누르면', '열 머리를 눌러 정렬 · 엔진이 집계하는 정규시즌 항목만 표시'],
+    ['타순을 누르면 선택', '타순 → 다른 타순(맞바꿈) 또는 후보(교체) · ⠿를 끌어 순서 변경'],
+    ['포수·내야수·외야수·지명타자', '포지션·보직별 집중 분야와 강도 설정 · 우선순위: 개별 > 그룹 > 팀'],
+    ['빈볼 시비', '악연이 쌓이면(열기 15 이상) 라이벌 · 라이벌전 승패로 팀 컨디션 ±1'],
+    ['제공받은 자료 기준입니다(원출처', '제공 자료 기준(원출처 미대조) · 실제 건립비는 게임 재정 밖'],
+    ['실제 효과(제공 자료)', '실제 효과(제공 자료): 부상 복귀 단축 · 콜업 적응 · 3~5년 뒤 육성 효과'],
+    ['드래프트가 끝나면 스카우트가', '드래프트 뒤 추정 정확도 정산(평균 오차 ≤7 우수 · ≤10 보통, 기준 가정 ⚠)'],
+    ['부상자는 1군에 등록할 수 없습니다', '부상자는 1군 등록 불가 · 복귀일이 지나면 2군 대기 → 직접 1군 등록'],
+    ['시즌 종료 시 신뢰도 변화', t => `신뢰도: 우승 +12 · 가을야구 +3 · 하위권 −3~−6 · 흑자 +2${pick(t, /(예상 손익 [+−-]?[\d.]+억)/) ? ' · ' + pick(t, /(예상 손익 [+−-]?[\d.]+억)/) : ''}`],
+    ['기본 50에서 시작합니다', '62 이상이면 전원 컨디션 +1 · 35 이하면 −1 (임계값 가정 ⚠)'],
+    ['장기 목표', t => `장기 목표 ${(t.match(/\d+년 안에/g) || []).length}개 중 선택 · 달성 시 신뢰도·평판 보상, 실패 시 감점(조건은 자세히)`, /^\d+년 안에 .*달성 시 이사회 신뢰도/],
+    ['훈련은 시즌 중 매일 누적', '훈련은 매일 쌓여 연말 성장에 곱해집니다 · 집중 능력이 더 빨리 성장 · 언제든 변경 가능'],
+    ['우리 구단(게임 데이터): 평균', t => `관중 점유율 ${pick(t, /= ([\d.]+%)/)} (리그 평균 ${pick(t, /리그 평균 ([\d.]+%)/)}) · 높을수록 팬 경험 투자의 관중 효과가 줄어듭니다`],
+    ['가격을 올리면 객단가가', t => `가격↑ → 객단가↑·관중↓(탄력성 0.6, 가정 ⚠) · 다음 경기부터 적용 · 현재 ${pick(t, /평균 관중 ([\d,]+명)/)} / ${pick(t, /좌석 ([\d,]+)/)}석`],
+    ['승부사: 포스트시즌', '성격에 따라 컨디션·불만·면담 효과가 달라지고 트레이드 요청·갈등 이벤트가 생깁니다'],
+    ['핵심은 FA 여유자금', 'FA 여유자금이 영입·위약금을 결정 · 손익과 성적이 이사회 신뢰도 → 다음 시즌 예산을 바꿉니다'],
+  ];
+  function summarizeDesc(root) {
+    root.querySelectorAll('main .card p, main .card .small.muted, main .card .help, main p.help, main .card > div.small').forEach(e => {
+      if (e.closest('table, .dmore, .dsumw') || e.querySelector('p, .small.muted, button, select, input, textarea, details')) return;
+      const t = (e.textContent || '').replace(/\s+/g, ' ').trim(); if (t.length < 90) return;   // innerText는 레이아웃을 강제하므로 쓰지 않는다
+      const d = DESC.find(x => (x[2] ? x[2].test(t) : false) || t.startsWith(x[0])); if (!d) return;
+      const sum = typeof d[1] === 'function' ? d[1](t) : d[1]; if (!sum) return;
+      const w = document.createElement('div'); w.className = (e.className || '') + ' dsumw'; const st = e.getAttribute('style'); if (st) w.setAttribute('style', st);
+      w.innerHTML = `<span class="dsum">${esc(sum)}</span>${moreTip(e.innerHTML)}`; e.replaceWith(w);
+    });
+  }
   /* ---------------- 렌더 ---------------- */
   /* 휴대폰(≤560px)에서 가로로 넘치는 표는 행을 카드처럼 쌓아 보여준다(좌우 스크롤 제거). 열 이름은 셀 앞에 라벨로 붙는다 */
   function stackTables(root) {
@@ -2317,11 +2370,13 @@
   const INNER_SEL = '.tablewrap, .plist, .neg-panel, .neg-chat, .mbody, .sheet, .modal-bg, [style*="overflow-y"]';
   function snapInner(root) {
     const sc = [...root.querySelectorAll(INNER_SEL)].map((e, i) => e.scrollTop > 0 || e.scrollLeft > 0 ? [i, e.scrollTop, e.scrollLeft] : null).filter(Boolean);
-    return { sig: [ui.screen, ui.modal, ui.mtab, ui.market, ui.faTab, ui.negOpen, ui.storyTab].join('|'), sc, n: root.querySelectorAll(INNER_SEL).length, det: [...root.querySelectorAll('details')].map(d => d.open) };
+    return { sig: [ui.screen, ui.modal, ui.mtab, ui.market, ui.faTab, ui.negOpen, ui.storyTab].join('|'), sc, n: root.querySelectorAll(INNER_SEL).length, det: detKeys(root).map(([d, k]) => [k, d.open]) };
   }
+  function detKeys(root) {   // details 고유 키: 접기 묶음은 data-fold, 「자세히」는 요약 문구, 나머지는 같은 종류 안에서의 순번
+    const seen = {}; return [...root.querySelectorAll('details')].map(d => { let k = d.dataset.fold ? 'f:' + d.dataset.fold : d.classList.contains('dmore') ? 'm:' + ((d.previousElementSibling && d.previousElementSibling.textContent) || (d.closest('.setrow, .dsumw') || d.parentElement).textContent.slice(0, 40)) : 'x:' + (d.className || '') + ':' + ((d.querySelector('summary') || {}).textContent || '').slice(0, 30); seen[k] = (seen[k] || 0) + 1; return [d, k + '#' + seen[k]]; }); }
   function restoreInner(root, k) {
     if (!k || k.sig !== [ui.screen, ui.modal, ui.mtab, ui.market, ui.faTab, ui.negOpen, ui.storyTab].join('|')) return; const els = [...root.querySelectorAll(INNER_SEL)]; if (els.length === k.n) for (const [i, v, x] of k.sc) { if (!els[i].classList.contains('neg-chat')) { els[i].scrollTop = v; if (x) els[i].scrollLeft = x; } }
-    const ds = [...root.querySelectorAll('details')]; if (ds.length === k.det.length) ds.forEach((d, i) => { d.open = k.det[i]; });
+    const m = new Map(k.det); for (const [d, key] of detKeys(root)) if (m.has(key)) d.open = m.get(key);   // 순서 번호가 아니라 키로 복원(요약 「자세히」가 생기거나 없어져도 다른 묶음의 열림 상태가 엇갈리지 않게)
   }
   function render() {
     const root = $('#root'); applyTheme();
@@ -2336,7 +2391,7 @@
     { const c = L.compOpen().find(x => !(ui.compSeen || (ui.compSeen = {}))[x.id]); if (c && !ui.live && !ui.negOpen) { ui.compSeen[c.id] = true; ui.comp = c.id; } }   // 새 FA 보상 선택은 처음 생길 때 바로 창을 띄운다
     const keep = snapInner(root);   // 체크박스·버튼으로 다시 그려도 안쪽 스크롤 상자와 펼침 상태를 유지한다
     root.innerHTML = shell((S === 'home' || S === 'market' || S === 'offseason' ? eventCards() + excPromptCard() : evBanner()) + f()) + (ui.modal ? modalPlayer(ui.modal) : '') + compSheet() + arbSheet() + momentSheet() + sheetHtml() + firedModal() + quickSheet() + swapSheet() + posPickSheet() + fslotSheet() + scoutSheet() + growthSheet() + subSheet() + confirmSheet() + cmpSheet() + searchSheet() + cmpTray() + negView() + toastHtml();
-    window.scrollTo(0, scroll); stackTables(root); restoreInner(root, keep);
+    window.scrollTo(0, scroll); summarizeDesc(root); stackTables(root); restoreInner(root, keep);
     { const ch = root.querySelector('.neg-chat'); if (ch) ch.scrollTop = ch.scrollHeight; document.body.classList.toggle('modal-open', !!(ui.modal || (ui.negOpen && L.S.neg))); }
     { const gt = root.querySelector('.tabs.grp [aria-selected=true]'); if (gt) { const pr = gt.parentElement; if (pr.scrollWidth > pr.clientWidth) pr.scrollLeft = gt.offsetLeft - pr.offsetLeft - (pr.clientWidth - gt.offsetWidth) / 2; } }   // 휴대폰: 선택된 화면 탭이 보이게
     const cur = root.querySelector('.side button[aria-current=true]'); if (cur && cur.scrollIntoView) { try { cur.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) { /* 일부 브라우저 */ } }

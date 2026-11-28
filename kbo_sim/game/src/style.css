@@ -614,3 +614,11 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
 .drow > .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drow .dx { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rt tr.me { background: var(--accent-soft); border-radius: 6px; } .rt tr.me td { background: transparent; }   /* 내 팀 행: 셀별 조각 배경 대신 행 전체 */
+
+/* 긴 설명: 한 줄 요약 + 「자세히」(원문 보존) */
+.dsumw { line-height: 1.5; }
+.dmore { display: inline; } .dmore > summary { display: inline; cursor: pointer; list-style: none; margin-left: 6px; font-size: 12px; color: var(--accent); white-space: nowrap; }
+.dmore > summary::-webkit-details-marker { display: none; } .dmore > summary::after { content: ' ▾'; } .dmore[open] > summary::after { content: ' ▴'; }
+.dmore[open] { display: block; } .dmore[open] > summary { margin-left: 0; }
+.dfull { margin-top: 4px; padding: 8px 10px; background: var(--surface2, var(--bg)); border-radius: 8px; line-height: 1.55; }
+.setrow { margin: 8px 0; padding-top: 8px; border-top: 1px solid var(--line); } .setrow .row select { max-width: 100%; }
