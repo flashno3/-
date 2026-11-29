@@ -622,3 +622,54 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
 .dmore[open] { display: block; } .dmore[open] > summary { margin-left: 0; }
 .dfull { margin-top: 4px; padding: 8px 10px; background: var(--surface2, var(--bg)); border-radius: 8px; line-height: 1.55; }
 .setrow { margin: 8px 0; padding-top: 8px; border-top: 1px solid var(--line); } .setrow .row select { max-width: 100%; }
+
+/* 경기 기사·1면·속보 전광판 */
+.nscore { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; font-family: var(--font-num, inherit); font-variant-numeric: tabular-nums; }
+.nscore b { font-size: 15px; } .nscore b.w { color: var(--accent); }
+.nq { margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--surface2, var(--bg)); border-radius: 0 8px 8px 0; font-size: 13px; line-height: 1.5; }
+.nfan { margin-top: 8px; display: grid; gap: 4px; }
+.nfr { display: flex; gap: 8px; align-items: baseline; font-size: 13px; padding: 5px 8px; border-radius: 8px; background: var(--surface2, var(--bg)); }
+.nfw { color: var(--muted); font-size: 11.5px; white-space: nowrap; } .nft { flex: 1; min-width: 0; }
+.nfd > summary { margin-left: 0; }
+.card.fp { border-top: 6px solid var(--fpc); padding-top: 12px; }
+.fpmast { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; border-bottom: 2px solid var(--ink, currentColor); padding-bottom: 6px; margin-bottom: 10px; }
+.fpmast b { font-family: var(--font-display); font-size: 20px; letter-spacing: .5px; }
+.fplead { display: flex; gap: 12px; align-items: flex-start; }
+.fpav { flex: none; } .fptx { min-width: 0; }
+.fph { font-family: var(--font-display); font-size: 26px; line-height: 1.2; margin: 6px 0 4px; word-break: keep-all; }
+.fpsub { font-size: 14.5px; font-weight: 600; line-height: 1.5; margin-top: 4px; }
+.fpsubs { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.fpsi { display: grid; gap: 3px; font-size: 13.5px; line-height: 1.35; }
+@media (max-width: 560px) { .fph { font-size: 21px; } .fpav .avatar, .fpav svg { width: 56px !important; height: 56px !important; } }
+.ticker { display: flex; align-items: center; gap: 0; width: 100%; padding: 0; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); text-align: left; cursor: pointer; min-height: 38px; }
+.tkl { flex: none; align-self: stretch; display: flex; align-items: center; padding: 0 10px; background: #c3262b; color: #fff; font-family: var(--font-display); font-weight: 700; letter-spacing: 1px; font-size: 13px; }
+.tkw { flex: 1; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
+.tkr { display: inline-block; padding-left: 12px; animation: tkmove 38s linear infinite; font-size: 13.5px; }
+.ticker:hover .tkr, .ticker:focus .tkr { animation-play-state: paused; }
+.tki { display: inline-flex; gap: 6px; align-items: center; } .tks { margin: 0 12px; color: var(--muted); }
+.tkb { background: #c3262b; color: #fff; border-radius: 4px; padding: 0 5px; font-size: 11px; }
+@keyframes tkmove { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .tkr { animation: none; } .tkw { overflow-x: auto; } }
+.fpsi .chip { justify-self: start; }
+
+/* 라이브: 상황 해설 강조 · 흐름/관중 게이지 · 하이라이트 배너 */
+.feed li.hot span:last-child { font-weight: 700; }
+.flowbar { display: grid; gap: 6px; padding: 8px 12px; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.fb1 { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 8px; }
+.fb1:nth-child(2) { grid-template-columns: auto 1fr auto; }
+.fbt { position: relative; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #4a6fa5 0%, var(--line) 50%, #c3262b 100%); }
+.fbm { position: absolute; top: -4px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: var(--ink, #222); box-shadow: 0 0 0 2px var(--surface); transition: left .5s ease; }
+.fbh { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; } .fbh i { display: block; height: 100%; background: linear-gradient(90deg, #f6b73c, #e8590c, #c3262b); transition: width .6s ease; }
+.fbl { white-space: nowrap; min-width: 4.5em; text-align: right; }
+.flban rect { fill: #c3262b; opacity: .92; } .flban.tie rect { fill: #4a6fa5; } .flban.endk rect { fill: #222; }
+.flban text { fill: #fff; font-family: var(--font-display); font-weight: 800; font-size: 22px; letter-spacing: 1px; }
+.flban { transform-origin: 120px 84px; animation: flpop 2.4s ease-out both; }
+@keyframes flpop { 0% { transform: scale(.3); opacity: 0; } 12% { transform: scale(1.12); opacity: 1; } 18% { transform: scale(1); } 80% { opacity: 1; } 100% { transform: scale(1); opacity: 0; } }   /* 튀어나왔다가 약 2초 뒤 사라짐(마운드 가림 방지) */
+@media (prefers-reduced-motion: reduce) { .flban { animation: none; } .fbm, .fbh i { transition: none; } }
+
+/* 하루 하이라이트 릴 */
+.reel { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+.reelw { display: grid; grid-auto-flow: column; grid-auto-columns: 88%; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; overscroll-behavior-x: contain; }
+.reelc { scroll-snap-align: start; border: 1px solid var(--line); border-top: 5px solid var(--rc); border-radius: 12px; padding: 10px 12px; background: var(--surface); display: grid; gap: 6px; align-content: start; }
+.reelav { justify-self: center; } .reelh { font-family: var(--font-display); font-weight: 800; font-size: 18px; line-height: 1.25; word-break: keep-all; }
+@media (min-width: 700px) { .reelw { grid-auto-columns: 46%; } }

@@ -720,10 +720,11 @@
       rd.forEach((g, i) => {
         if (g[0] === S.userTeam || g[1] === S.userTeam) { ug = { g, i }; return; }
         const r = rngFor(S.seed, S.year, d, i), [rh, ra, info] = E.game(g[0], g[1], 1 + d, 1 + d, r, E.newStats(), null);
-        others.push({ home: g[0], away: g[1], rh, ra, spH: info.spH, spA: info.spA });
+        others.push({ home: g[0], away: g[1], rh, ra, spH: info.spH, spA: info.spA, inns: info.inns, dec: info.dec, box: info.box });
       });
       this.mergeTracking();
       for (const o of others) this.commit(o.home, o.away, o.rh, o.ra, { spH: o.spH, spA: o.spA });
+      if (this._reviewDay) try { this._reviewDay(others, d); } catch (e) { /* 기사 실패는 진행에 영향 없음 */ }
       this._applyActiveMax(); this._decayFatigue(); this._tickService(); if (this._injuryDay) this._injuryDay(d); if (this._arcDay) this._arcDay(d); if (this._allStarDay) this._allStarDay(d); if (this._aiTradeDay) this._aiTradeDay(d); if (this._unrestDay) this._unrestDay(d); if (this._growDay) this._growDay(d); if (this._clinchDay) this._clinchDay(d); if (this._pressConDay) this._pressConDay(d); if (this._milDay) this._milDay(d); if (this._intlDay) this._intlDay(d); if (this._decDayAll) this._decDayAll(d); if (this._lgNewsDay) this._lgNewsDay(d); if (this._eventDay) this._eventDay(d); if (this._finSnapDay) this._finSnapDay(d); if (this._trainDay) this._trainDay(); if (this._scoutDay) this._scoutDay(); if (this._milestoneDay) this._milestoneDay(); this.playFutures(d); this.returnMilitary(this.milYM(d));
       if (!ug) { S.day++; return { status: 'ok', day: d }; }
       if (live) { S.pendingDay = d; return { status: 'userGame', day: d, game: ug.g, idx: ug.i }; }
@@ -959,6 +960,7 @@
       this.mergeTracking();
       this.commit(live.home, live.away, rh, ra, { user: true, inns: live.inns, spH: live.staff.home.sp.name, spA: live.staff.away.sp.name, subs: { home: live.subs.home.length, away: live.subs.away.length } });
       const recap = this._recap ? this._recap(ctx, rh, ra, tr, trB) : null;
+      if (this._reviewDay) try { this._reviewDay([{ home: live.home, away: live.away, rh, ra, inns: live.inns, dec: live.dec, box: live.box, user: true, walkBy: (() => { const pa = live.log.filter(e => e.k === 'PA' && e.runs > 0).pop(); return pa && pa.b ? pa.b.id : null; })() }], d); } catch (e) { /* 기사 실패는 진행에 영향 없음 */ }
       delete S.tonight; S.pendingDay = null; S.day++; if (S.day >= S.schedule.length) S.phase = 'regular_done';
       return { recap, home: live.home, away: live.away, rh, ra, win: (live.home === t ? rh > ra : ra > rh), tie: rh === ra, inns: live.inns };
     }

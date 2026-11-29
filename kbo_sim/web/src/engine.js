@@ -265,6 +265,13 @@
        ⚠ 단순화: 실점은 (기존과 같이) 그 순간 마운드의 투수에게 매기므로 패전·홀드 판정도 이를 따른다(승계 주자 책임 미반영). 세이브 = 이긴 팀 마지막 투수(승리 투수 아님)가
        3점 차 이내 리드에서 나와 1이닝 이상 또는 리드 상태로 3이닝 이상. 홀드 = 3점 차 이내 리드에서 나와 아웃 1개 이상 잡고 리드를 지킨 채 내려간 구원(마무리·승리 투수 제외).
        선발승은 5이닝(15아웃) 이상, 못 채우면 이긴 팀 구원 중 가장 많은 아웃을 잡은 투수 */
+    /* 경기별 박스(기사·하이라이트용): 누적 기록의 경기 전후 차이 — 난수와 무관 */
+    const BK = ['PA', 'HR', '1B', '2B', '3B', 'BB', 'HBP', 'K', 'RBI', 'SB', 'SF'], PK = ['outs', 'R', 'K', 'BB', 'H', 'HR'];
+    const snapBox = (bats, pits) => ({ b: Object.fromEntries(bats.map(x => [x.id, BK.map(k => (PLAYER[x.id] || {})[k] || 0)])), p: Object.fromEntries(pits.map(x => [x.id, PK.map(k => (PITCH[x.id] || {})[k] || 0)])) });
+    const diffBox = sn => { const bat = {}, pit = {};
+      for (const id in sn.b) { const c = PLAYER[id]; if (!c) continue; const d = {}; let any = false; BK.forEach((k, i) => { const v = (c[k] || 0) - sn.b[id][i]; if (v) { d[k] = v; any = true; } }); if (any) bat[id] = d; }
+      for (const id in sn.p) { const c = PITCH[id]; if (!c) continue; const d = {}; let any = false; PK.forEach((k, i) => { const v = (c[k] || 0) - sn.p[id][i]; if (v) { d[k] = v; any = true; } }); if (any) pit[id] = d; }
+      return { bat, pit }; };
     const decOf = ss => ss.dec || (ss.dec = { apps: [], w: null, l: null });
     function noteDec(ss, h, p, outs, runs) {
       const D = decOf(ss), allowed = (ss.runs || 0) + h.runs, scored = ss.opp ? (ss.opp.runs || 0) : 0, before = scored - (allowed - runs), after = scored - allowed;
@@ -381,6 +388,7 @@
       CURPF = PFS[home];
       const [LH, AH] = lineup(home, gh, rng, post), [LA, AA] = lineup(away, ga, rng, post);
       const SHh = new StaffState(staff(home, gh), rng, o.spH), SAa = new StaffState(staff(away, ga), rng, o.spA); SHh.opp = SAa; SAa.opp = SHh;
+      const snap = snapBox(LH.concat(LA), staff(home, gh).concat(staff(away, ga)));
       const dmH = defMods(home, AH), dmA = defMods(away, AA);
       let rh = 0, ra = 0, ih = 0, ia = 0; const inns = [];
       for (let inn = 1; inn <= maxInn; inn++) {
@@ -394,7 +402,7 @@
       }
       const pk = PARKNAME[home]; (PARKR[pk] = PARKR[pk] || [0, 0]); PARKR[pk][0] += rh + ra; PARKR[pk][1] += 1;
       const dec = decideGame(SHh, SAa, rh, ra);
-      return [rh, ra, { inns, spH: SHh.sp.name, spA: SAa.sp.name, dec }];
+      return [rh, ra, { inns, spH: SHh.sp.name, spA: SAa.sp.name, dec, box: diffBox(snap) }];
     }
 
     /* ---------------- 타석 단위 경기 (감독 모드) ----------------
@@ -407,6 +415,7 @@
         this.L = { home: o.lineups.home.L.slice(), away: o.lineups.away.L.slice() };
         this.assign = { home: o.lineups.home.assign.map(x => x.slice()), away: o.lineups.away.assign.map(x => x.slice()) };
         this.staff = { home: o.staff.home, away: o.staff.away }; this.staff.home.opp = this.staff.away; this.staff.away.opp = this.staff.home; this.staff.home.dec = null; this.staff.away.dec = null;
+        this._snap = snapBox(Object.values(batById).filter(b => b.team === this.home || b.team === this.away), Object.values(pitById).filter(p => p.team === this.home || p.team === this.away));
         this.idx = { home: 0, away: 0 }; this.score = { home: 0, away: 0 }; this.inns = []; this.inning = 1; this.top = true;
         this.finished = false; this.stats = newStats(); this.log = []; this.curInn = null; this.subs = { home: [], away: [] };
         this.fatigue = !!o.fatigue; this.bf = {}; this.visits = { home: 0, away: 0 }; this.calm = { home: 0, away: 0 };
@@ -457,11 +466,11 @@
         if (this.top) this.curInn = [r, null]; else { this.curInn[1] = r; this.inns.push(this.curInn); }
         if (this.hook[fld]) this.hook[fld](this, ss); else ss.endInning();
         if (this.top) {
-          if (this.inning >= 9 && this.score.home > this.score.away) { this.inns.push(this.curInn); this.finished = true; this.dec = decideGame(this.staff.home, this.staff.away, this.score.home, this.score.away); return; }
+          if (this.inning >= 9 && this.score.home > this.score.away) { this.inns.push(this.curInn); this.finished = true; this.dec = decideGame(this.staff.home, this.staff.away, this.score.home, this.score.away); this.box = diffBox(this._snap); return; }
           this.top = false;
         } else {
-          if (this.inning >= 9 && this.score.home !== this.score.away) { this.finished = true; this.dec = decideGame(this.staff.home, this.staff.away, this.score.home, this.score.away); return; }
-          if (this.inning >= this.maxInn) { this.finished = true; this.dec = decideGame(this.staff.home, this.staff.away, this.score.home, this.score.away); return; }
+          if (this.inning >= 9 && this.score.home !== this.score.away) { this.finished = true; this.dec = decideGame(this.staff.home, this.staff.away, this.score.home, this.score.away); this.box = diffBox(this._snap); return; }
+          if (this.inning >= this.maxInn) { this.finished = true; this.dec = decideGame(this.staff.home, this.staff.away, this.score.home, this.score.away); this.box = diffBox(this._snap); return; }
           this.inning++; this.top = true;
         }
         this._startHalf();

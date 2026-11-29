@@ -19,7 +19,7 @@ const BAD = /undefined|NaN|\[object|null/;
 { const L = League.create(base, 'Bears', 5), S = L.S; L.faAdvance(75); L.closeFA(); L.advance(300, false);
   const cats = {}; for (const x of S.lgnews) cats[x.cat] = (cats[x.cat] || 0) + 1;
   ok(['순위', '기록', '파워랭킹', '연승·연패'].every(c => cats[c] > 0), '정규시즌 기사 분류 ' + JSON.stringify(cats));
-  ok(S.lgnews.length >= 30 && S.lgnews.length <= 300, '기사 수 ' + S.lgnews.length);
+  ok(S.lgnews.length >= 30 && S.lgnews.length <= 400, '기사 수(보관 한도 400) ' + S.lgnews.length);
   ok(S.lgnews.every(x => x.head && !BAD.test(x.head) && !BAD.test(x.body)), '기사 문장에 오류 문자열 없음 ' + (S.lgnews.find(x => BAD.test(x.head) || BAD.test(x.body)) || {}).head);
   ok(S.lgnews.every(x => (x.teams || []).every(t => t in S.teams)), '기사 구단 코드 정합');
   const mine = L.lgNewsList({ mine: true }); ok(mine.every(x => x.teams.includes('Bears')), '우리 구단 관련 필터');

@@ -315,17 +315,55 @@
     return `${screenPhaseBanner()}${act}${extra || ''}<div class="dash"><div class="dcol">${pv}${nxt}${allStarCard()}${newsCard(news)}</div><div class="dcol">${kp}${goalCard()}${injCard()}<div class="card"><div class="row"><h2 style="margin:0">순위</h2><span class="sp"></span><button class="sm" data-act="go" data-a="standings">전체 순위·기록</button></div><div class="tablewrap"><table><tbody>${rows}</tbody></table></div></div></div></div>`;
   }
   /* 리그 뉴스(47단계): 리그 전체 주요 사건을 기사 형식으로 — 분류 필터·우리 구단 관련·주요 기사 */
-  const NEWS_CAT = ['순위', '기록', '수상 레이스', '라이벌', '트레이드', 'FA', '부상', '감독', '연승·연패', '파워랭킹', '포스트시즌', '국제대회'];
+  const NEWS_CAT = ['경기', '순위', '기록', '수상 레이스', '라이벌', '트레이드', 'FA', '부상', '감독', '연승·연패', '파워랭킹', '포스트시즌', '국제대회'];
   const newsWhen = x => x.ph === 'regular' || x.ph === 'preseason' ? `${x.y} ${L.dateStr(Math.min(x.d, 143))}` : x.ph === 'offseason' ? `${x.y} 오프시즌` : x.ph && x.ph.startsWith('post') ? `${x.y} 가을야구` : `${x.y}`;
   const newsLogos = x => (x.teams || []).filter(t => t in KO).slice(0, 2).map(t => logo(t, 22)).join('');
-  function newsItem(x, big) { const p = x.pid ? P(x.pid) : null; return `<div class="nitem${big ? ' big' : ''}${x.teams && x.teams.includes(U()) ? ' mine' : ''}"><div class="row small" style="gap:6px"><span class="chip ncat">${esc(x.cat)}</span><span class="muted">${esc(newsWhen(x))}</span><span class="sp"></span>${newsLogos(x)}</div><div class="nhead">${esc(x.head)}</div>${x.body ? `<div class="small nbody">${esc(x.body)}</div>` : ''}${p && p.team in KO ? `<button class="linkbtn small" data-act="player" data-a="${p.id}">${esc(p.ko)} 선수 정보</button>` : ''}</div>`; }
+  /* 경기 기사: 스코어 줄 · 가상 코멘트 · 가상 팬 반응(기사 id로 고정 — 다시 그려도 같은 내용, 저장하지 않음) */
+  const CITY = { Eagles: '대전', Twins: '잠실', Bears: '잠실', Landers: '인천', Lions: '대구', Tigers: '광주', Giants: '사직', Dinos: '창원', Wiz: '수원', Heroes: '고척' };
+  const SEAT = ['1루석', '3루석', '외야석', '응원석', '직관러', '집관러', '시즌권'];
+  const FAN = {
+    win: ['이 맛에 야구 본다 ⚾', '오늘 직관 간 보람 있다!!', '{h} 진짜 미쳤다', '불펜 오늘은 믿음직했다', '분위기 탔다, 이대로 쭉 가자', '{h} 오늘 밥 사야 함 ㅋㅋ', '응원가 목 다 쉬었다'],
+    walk: ['끝내기 실화냐!!!', '소리 질렀다 ㅋㅋㅋ', '{h} 영웅 등극', '이래서 끝까지 봐야 함'],
+    come: ['지고 있을 때 껐으면 큰일 날 뻔', '역전승은 언제 봐도 짜릿하다', '포기 안 한 선수들 최고'],
+    lose: ['찬스에서 한 방이 아쉽다…', '내일은 꼭 이기자', '불펜 정비가 필요해 보임', '그래도 끝까지 응원한다', '오늘은 빨리 잊자'],
+    news: ['순위 싸움 재밌어진다', '이번 시즌 진짜 모르겠다', '이건 좀 놀랍네', '다음 경기가 기대된다', '기록 어디까지 가나 보자']
+  };
+  const hh = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  function fanReacts(x, n) {
+    const sd = hh(String(x.id) + x.head), heroP = x.pid ? P(x.pid) : null, hn = heroP ? heroP.ko : '오늘 선수들', out = [];
+    if (x.cat === '경기' && x.sc) { const [a, ra, h, rh] = x.sc, w = rh > ra ? h : ra > rh ? a : null, l = w === h ? a : w === a ? h : null;
+      const pools = w ? [[w, x.kind === 'walk' ? FAN.walk : x.kind === 'comeback' ? FAN.come : FAN.win], [l, FAN.lose], [w, FAN.win]] : [[h, FAN.news], [a, FAN.news]];
+      for (let i = 0; i < n; i++) { const [t, pool] = pools[i % pools.length], k = (sd >>> (i * 5)) + i * 7; out.push({ who: `${CITY[t] || ''} ${SEAT[k % SEAT.length]}`, t, text: pool[k % pool.length].replace('{h}', hn), like: 3 + ((sd >>> (i * 3)) % 240) }); } }
+    else for (let i = 0; i < n; i++) { const t = (x.teams || [])[i % Math.max(1, (x.teams || []).length)], k = (sd >>> (i * 5)) + i * 11; out.push({ who: `${(t && CITY[t]) || '야구팬'} ${SEAT[k % SEAT.length]}`, t, text: FAN.news[k % FAN.news.length], like: 2 + ((sd >>> (i * 3)) % 120) }); }
+    return out;
+  }
+  const scoreLine = x => { if (!x.sc) return ''; const [a, ra, h, rh] = x.sc; return `<div class="nscore">${logo(a, 20)}<b class="${ra > rh ? 'w' : ''}">${KO[a]} ${ra}</b><span class="muted">:</span><b class="${rh > ra ? 'w' : ''}">${rh} ${KO[h]}</b>${logo(h, 20)}</div>`; };
+  const quoteHtml = (x, n) => (x.q || []).slice(0, n).map(q => `<div class="nq"><b>${esc(q.who)}</b> “${esc(q.text)}” <span class="muted small">(가상)</span></div>`).join('');
+  const fanHtml = (x, n) => `<div class="nfan">${fanReacts(x, n).map(f => `<div class="nfr"><span class="nfw">${esc(f.who)}</span><span class="nft">${esc(f.text)}</span><span class="muted small">♥ ${f.like}</span></div>`).join('')}<div class="muted small">가상 팬 반응</div></div>`;
+  function newsItem(x, big) { const p = x.pid ? P(x.pid) : null; return `<div class="nitem${big ? ' big' : ''}${x.teams && x.teams.includes(U()) ? ' mine' : ''}"><div class="row small" style="gap:6px"><span class="chip ncat">${esc(x.cat)}</span><span class="muted">${esc(newsWhen(x))}</span><span class="sp"></span>${newsLogos(x)}</div><div class="nhead">${esc(x.head)}</div>${scoreLine(x)}${x.body ? `<div class="small nbody">${esc(x.body)}</div>` : ''}${quoteHtml(x, big ? 2 : 1)}${big ? fanHtml(x, 3) : (x.cat === '경기' ? `<details class="dmore nfd"><summary>팬 반응</summary>${fanHtml(x, 3)}</details>` : '')}${p && p.team in KO ? `<button class="linkbtn small" data-act="player" data-a="${p.id}">${esc(p.ko)} 선수 정보</button>` : ''}</div>`; }
+  /* 1면: 오늘의 톱기사(큰 제목·부제·주인공·구단 색) + 나머지 주요 기사 3개 */
+  function frontPage(lead, subs) {
+    if (!lead) return ''; const p = lead.pid ? P(lead.pid) : null, t = (p && p.team in KO) ? p.team : (lead.teams || []).find(x => x in KO), tc = t && BADGE[t] ? BADGE[t].p : 'var(--accent)';
+    const first = (lead.body || '').split(/(?<=다\.)\s/)[0], rest = (lead.body || '').slice(first.length).trim();
+    return `<div class="card fp" style="--fpc:${tc}"><div class="fpmast"><b>감독 모드 데일리</b><span class="muted small">${esc(newsWhen(lead))} · 게임 기록으로 쓴 가상 신문</span></div>
+      <div class="fplead">${p ? `<div class="fpav">${avatar(p, 76)}</div>` : ''}<div class="fptx"><span class="chip ncat">${esc(lead.cat)}</span><h1 class="fph">${esc(lead.head)}</h1>${scoreLine(lead)}<div class="fpsub">${esc(first)}</div></div></div>
+      ${rest ? `<div class="small nbody">${esc(rest)}</div>` : ''}${quoteHtml(lead, 2)}${fanHtml(lead, 3)}
+      ${subs.length ? `<div class="fpsubs">${subs.map(x => `<div class="fpsi"><span class="chip ncat">${esc(x.cat)}</span><b>${esc(x.head)}</b>${x.sc ? `<span class="muted small">${KO[x.sc[0]]} ${x.sc[1]} : ${x.sc[3]} ${KO[x.sc[2]]}</span>` : ''}</div>`).join('')}</div>` : ''}</div>`;
+  }
+  /* 속보 전광판(대시보드): 가장 최근 날짜의 주요 기사 제목이 흐른다. 동작 줄이기 설정이면 멈춘 목록 */
+  function newsTicker() {
+    if (!L.lgNewsList) return ''; const all = L.lgNewsList(); if (!all.length) return ''; const d0 = all[0].d, y0 = all[0].y, items = all.filter(x => x.d === d0 && x.y === y0).sort((a, b) => b.imp - a.imp).slice(0, 6); if (!items.length) return '';
+    const row = items.map(x => `<span class="tki">${x.imp >= 3 ? '<b class="tkb">속보</b>' : ''}${esc(x.head)}</span>`).join('<span class="tks">•</span>');
+    return `<button class="ticker" data-act="go" data-a="news" aria-label="리그 뉴스 열기"><span class="tkl">NEWS</span><span class="tkw"><span class="tkr">${row}<span class="tks">•</span>${row}</span></span></button>`;
+  }
   function screenNews() {
     if (!L.lgNewsList) return ''; const cat = ui.newsCat || '', mine = !!ui.newsMine, all = L.lgNewsList({ cat, mine }), n = ui.newsN || 30;
     const chips = [['', '전체']].concat(NEWS_CAT.map(c => [c, c])).map(([k, t]) => `<button class="sm" aria-pressed="${cat === k}" data-act="newsCat" data-a="${k}">${t}</button>`).join('') + `<button class="sm" aria-pressed="${mine}" data-act="newsMine">우리 구단 관련</button>`;
     const lead = !cat && !mine ? (L.lgNewsList().slice(0, 15).find(x => x.imp >= 3) || L.lgNewsList()[0]) : null;
+    const subs = lead ? L.lgNewsList().slice(0, 20).filter(x => x !== lead && x.imp >= 2).slice(0, 3) : [];
     const rest = all.filter(x => x !== lead).slice(0, n);
     return `<div class="card"><div class="row"><h2 style="margin:0">리그 뉴스</h2><span class="sp"></span><span class="small muted">게임 속 기록으로 만든 가상 기사입니다</span></div><div class="chips" style="margin-top:8px">${chips}</div></div>
-      ${lead ? `<div class="card">${newsItem(lead, true)}</div>` : ''}
+      ${lead ? frontPage(lead, subs) : ''}
       <div class="card">${rest.length ? rest.map(x => newsItem(x)).join('') : mascot(48, '아직 이 분류의 기사가 없습니다. 시즌이 진행되면 순위 변화·기록·트레이드·부상 소식이 쌓입니다.')}${all.length - (lead ? 1 : 0) > n ? '<div class="row" style="justify-content:center;margin-top:8px"><button class="sm" data-act="newsMore">기사 더 보기</button></div>' : ''}</div>`;
   }
   /* 소식(화면 정리): 이야기 중·언론·팬 반응·보고서·구단 소식·최근 처리한 소식을 한 카드에 접어 둔다 */
@@ -1753,7 +1791,16 @@
     const W = games.filter(g => (g.home === U() ? g.rh > g.ra : g.ra > g.rh)).length, D = games.filter(g => g.rh === g.ra).length, Ls = games.length - W - D;
     const title = games.length === 1 ? `${L.dateStr(games[0].day)} 경기 결과` : `${L.dateStr(games[0].day)} ~ ${L.dateStr(games[games.length - 1].day)} (${games.length}경기)`;
     const arrow = st.rank < before.rank ? 'pos' : st.rank > before.rank ? 'neg' : '';
-    ui.sheet = { title, html: `<div class="kpis"><div class="kpi"><div class="l">이 기간 성적</div><div class="v">${W}승 ${Ls}패${D ? ' ' + D + '무' : ''}</div></div><div class="kpi"><div class="l">순위</div><div class="v ${arrow}">${before.rank}위 → ${st.rank}위</div></div><div class="kpi"><div class="l">시즌 성적</div><div class="v">${st.w}승 ${st.l}패</div></div></div>${ui.lastStop ? `<div class="small" style="margin:6px 0"><b>멈춘 이유</b> · ${esc(ui.lastStop)}</div>` : ''}${(S.recap || []).slice(0, 3).map(r => `<div class="small" style="margin:4px 0">📰 ${esc(r.text)}</div>`).join('')}<details ${games.length <= 3 ? 'open' : ''}><summary class="small">경기 결과 ${games.length}경기 (최근 8경기)</summary><div>${games.slice(-8).reverse().map(resRow).join('')}</div>${games.length > 8 ? '<p class="small muted" style="margin:0">전체는 [일정·결과]에서 볼 수 있습니다.</p>' : ''}</details>` };
+    ui.sheet = { title, html: `<div class="kpis"><div class="kpi"><div class="l">이 기간 성적</div><div class="v">${W}승 ${Ls}패${D ? ' ' + D + '무' : ''}</div></div><div class="kpi"><div class="l">순위</div><div class="v ${arrow}">${before.rank}위 → ${st.rank}위</div></div><div class="kpi"><div class="l">시즌 성적</div><div class="v">${st.w}승 ${st.l}패</div></div></div>${ui.lastStop ? `<div class="small" style="margin:6px 0"><b>멈춘 이유</b> · ${esc(ui.lastStop)}</div>` : ''}${(S.recap || []).slice(0, 3).map(r => `<div class="small" style="margin:4px 0">📰 ${esc(r.text)}</div>`).join('')}<details ${games.length <= 3 ? 'open' : ''}><summary class="small">경기 결과 ${games.length}경기 (최근 8경기)</summary><div>${games.slice(-8).reverse().map(resRow).join('')}</div>${games.length > 8 ? '<p class="small muted" style="margin:0">전체는 [일정·결과]에서 볼 수 있습니다.</p>' : ''}</details>${reelHtml(before.day, S.day)}` };
+  }
+  /* 하루(기간) 하이라이트 릴: 그 기간의 경기 기사·기록 기사 중 중요도 순 최대 5개를 옆으로 넘겨 본다(스크롤 스냅) */
+  function reelHtml(d0, d1) {
+    if (!L.lgNewsList) return ''; const y = L.S.year, items = L.lgNewsList().filter(x => x.y === y && x.d >= d0 && x.d < d1 && (x.cat === '경기' || x.cat === '기록' || x.cat === '연승·연패' || x.cat === '순위'));
+    const pick = items.slice().sort((a, b) => b.imp - a.imp || (b.teams.includes(U()) ? 1 : 0) - (a.teams.includes(U()) ? 1 : 0) || b.id - a.id).slice(0, 5); if (!pick.length) return '';
+    const card = (x, i) => { const p = x.pid ? P(x.pid) : null, t = (x.teams || []).find(z => z in KO), tc = t && BADGE[t] ? BADGE[t].p : 'var(--accent)';
+      return `<div class="reelc" style="--rc:${tc}"><div class="row small" style="gap:6px"><span class="chip ncat">${esc(x.cat)}</span><span class="muted">${i + 1}/${pick.length}</span><span class="sp"></span>${newsLogos(x)}</div>
+        ${p ? `<div class="reelav">${avatar(p, 64)}</div>` : ''}<div class="reelh">${esc(x.head)}</div>${scoreLine(x)}<div class="small nbody">${esc((x.body || '').split(/(?<=다\.)\s/).slice(0, 2).join(' '))}</div>${quoteHtml(x, 1)}</div>`; };
+    return `<div class="reel"><div class="row"><b>오늘의 하이라이트</b><span class="sp"></span><button class="sm" data-act="reelGo" data-a="-1" aria-label="이전">◀</button><button class="sm" data-act="reelGo" data-a="1" aria-label="다음">▶</button></div><div class="reelw" tabindex="0">${pick.map(card).join('')}</div><div class="small muted">게임 기록으로 쓴 가상 기사 · 전체는 리그 뉴스에서</div></div>`;
   }
   /* FA 영입 직후 요약 시트: 계약 내용과 원소속 구단이 가져간 보상(보상선수·보상금) */
   function openSignSheet(id) {
@@ -1800,10 +1847,23 @@
       default: return null;
     }
   }
-  function pushLive(l0, side0) {
+  /* 상황 해설(기록으로 확인되는 사실만): 역전·동점·끝내기, 만루 홈런, 2사 후 적시타, 밀어내기, 멀티히트, 투수 탈삼진 수. 표현은 로그 위치로 고정 선택 */
+  function colorPA(e, g, sc0, side0, li) {
+    if (e.k !== 'PA') return null; const v = (arr) => arr[(li * 7 + (e.runs || 0)) % arr.length], b = nm(e.b), out = []; let hot = false;
+    let main = null;
+    if (e.e === 'HR') main = e.runs >= 4 ? v([`${b}, 만루 홈런!! 경기장이 뒤집어집니다`, `그랜드슬램! ${b}의 방망이가 4점을 쓸어 담습니다`]) : v([`${b}, 담장을 넘깁니다! ${e.runs}점 홈런`, `${b}의 방망이가 폭발합니다 — ${e.runs}점 홈런!`, `큼지막한 한 방! ${b} ${e.runs}점 홈런`]);
+    else if (e.e === 'BB' && e.runs > 0) main = `${b} 밀어내기 볼넷 — ${e.runs}점`;
+    const ob = (e.outs || 0) - (e.dout || 0); if (e.runs > 0 && ob === 2 && e.e !== 'HR' && ['1B', '2B', '3B'].includes(e.e)) { out.push(v(['2사 후 적시타!', '2아웃에서 터진 귀중한 안타'])); hot = true; }
+    if (sc0 && e.runs > 0) { const other = side0 === 'home' ? 'away' : 'home', ls = L.liveScore(g), l0 = sc0[side0] - sc0[other], l1 = ls[side0] - ls[other];
+      if (g.finished && side0 === 'home' && l1 > 0 && l0 <= 0) { out.push('끝내기!!'); hot = true; } else if (l0 <= 0 && l1 > 0) { out.push(l0 < 0 ? v(['역전!', '경기를 뒤집습니다!']) : '앞서 나갑니다!'); hot = true; } else if (l0 < 0 && l1 === 0) { out.push(v(['동점!', '균형을 맞춥니다!'])); hot = true; } }
+    if (['1B', '2B', '3B', 'HR'].includes(e.e)) { const hn = g.log.filter(x => x.k === 'PA' && x.b === e.b && ['1B', '2B', '3B', 'HR', '번트안타'].includes(x.e)).length; if (hn >= 2) out.push(hn === 2 ? '멀티히트' : `오늘 ${hn}안타째`); }
+    if (e.e === 'K' && e.p) { const kn = g.log.filter(x => x.k === 'PA' && x.p === e.p && x.e === 'K').length; if (e.outs >= 3) { out.push(v(['삼진으로 이닝을 끝냅니다', '삼진! 이닝 종료'])); hot = true; } if (kn >= 5) out.push(`${nm(e.p)} 오늘 ${kn}번째 탈삼진`); }
+    return { main, extra: out.join(' · '), hot: hot || !!main };
+  }
+  function pushLive(l0, side0, sc0) {
     const lv = ui.live, g = lv.ctx.live;
     const ev = g.log.slice(l0); let last = -1; ev.forEach((e, i) => { if (e.k === 'PA') last = i; });
-    ev.forEach((e, i) => { const o = evText(e); if (!o) return; if (i === last) o.t += stateText(e, g); lv.feed.unshift({ w: lv.lbl || '', ...o }); });
+    ev.forEach((e, i) => { const o = evText(e); if (!o) return; const c = colorPA(e, g, sc0, side0, l0 + i); if (c) { if (c.main) o.t = c.main + (e.p ? ` · 투수 ${nm(e.p)}` : ''); if (c.extra) o.t += ` — ${c.extra}`; if (c.hot) o.hot = true; } if (i === last) o.t += stateText(e, g); lv.feed.unshift({ w: lv.lbl || '', ...o }); });
     for (const t of L.liveNotes(g, ev, side0 || g.batSide, lv.ns || (lv.ns = {}), lv.ctx.userSide)) lv.feed.unshift({ w: lv.lbl || '', t: '▶ ' + t, sys: true, cm: true });   // 해설: 엔진 기록으로 확인되는 사실만
     syncHalf(lv, g);
   }
@@ -1830,8 +1890,10 @@
     while (!g.finished) {
       lvOrders(lv); applyOrders(); if (g.finished) break;
       const l0 = g.log.length, side0 = g.batSide, us = lv.ctx.userSide, pre = stopState(g, us, lv); lv.lbl = `${g.inning}${g.top ? '초' : '말'}`;
-      g.step(); pushLive(l0, side0);
-      { const pa = g.log.slice(l0).filter(e => e.k === 'PA').pop(); ui.live.anim = mode === 'pa' && pa ? { e: pa.e, runs: pa.runs || 0, dout: pa.dout || 0, n: g.log.length } : null;   // 중계 연출은 한 타석씩 볼 때만
+      const sc0 = L.liveScore(g); g.step(); pushLive(l0, side0, sc0);
+      { const pa = g.log.slice(l0).filter(e => e.k === 'PA').pop(), ls = L.liveScore(g), oth = side0 === 'home' ? 'away' : 'home', d0 = sc0[side0] - sc0[oth], d1 = ls[side0] - ls[oth];
+        const flag = pa ? (g.finished && side0 === 'home' && d1 > 0 && d0 <= 0 ? 'walk' : d0 <= 0 && d1 > 0 ? 'ahead' : d0 < 0 && d1 === 0 ? 'tie' : pa.e === 'K' && pa.outs >= 3 ? 'endk' : null) : null;
+        ui.live.anim = mode === 'pa' && pa ? { e: pa.e, runs: pa.runs || 0, dout: pa.dout || 0, n: g.log.length, flag, mine: side0 === us } : null;   // 중계 연출은 한 타석씩 볼 때만
         if (mode === 'pa' && pa) { const mine = side0 === us; if (['1B', '2B', '3B', 'HR'].includes(pa.e)) FX.play('crack'); if (pa.e === 'K' && !mine) FX.play('k'); if (pa.runs > 0 && mine) { FX.play('roar'); FX.play('fanfare'); } if (pa.e === 'HR' && mine) FX.vib([40, 60, 40]); } }
       if (g.finished) { lv.feed.unshift({ w: '', t: `경기 종료 ${KO[g.away]} ${g.score.away} : ${g.score.home} ${KO[g.home]}`, sys: true }); if (us === 'home' && g.score.home > g.score.away && !g.top && g.inning >= 9) { const last = g.log.slice(l0).filter(e => e.k === 'PA').pop(); if (last && last.runs > 0) { lv.feed.unshift({ w: '', t: '🎉 끝내기 승리!', sys: true, cm: true }); FX.confetti(120); FX.play('roar'); FX.play('fanfare'); FX.vib([80, 50, 80, 50, 160]); } } break; }
       if (mode === 'pa') break;
@@ -1841,7 +1903,7 @@
     lv.sheet = null; render();
   }
   function runTactic(kind, arg) {   // 화면을 다시 그리지 않고 작전을 실행(예약 실행에서도 사용)
-    const lv = ui.live, g = lv.ctx.live, us = lv.ctx.userSide, E = lv.ctx.E, side0 = g.batSide; lv.lbl = `${g.inning}${g.top ? '초' : '말'}`; const l0 = g.log.length, d0 = { kind, arg, l0, inn: g.inning, top: g.top, old: P(g.pitcher.id) ? P(g.pitcher.id).ko : '', name: (kind === 'pc' || kind === 'ph') && P(arg) ? P(arg).ko : '' };
+    const lv = ui.live, g = lv.ctx.live, us = lv.ctx.userSide, E = lv.ctx.E, side0 = g.batSide, sc0 = L.liveScore(g); lv.lbl = `${g.inning}${g.top ? '초' : '말'}`; const l0 = g.log.length, d0 = { kind, arg, l0, inn: g.inning, top: g.top, old: P(g.pitcher.id) ? P(g.pitcher.id).ko : '', name: (kind === 'pc' || kind === 'ph') && P(arg) ? P(arg).ko : '' };
     if (kind === 'ibb') g.ibb(); else if (kind === 'bunt') g.bunt(); else if (kind === 'steal') g.steal(); else if (kind === 'har') g.hitAndRun(); else if (kind === 'po') g.pickoff(arg === undefined || arg === '' ? undefined : +arg); else if (kind === 'mv') g.moundVisit(us);
     else if (kind === 'pc') g.changePitcher(us, E.pitById[arg]);
     else if (kind === 'ph') g.pinchHit(us, g.idx[us] % 9, E.batById[arg]);
@@ -1849,7 +1911,7 @@
     else if (kind === 'ds') { const [sl, id] = arg.split(':'); g.swapField(us, +sl, E.batById[id]); }
     else if (kind === 'sw') { const [x, y] = arg.split(':'); g.swapPos(us, +x, +y); }
     if (['pc', 'ph', 'ibb', 'bunt', 'steal'].includes(kind) && g.log.length > l0) (lv.dec = lv.dec || []).push(d0);   // 경기 후 결정 되짚기용
-    pushLive(l0, side0);
+    pushLive(l0, side0, sc0);
   }
   function liveTactic(kind, arg) { const lv = ui.live; runTactic(kind, arg); lv.pick = null; lv.sheet = null; lv.pop = null; render(); }
   const benchOf = () => { const lv = ui.live, g = lv.ctx.live, us = lv.ctx.userSide, E = lv.ctx.E; return L.hitters(U(), true).filter(p => E.batById[p.id] && !g.L[us].includes(E.batById[p.id]) && !g.subs[us].some(s => s.out === E.batById[p.id])); };
@@ -1960,6 +2022,19 @@
     const dow = L.dateOf(L.S.day).getUTCDay(), day = dow === 0 || dow === 6, crowd = []; for (let k = 0; k < 34; k++) { const x = 10 + k * 6.6, y = -7 + Math.abs(17 - k) * 0.9 + (k % 2) * 2.6; crowd.push(`<circle class="fan f${k % 4}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.3" style="animation-delay:${(k * 0.035).toFixed(2)}s"/>`); }
     return `<rect class="sky ${day ? 'day' : 'night'}" x="0" y="-14" width="240" height="206"/>${day ? '' : '<circle class="tower" cx="10" cy="-6" r="4.5"/><circle class="tower" cx="230" cy="-6" r="4.5"/>'}<g class="stands">${crowd.join('')}</g><path class="ofgrass" d="M120 168 L4 62 Q120 -34 236 62 Z"/><path class="track" d="M4 62 Q120 -34 236 62" /><path class="fence" d="M2 60 Q120 -37 238 60"/><path class="infield" d="M120 168 L58 106 Q120 46 182 106 Z"/>`;
   }
+  /* 흐름(최근 타석 결과의 감쇠 합, 홈 + / 원정 −)과 관중 열기(홈 흐름·접전·후반 이닝) — 표시 전용, 경기 결과에는 영향 없음 */
+  function flowOf(g) {
+    const ev = g.log.filter(e => e.k === 'PA'); let m = 0;
+    for (const e of ev.slice(-14)) { const home = e.b && e.b.team === g.home ? 1 : -1, w = (e.runs || 0) * 14 + ({ HR: 10, '3B': 7, '2B': 6, '1B': 4, BB: 2, HBP: 2, IBB: 1, ROE: 2, K: -3, OUT: -1 }[e.e] || 0) - (e.dout >= 2 ? 6 : 0); m = m * 0.82 + home * w; }
+    m = Math.max(-100, Math.min(100, m * 2)); const ls = L.liveScore(g), diff = Math.abs(ls.home - ls.away), late = Math.min(1, (g.inning - 1) / 8);
+    const heat = Math.round(Math.max(5, Math.min(100, 35 + 0.3 * m + (diff <= 1 ? 22 : diff <= 3 ? 10 : -8) * (0.5 + late) + (g.finished ? 0 : 0) + (ls.home > ls.away && g.inning >= 9 ? 8 : 0))));
+    return { m: Math.round(m), heat };
+  }
+  function flowHtml(g) {
+    const f = flowOf(g), pos = 50 + f.m / 2, who = f.m > 20 ? KO[g.home] : f.m < -20 ? KO[g.away] : null, lv = f.heat >= 80 ? '열광' : f.heat >= 60 ? '뜨거움' : f.heat >= 40 ? '달아오름' : '잠잠';
+    return `<div class="flowbar"><div class="fb1"><span class="small">${logo(g.away, 18)}</span><div class="fbt" title="최근 타석 결과로 본 흐름(표시 전용)" style="background:linear-gradient(90deg, ${(BADGE[g.away] || {}).p || '#4a6fa5'} 0%, var(--line) 50%, ${(BADGE[g.home] || {}).p || '#c3262b'} 100%)"><i class="fbm" style="left:${pos.toFixed(1)}%"></i></div><span class="small">${logo(g.home, 18)}</span><span class="small muted fbl">${who ? `흐름 ${who}` : '흐름 팽팽'}</span></div>
+      <div class="fb1"><span class="small muted">관중</span><div class="fbh" title="홈 관중 열기(표시 전용)"><i style="width:${f.heat}%"></i></div><span class="small fbl">${f.heat >= 80 ? '🔥 ' : ''}${lv}</span></div></div>`;
+  }
   function fieldAnim(g) {
     const a = ui.live && ui.live.anim; if (!a || a.done || a.n !== g.log.length) return ''; a.done = true;
     const sd = a.n * 2654435761 >>> 0, dir = ((sd % 2000) / 1000) - 1, side = dir >= 0 ? 1 : -1, H = [120, 168];
@@ -1970,6 +2045,8 @@
     if (stamp) out += `<text class="stamp ${stamp[1]}" x="120" y="${a.e === 'K' ? 78 : 62}" text-anchor="middle">${stamp[0]}</text>`;   // 마운드·타자 표시와 겹치지 않게 중견수 쪽에
     if (a.e === 'HR') out += `<g class="hrban"><rect x="40" y="58" width="160" height="34" rx="8"/><text x="120" y="82" text-anchor="middle">HOME RUN!</text></g>`;
     if (a.runs > 0) out += `<text class="runpop" x="120" y="150" text-anchor="middle">+${a.runs}점</text>`;
+    const fl = { walk: ['끝내기!', 'walk'], ahead: ['역전!', 'ahead'], tie: ['동점!', 'tie'], endk: ['삼진! 이닝 종료', 'endk'] }[a.flag];
+    if (fl) out += `<g class="flban ${fl[1]}"><rect x="${fl[1] === 'endk' ? 30 : 50}" y="${a.e === 'HR' ? 100 : 66}" width="${fl[1] === 'endk' ? 180 : 140}" height="36" rx="10"/><text x="120" y="${a.e === 'HR' ? 125 : 91}" text-anchor="middle">${fl[0]}</text></g>`;
     return `<g class="anim${a.e === 'HR' || a.runs > 0 ? ' cheer' : ''}">${out}</g>`;
   }
   function fieldHtml(g, adv) {
@@ -2116,13 +2193,13 @@
     const matchup = `<div class="cards2"><div class="pcard"><div class="small muted">${myBat ? '내 타자' : '상대 타자'} (${g.idx[g.batSide] % 9 + 1}번)</div><div class="nm">${esc(bp ? bp.ko : b.name)} ${bp ? ovrChip(L.ovr(bp)) : ''}</div><div class="small muted">${bp ? posName[bp.pos] : ''}${bp && L.handLabel(bp) ? ' · ' + L.handLabel(bp) : ''} · 올 시즌 ${bp ? batLine(bp.id) : ''}</div>${platChip(bp, pp)}${bp ? subHtml(bp) : ''}</div>
       <div class="pcard"><div class="small muted">${myField ? '내 투수' : '상대 투수'}</div><div class="nm">${esc(pp ? pp.ko : pt.name)} ${pp ? ovrChip(L.ovr(pp)) : ''}${pp && L.handLabel(pp) ? ` <span class="chip">${L.handLabel(pp)}</span>` : ''}</div><div class="small muted">이 경기 ${Math.floor(tr.outs / 3)}${tr.outs % 3 ? '.' + tr.outs % 3 : ''}이닝 ${tr.R}실점 ${tr.K}K · 상대 타자 ${f.bf}명</div><div class="fbar ${fcls}" title="남은 체력 ${Math.max(0, 100 - Math.round(f.pct * 100))}% (상대 타자 ${f.bf}명 / 한계 ${f.lim}명)" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0, 100 - Math.round(f.pct * 100))}" aria-label="투수 남은 체력"><i style="width:${Math.max(0, 100 - Math.round(f.pct * 100))}%"></i></div><div class="small ${f.over > 0 ? 'neg' : 'muted'}">${f.over > 0 ? '체력 바닥 · 한계 초과(구위 저하 중)' : `남은 체력 ${Math.max(0, 100 - Math.round(f.pct * 100))}%${f.pct >= 0.85 ? ' · 한계에 가까움' : ''}`}</div>${pp ? subHtml(pp) : ''}</div></div>`;
     const advHtml = adv.length ? `<div class="card"><h2>코치 조언</h2><div class="advice">${adv.map(a => `<div class="adv"><span>${a.t}</span><button class="sm" data-act="liveAdv" data-a="${a.a}">${a.l}</button></div>`).join('')}</div></div>` : '';
-    const feed = lv.feed.slice(0, 60).map(x => `<li class="${x.cm ? 'sys cm' : x.sys ? 'sys' : x.run ? 'hl' : ''}"><span class="w">${x.w}</span><span>${esc(x.t)}</span></li>`).join('');
+    const feed = lv.feed.slice(0, 60).map(x => `<li class="${x.cm ? 'sys cm' : x.sys ? 'sys' : x.run ? 'hl' : ''}${x.hot ? ' hot' : ''}"><span class="w">${x.w}</span><span>${esc(x.t)}</span></li>`).join('');
     const ass = g.assign[us], lineup = g.L[us].map((x, i) => { const f2 = ass.find(a => a[0] === x); return `<tr><td class="n">${i + 1}</td><td class="l">${esc(nm(x))}</td><td class="l small muted">${f2 ? posName[f2[1]] : '지명'}</td></tr>`; }).join('');
     const dock = fin ? `<div class="r"><button class="primary" style="font-size:16px" data-act="liveFinish">경기 종료 · 결과 반영 (${KO[g.away]} ${g.score.away} : ${g.score.home} ${KO[g.home]})</button></div>`
       : `${adv.length ? `<div class="r chiprow" aria-label="추천 작전">${adv.slice(0, 2).map(x => `<button class="sm recchip" data-act="liveAdv" data-a="${x.a}">★ ${x.l}</button>`).join('')}</div>` : ''}<div class="r"><button class="primary" data-act="liveRun" data-a="pa">다음 타석</button><button data-act="liveRun" data-a="inning">이닝 끝까지</button><button data-act="liveRun" data-a="end">경기 끝까지</button></div><div class="r"><button data-act="liveSheet" data-a="tact">작전</button><button data-act="liveSheet" data-a="subs">교체</button><button data-act="liveAuto">${ctx.auto ? '자동 불펜 ON' : '자동 불펜 OFF'}</button></div>`;
     const scored = lv.anim && !lv.anim.done && lv.anim.runs > 0 && lv.anim.n === g.log.length;
     return `<div class="lvwrap${scored ? ' scored' : ''}"><div class="lvhead"><b style="font-family:var(--font-display);font-size:18px">${logo(g.away, 28)} ${KO[g.away]} @ ${logo(g.home, 28)} ${KO[g.home]}</b>${L.isRival(g.home, g.away) && (g.home === U() || g.away === U()) ? ` <span class="chip warn">${esc(L.rivalName(g.home, g.away))}</span>` : ''}<span class="muted small">${park(g.home)} · ${ctx.post ? '포스트시즌' : L.dateStr(L.S.day)}${ctx.prep.absent && ctx.prep.absent.length ? ` · 결장 ${ctx.prep.absent.map(a => esc(a.out.ko) + '→' + esc(a.in.ko)).join(', ')}` : ''}</span><span class="sp"></span>${fin ? '' : '<button class="warn sm" data-act="liveAbort">자동으로 끝내기</button>'}</div>
-      ${stick}<div class="livecols"><div style="display:flex;flex-direction:column;gap:12px;min-width:0">${fin ? '' : `<div class="card"><div class="row"><h3 style="margin:0">경기장</h3><span class="sp"></span><span class="small muted">주자·타자·투수를 눌러 지시</span></div>${fieldHtml(g, adv)}${kCards(g)}${chips}${ordersChips()}</div><div class="card">${matchup}</div>${momentCard(g, us, myBat, myField)}`}   ${advHtml}</div>
+      ${fin ? '' : flowHtml(g)}${stick}<div class="livecols"><div style="display:flex;flex-direction:column;gap:12px;min-width:0">${fin ? '' : `<div class="card"><div class="row"><h3 style="margin:0">경기장</h3><span class="sp"></span><span class="small muted">주자·타자·투수를 눌러 지시</span></div>${fieldHtml(g, adv)}${kCards(g)}${chips}${ordersChips()}</div><div class="card">${matchup}</div>${momentCard(g, us, myBat, myField)}`}   ${advHtml}</div>
       <div style="display:flex;flex-direction:column;gap:12px;min-width:0"><details class="card" open><summary>경기 기록</summary><ul class="feed" style="margin-top:8px">${feed || '<li class="muted">경기를 시작하세요.</li>'}</ul></details><details class="card"><summary>내 라인업</summary><div class="tablewrap"><table><tbody>${lineup}</tbody></table></div></details></div></div></div>
       <div class="livedock">${dock}</div>${pickerHtml()}${fin ? '' : sheetsHtml()}`;
   }
@@ -2396,7 +2473,7 @@
     if (ui.clutch && !ui.live) { document.body.classList.remove('modal-open'); root.innerHTML = screenClutch() + toastHtml(); window.scrollTo(0, 0); return; }   // 승부처 개입(clutch.js)
     if (ui.live) { document.body.classList.remove('modal-open'); root.innerHTML = screenLive() + toastHtml(); window.scrollTo(0, scroll); return; }   // 경기 화면에서는 이전 화면의 스크롤 잠금이 남지 않게 푼다
     if ((ui.screen === 'lineup' || ui.screen === 'pitching') && pref('seen_lineup', '') !== '1') setPref('seen_lineup', '1');   // 첫 게임 안내: 라인업 확인 단계
-    const S = ui.screen, f = { records: screenRecords, invest: () => foldCards(screenInvest(), /실제 KBO 시설 투자 현황|리그 관중 추이|규칙 가정값/, 'inv_ref', '참고 자료·가정 보기'), desk: screenDesk, home: () => (setTimeout(celebrate, 60), '') + guideCard() + heroCard() + officeHub() + screenHome(decCard() + deskFold()), roster: () => screenRoster(), lineup: () => changeBar() + screenLineup(), pitching: () => changeBar() + screenPitching(), schedule: screenSchedule, standings: () => awardRaceCard() + screenStandings() + awardsCard(), teams: () => rivalCard() + screenTeams(), story: () => screenStory() + screenAlbum(), album: () => screenStory() + screenAlbum(), intl: screenIntl, news: screenNews, mood: () => foldCards(screenMood(), /^라커룸 분위기|^선수단 분위기|^동료 관계|^감독 커리어/, 'mood_more', '라커룸·선수단 세부'), train: screenTrain, scout: screenScout, finance: () => foldCards(cbtCard() + screenFinance(), /재정이 게임에 미치는 영향|비용 구조|재정 자료|재정 성장 가정/, 'fin_ref', '자료·가정 보기'), coach: screenCoach, market: screenMarket, offseason: screenOffseason, save: screenSave }[S] || screenHome;
+    const S = ui.screen, f = { records: screenRecords, invest: () => foldCards(screenInvest(), /실제 KBO 시설 투자 현황|리그 관중 추이|규칙 가정값/, 'inv_ref', '참고 자료·가정 보기'), desk: screenDesk, home: () => (setTimeout(celebrate, 60), '') + guideCard() + newsTicker() + heroCard() + officeHub() + screenHome(decCard() + deskFold()), roster: () => screenRoster(), lineup: () => changeBar() + screenLineup(), pitching: () => changeBar() + screenPitching(), schedule: screenSchedule, standings: () => awardRaceCard() + screenStandings() + awardsCard(), teams: () => rivalCard() + screenTeams(), story: () => screenStory() + screenAlbum(), album: () => screenStory() + screenAlbum(), intl: screenIntl, news: screenNews, mood: () => foldCards(screenMood(), /^라커룸 분위기|^선수단 분위기|^동료 관계|^감독 커리어/, 'mood_more', '라커룸·선수단 세부'), train: screenTrain, scout: screenScout, finance: () => foldCards(cbtCard() + screenFinance(), /재정이 게임에 미치는 영향|비용 구조|재정 자료|재정 성장 가정/, 'fin_ref', '자료·가정 보기'), coach: screenCoach, market: screenMarket, offseason: screenOffseason, save: screenSave }[S] || screenHome;
     document.body.classList.toggle('modal-open', !!ui.modal);
     { const c = L.compOpen().find(x => !(ui.compSeen || (ui.compSeen = {}))[x.id]); if (c && !ui.live && !ui.negOpen) { ui.compSeen[c.id] = true; ui.comp = c.id; } }   // 새 FA 보상 선택은 처음 생길 때 바로 창을 띄운다
     const keep = snapInner(root);   // 체크박스·버튼으로 다시 그려도 안쪽 스크롤 상자와 펼침 상태를 유지한다
@@ -2480,6 +2557,7 @@
     ticket(a) { if (L.setTicketPolicy(U(), +a)) { toast(`티켓 가격 ${+a === 1 ? '유지' : (+a > 1 ? '+' : '') + Math.round((+a - 1) * 100) + '%'}`); autosave(); render(); } },
     goG(a) { ui.sel = null; const g = GROUPS.find(x => x[0] === a); ui.last = ui.last || {}; ui.screen = ui.last[a] && g[2].includes(ui.last[a]) ? ui.last[a] : g[2][0]; ui.modal = null; render(); window.scrollTo(0, 0); },
     go(a) { if (a === 'farm') { ui.rf.f = 'res'; ui.rmore = {}; a = 'roster'; } ui.sel = null; ui.last = ui.last || {}; const gg = GROUPS.find(x => x[2].includes(a)); if (gg) ui.last[gg[0]] = a; ui.screen = a; ui.modal = null; render(); window.scrollTo(0, 0); },
+    reelGo(a) { const w = document.querySelector('.reelw'); if (w) w.scrollBy({ left: (+a) * w.clientWidth * 0.9, behavior: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
     adv(a) { ui.lastStop = ''; if (L.S.faMkt && !L.S.faMkt.closed) { toast('FA 협상 기간입니다. 이적시장 > FA 시장에서 날짜를 진행하거나 FA를 마감하세요.'); ui.screen = 'market'; ui.market = 'fa'; render(); return; } if (compGate()) return; const live = ui.liveMode && (L.S.phase === 'preseason' || L.S.phase === 'regular'), before = snapshot(); L.clutchUI = !live; const r = L.advance(+a, live, true); L.clutchUI = false; if (r.status === 'clutch') { openClutch(r, before); return; } if (r.status === 'userGame') { afterAdvance(r); return; } if (r.status === 'seasonEnd') toast('정규시즌이 끝났습니다.'); if (r.status === 'event') toast('새 소식이 도착했습니다. 대시보드에서 결정하세요.'); openResultSheet(before); autosave(); render(); },
     advMoment() { if (L.S.faMkt && !L.S.faMkt.closed) { toast('FA 협상 기간입니다. 이적시장 > FA 시장에서 날짜를 진행하거나 FA를 마감하세요.'); ui.screen = 'market'; ui.market = 'fa'; render(); return; } if (compGate()) return; const live = ui.liveMode && (L.S.phase === 'preseason' || L.S.phase === 'regular'), before = snapshot(); L.clutchUI = !live; const r = L.advanceMoment(live, ui.hl); L.clutchUI = false; if (r.status === 'clutch') { openClutch(r, before); return; } if (r.status === 'highlight') { ui.lastStop = r.reason; openLiveCtx(r.ctx, `하이라이트 — ${r.ctx.live.inning}회 ${r.ctx.live.top ? '초' : '말'} ${KO[r.ctx.live.away]} ${r.ctx.live.score.away} : ${r.ctx.live.score.home} ${KO[r.ctx.live.home]} 접전, 여기서부터 직접 지휘합니다`); return; } if (r.status === 'userGame') { ui.lastStop = r.reason || ''; if (r.reason) toast('멈춤: ' + r.reason); afterAdvance(r); return; } ui.lastStop = r.status === 'moment' ? r.reason : (r.status === 'seasonEnd' ? '정규시즌 종료' : ''); if (r.status === 'moment') toast('멈춤: ' + r.reason); if (r.status === 'seasonEnd') toast('정규시즌이 끝났습니다.'); openResultSheet(before); autosave(); render(); },
     stopSet(a, el) { L.setStop(a, el.checked); autosave(); },
