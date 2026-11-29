@@ -355,13 +355,10 @@
       while (S.teams[t].ids.length > ROSTER_MAX) { const w = this.players(t).filter(x => !x.compHold).sort((a, b) => this.marketValue(a) - this.marketValue(b))[0]; if (!w) break; this._retireOrRelease(t, w.id); }   // 보상 후보로 제시된 선수는 결정 전까지 방출 대상에서 제외
     }
     this._aiCoachHire();   // AI 구단 코치 영입(정원·예산 이내)
-    // 시장에 남은 선수: 나이 많고 가치 낮으면 은퇴
-    for (const p of this.faList()) if (p.age >= 33 && this.war(p) < 0.6) { p.retired = true; p.team = 'RET'; S.fa = S.fa.filter(x => x !== p.id); }
-    // FA 풀 정리: 가치 순 상위 70명만 남기고 나머지는 시장을 떠난다
-    S.fa = (S.fa || []).filter(id => S.players[id].team === 'FA');
-    const keep = new Set(this.faList().sort((a, b) => this.war(b) - this.war(a)).slice(0, 70).map(p => p.id));
-    for (const id of S.fa.slice()) if (!keep.has(id)) { const p = S.players[id]; p.retired = true; p.team = 'RET'; }
-    S.fa = S.fa.filter(id => keep.has(id));
+    /* 시장 마감 후 남은 선수는 '미계약 FA'로 남는다(시즌 중에도 계약 가능 — signFA). 예전에는 여기서 가치 상위 70명 밖·33세 이상 저가치 선수를
+       은퇴(RET) 처리해 다음 시즌 시작 때 데이터에서 지워졌다(실제 KBO 선수 27명이 알림 없이 사라짐). 은퇴는 시즌 종료 때 은퇴 판정(retireChance)으로만 한다 */
+    S.fa = (S.fa || []).filter(id => S.players[id] && S.players[id].team === 'FA');
+    { const left = this.faList(), real = left.filter(p => !p.virtual && !p.pool27); if (real.length && this.lgNews) this.lgNews('FA', `FA 시장 마감 — 미계약 ${real.length}명`, `${real.sort((a, b) => this.war(b) - this.war(a)).slice(0, 5).map(p => p.ko).join('·')} 등 ${real.length}명이 계약하지 못한 채 시장 마감을 맞았다. 미계약 선수는 시즌 중에도 계약할 수 있다.`, { imp: 2 }); }
     this.invalidate();
   };
 

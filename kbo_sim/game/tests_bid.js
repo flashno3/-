@@ -23,7 +23,7 @@ const base=JSON.parse(fs.readFileSync(__dirname+'/src/gamedata.json'));let n=0;c
 // 3) 보류 제시 만료·AI 수락, 마감 후 FA 풀 정리
 {const L=League.create(base,'Lions',9),S=L.S;L.faAdvance(20);const before=L.faList().filter(p=>p.faInfo&&p.faInfo.grade).length;
  L.closeFA();ok(S.faMkt===null&&S.phase==='preseason','개막 시 FA 마감');
- ok(L.faList().length<=70,'FA 풀 정리');ok(Object.values(S.teams).every(t=>t.ids.length<=130),'로스터 한도');
+ ok(L.faList().every(p=>p.team==='FA'&&!p.retired)&&!Object.values(S.players).some(p=>p.team==='RET'&&p.faInfo),'FA 풀 정합: 마감 때 미계약 선수를 은퇴·삭제하지 않음(미계약 FA로 남김)');ok(Object.values(S.teams).every(t=>t.ids.length<=130),'로스터 한도');
  for(const t of Object.keys(S.teams))ok(L._faCount(t)<=3,t+' 외부 FA 3명 한도');}
 // 4) 오프시즌에도 같은 구조
 {const L=League.create(base,'Lions',12),S=L.S;L.advance(300,false);const P=L.startPostseason();let k=0;while(!P.done&&k++<100){if(L.userInPost()){const c=L.startUserPostGame();c.live.playToEnd();L.finishUserPostGame(c)}else L.simPostGame()}

@@ -101,13 +101,14 @@
   proto.release = function (t, id, exercise) {
     const S = this.S, p = S.players[id]; if (!p || p.team !== t) return;
     if (p.sub) delete p.sub; if (p.rehab) delete p.rehab;
-    p.faInfo = { from: t, grade: exercise && !p.foreign ? this.faGrade(p, t) : null, prev: p.contract.salary };   // FA 자격이 있으면 등급·보상 정보를 남긴다
+    p.faInfo = { from: t, grade: exercise && !p.foreign ? this.faGrade(p, t) : null, prev: p.contract.salary, year: S.year + 1 };   // FA 자격이 있으면 등급·보상 정보를 남긴다(year = 이 FA가 뛰게 될 시즌)
     S.teams[t].ids = S.teams[t].ids.filter(x => x !== id); p.active = false; p.team = 'FA'; p.contract = { salary: this.askSalary(p), years: 1 };
     S.fa = S.fa || []; S.fa.push(id); this.invalidate(); if (t === S.userTeam) this.repairSettings(t);
   };
   proto.removeFromTeam = function (t, id) { const S = this.S; if (!S.teams[t]) { if (S.fteams && S.fteams[t]) S.fteams[t].ids = S.fteams[t].ids.filter(x => x !== id); else S.mil = (S.mil || []).filter(x => x !== id); return; } S.teams[t].ids = S.teams[t].ids.filter(x => x !== id); };
 
   proto.startOffseason = function () {
+    { const S0 = this.S; for (const id of S0.fa || []) { const q = S0.players[id]; if (q && q.team === 'FA' && q.faInfo && q.faInfo.grade && (q.faInfo.year || 2027) <= S0.year) { q.faInfo.staleGrade = q.faInfo.grade; q.faInfo.grade = null; } } }   /* 미계약으로 한 시즌을 넘긴 FA: 전년도 FA 등급(보상) 해제 ⚠ 가정 */
     const S = this.S, r = rngFor(S.seed, S.year, 31), user = S.userTeam, rep = { prog: [], retired: [], expiring: [] };
     if (this._subEnd) this._subEnd();   // 시즌이 끝나면 부상 대체 계약은 종료(FA 공시)
     const st = this.standings(); S.prevRank = {}; { const ch = S.post && S.post.champion, ru = S.post && S.post.runnerUp; let k = 3; for (const x of st) S.prevRank[x.team] = x.team === ch ? 1 : x.team === ru ? 2 : k++; }   // 전년도 성적(동률 해소용): 연도 구단순위는 우승 1위·준우승 2위, 나머지는 정규시즌 순서
