@@ -2320,20 +2320,34 @@
     return `<div class="card"><div class="row"><h2 style="margin:0">유망주 노트</h2><span class="sp"></span><span class="small muted">24세 이하 · OVR 순</span></div><div class="small muted" style="margin:4px 0">입단 경로, OVR 추이, 1군 출전 같은 확인된 기록으로 정리합니다. 숨은 잠재력(정점)은 알 수 없으며 표시하지 않습니다.</div>${ns.map(prospectRowNote).join('')}</div>`;
   }
   /* ---------------- 구단 투자 센터 ---------------- */
+  /* 투자 성과(이번 시즌): '투자하지 않았다면'과 비교한 효과 — 정확한 값과 추정을 구분해 표시 */
+  function investReportCard() {
+    const rows = L.investReport ? L.investReport() : null; if (!rows || !rows.length) return '';
+    return `<div class="card invrep"><div class="row"><h2 style="margin:0">투자 성과 · ${L.S.year} 시즌</h2><span class="sp"></span><span class="small muted">투자하지 않았다면과 비교</span></div>
+      <div class="invrg">${rows.map(r => `<div class="invr"><div class="small muted">${r.icon} ${esc(r.n)}</div><div class="v">${esc(r.main)}</div><div class="small muted">${esc(r.sub)}</div></div>`).join('')}</div>
+      ${moreTip('의무 센터의 복귀 단축, 훈련·육성 시설의 연말 성장(같은 난수로 투자 효과만 뺀 계산), 팬 경험의 관중, 스카우팅 센터의 추가 관찰 건수는 정확한 값입니다. 무작위 부상 예방 건수는 발생 확률 감소에서 계산한 기대값(추정)입니다.')}</div>`;
+  }
+  /* 착공의 기회비용: 올해 손익 → 시즌 말 이사회 신뢰도 → 내년 FA 여유자금 */
+  function invImpactHtml(k) {
+    const m = L.investImpact ? L.investImpact(k) : null; if (!m) return '';
+    const dT = m.trust1 - m.trust0, sg = v => (v >= 0 ? '+' : '') + v;
+    return `<div class="small invimp">착공하면 올해 예상 손익 ${sg(m.op0)} → <b class="${m.op1 < 0 ? 'neg' : ''}">${sg(m.op1)}억</b>${dT ? ` · 시즌 말 신뢰도 ${sg(dT)} → <b class="neg">내년 FA 여유자금 약 ${sg(m.fa)}억</b>` : ' · 신뢰도·내년 FA 여유자금 영향 없음'} · 완공 뒤 유지비 연 ${m.upkeep}억</div>`;
+  }
   function screenInvest() {
     const S = L.S, t = U(), rows = L.investRows(), budget = L.investBudget(), spent = L.investSpent(), left = Math.round((budget - spent) * 10) / 10, up = L.investUpkeep(), I = S.invest, pv = L.finReady() ? L.finPreview(t) : null;
     const dots = (lv, pend) => [1, 2, 3].map(i => `<i class="ldot ${i <= lv ? 'on' : i === pend ? 'pend' : ''}"></i>`).join('');
     const card = r => `<div class="card inv"><div class="row" style="flex-wrap:nowrap"><div class="invic">${r.icon}</div><div style="flex:1;min-width:0"><div class="row" style="gap:8px"><h3 style="margin:0">${esc(r.n)}</h3><span class="ldots" aria-label="${r.lv}단계">${dots(r.lv, r.pend)}</span>${r.pend ? `<span class="chip warn">${r.pend}단계 공사 중</span>` : ''}</div><div class="small muted">${esc(r.desc)}</div></div></div>
       <div class="small" style="margin-top:6px">현재 효과: <b>${esc(r.effNow)}</b>${r.pend ? ` → 개막 후 <b>${esc(L.investProjects()[r.key].eff[r.pend])}</b>` : ''}${r.key === 'farm' && r.lv ? ` <span class="chip">도달률 ${Math.round(L.investRamp('farm') * 100)}%</span>` : ''}</div>
-      ${r.canBuy ? `<div class="small" style="margin-top:4px">다음 단계: <b>${esc(r.effNext)}</b> · 비용 <b>${r.cost}억</b>${r.cost > left + 1e-9 ? ' <span class="neg">(올해 예산 부족)</span>' : ''}</div>${r.key === 'fan' ? `<div class="small muted">${esc(L.investEstimate('fan', r.lv + 1))}</div>` : ''}` : (r.pend ? '<div class="small muted">다음 시즌 개막 때 완공되어 효과가 시작됩니다.</div>' : '<div class="small muted">최고 단계입니다.</div>')}
+      ${r.canBuy ? `<div class="small" style="margin-top:4px">다음 단계: <b>${esc(r.effNext)}</b> · 비용 <b>${r.cost}억</b>${r.cost > left + 1e-9 ? ' <span class="neg">(올해 예산 부족)</span>' : ''}</div>${r.key === 'fan' ? `<div class="small muted">${esc(L.investEstimate('fan', r.lv + 1))}</div>` : ''}${invImpactHtml(r.key)}` : (r.pend ? '<div class="small muted">다음 시즌 개막 때 완공되어 효과가 시작됩니다.</div>' : '<div class="small muted">최고 단계입니다.</div>')}
       <div class="row" style="margin-top:8px"><button class="primary" data-act="investAsk" data-a="${r.key}" ${r.canBuy && r.cost <= left + 1e-9 ? '' : 'disabled'}>${r.pend ? '공사 중' : r.lv >= 3 ? '최고 단계' : (r.lv + 1) + '단계 착공'}</button><span class="small muted">누적 투자 ${r.paid}억</span></div></div>`;
     return `<div class="card"><div class="row"><h2 style="margin:0">구단 투자 센터</h2><span class="sp"></span><span class="small muted">장기 시설 투자 · 효과는 다음 시즌 개막부터</span></div>
       <div class="small muted" style="margin:4px 0">시설에 투자하면 몇 시즌에 걸쳐 훈련·부상·스카우팅·육성·관중에 보정이 붙습니다. 비용은 올해 구단 손익(목표·이사회 평가)에 반영되고, 선수단 예산(FA 여유자금)과 경쟁균형세는 직접 바뀌지 않습니다. <b>투자하지 않으면 아무 것도 달라지지 않습니다.</b></div>
       <div class="kpis"><div class="kpi"><div class="l">올해 투자 예산</div><div class="v">${left.toFixed(1)}억</div><div class="small muted">총 ${budget.toFixed(1)}억 · 사용 ${spent.toFixed(1)}억</div></div><div class="kpi"><div class="l">연 유지비</div><div class="v">${up.toFixed(1)}억</div><div class="small muted">완공 시설 투자액의 5%</div></div>${pv ? `<div class="kpi"><div class="l">올해 예상 손익</div><div class="v ${pv.op < 0 ? 'neg' : ''}">${pv.op.toFixed(1)}억</div></div>` : ''}</div></div>
+      ${investReportCard()}
       <div class="grid">${rows.map(card).join('')}</div>
       <div class="card"><h2>투자 이력</h2>${I && I.log.length ? I.log.slice(0, 10).map(x => `<div class="small"><span class="muted">${x.ph === 'offseason' || x.ph === 'preseason' ? `${x.y} ${x.ph === 'offseason' ? '오프시즌' : '개막'}` : L.dateStr(x.d)}</span> ${esc(x.text)}</div>`).join('') : '<div class="small muted">투자 이력이 없습니다.</div>'}</div>
       ${investRefCards()}
-      <div class="card"><h2>규칙 <span class="chip warn">가정값</span></h2><div class="small muted">프로젝트 5개 × 3단계, 한 번에 한 단계씩 착공 → <b>다음 시즌 개막 때 완공</b>. 단계 비용(억): 훈련·의무·스카우팅·육성 8/16/28, 팬 경험 10/20/34. 착공할 때 올해 행사 비용으로 한 번에 계상. 연 유지비는 완공된 단계에 낸 누적 투자액의 5%. 올해 착공 비용 합계는 '이사회가 허용하는 적자 한도'의 80% 이내. 효과는 훈련 보정 ×1.05/1.10/1.15 · 부상 복귀 기간 −5/−10/−15%와 부상 확률 −4/−8/−12% · 스카우트 한도 +1/+2/+2(3단계는 주간 관찰 +1건) · 성장 출전 비중 +0.04/+0.08/+0.12(완공 후 1·2년차 0%, 3년차 40%, 4년차 70%, 5년차부터 100% — 실제 사례의 '완공 3~5년 뒤 효과'·T+3 시차) · 기본 관중 +0.7/+1.4/+2.2%(구장 수용 한계까지). 실제 구단 투자 규모와 효과 데이터가 없어 모든 수치는 게임 균형용 가정입니다.</div></div>`;
+      <div class="card"><h2>규칙 <span class="chip warn">가정값</span></h2><div class="small muted">프로젝트 5개 × 3단계, 한 번에 한 단계씩 착공 → <b>다음 시즌 개막 때 완공</b>. 단계 비용(억): 훈련·의무·스카우팅·육성 8/16/28, 팬 경험 10/20/34. 착공할 때 올해 행사 비용으로 한 번에 계상. 연 유지비는 완공된 단계에 낸 누적 투자액의 5%. 올해 착공 비용 합계는 '이사회가 허용하는 적자 한도'의 80% 이내. 효과는 훈련 보정 ×1.05/1.10/1.15 · 부상 복귀 기간 −5/−10/−15%(모든 부상)와 시즌 중 무작위 부상·재부상 확률 −4/−8/−12% · 스카우트 한도 +1/+2/+2(3단계는 주간 관찰 +1건) · 성장 출전 비중 +0.04/+0.08/+0.12(완공 후 1·2년차 0%, 3년차 40%, 4년차 70%, 5년차부터 100% — 실제 사례의 '완공 3~5년 뒤 효과'·T+3 시차) · 기본 관중 +0.7/+1.4/+2.2%(구장 수용 한계까지). 실제 구단 투자 규모와 효과 데이터가 없어 모든 수치는 게임 균형용 가정입니다.</div></div>`;
   }
   function investRefCards() {
     const fac = L.investFacilities(), me = fac[U()], la = L.investLeagueAtt();

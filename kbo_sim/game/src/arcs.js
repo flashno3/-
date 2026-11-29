@@ -21,6 +21,7 @@
     let o = 0, R = 0; for (const e of r) { o += e[1]; R += e[2]; } const ra9 = o ? R * 27 / o : 0; return o >= 9 ? clamp((4.8 - ra9) * 0.8, -3, 3) : null;
   };
   proto._arcInjure = function (p, days, dx, arcId) {
+    if (this._invMedDays) days = this._invMedDays(p, days, p.team === this.S.userTeam);   /* 의무·재활 센터: 모든 부상 경로의 복귀 기간 단축 */
     const S = this.S, now = this.todayN(), retN = now + days, rd = new Date(retN * 864e5), sd = new Date(now * 864e5);
     const inj = { dx, since: `${S.year}-${String(sd.getUTCMonth() + 1).padStart(2, '0')}-${String(sd.getUTCDate()).padStart(2, '0')} 발생`, ret: rd.toISOString().slice(0, 10), retN, basis: '이야기 진행(스토리 아크)', apply: true, generated: true, arc: arcId };
     if (p.inj && p.inj.natl && this.isInj(p)) { p.injPrev = inj; return; }   // 대표 차출 중: 차출 상태 유지, 복귀 때 이 부상이 이어서 적용(off_injury 의 보관 기록 복원)

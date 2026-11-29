@@ -5,7 +5,7 @@
  *
  *  프로젝트 5개 × 3단계. 한 번에 한 단계씩 착공 → 다음 시즌 개막 때 완공(효과 시작).
  *   훈련 시설      훈련으로 얻는 성장 보정(_trainEff) ×1.05 / ×1.10 / ×1.15
- *   의무·재활 센터  내 선수 부상 복귀 기간 ×0.95 / ×0.90 / ×0.85, 부상 발생 확률 ×0.96 / ×0.92 / ×0.88
+ *   의무·재활 센터  내 선수 부상 복귀 기간 ×0.95 / ×0.90 / ×0.85(모든 부상 경로), 시즌 중 무작위 부상·재부상 확률 ×0.96 / ×0.92 / ×0.88
  *   스카우팅·데이터  스카우트 고용 한도 +1 / +2 / +2(그리고 3단계는 스카우트 주간 관찰 +1건)
  *   육성 시설      내 선수 성장 계산의 '출전 비중'에 +0.04 / +0.08 / +0.12 (경기에 못 나온 젊은 선수의 성장 둔화를 완화), 완공 후 1·2년차 0%, 3년차 40%, 4년차 70%, 5년차부터 100%(시차 T+3 이후 점진 발현)
  *   팬 경험(구장·마케팅) 시즌 기본 관중 +0.7% / +1.4% / +2.2% (구장 수용 한계까지만 반영)
@@ -23,8 +23,8 @@
   const r1 = v => Math.round(v * 10) / 10;
   const MAXLV = 3, UPKEEP = 0.05, BUDGET_K = 0.8;
   const PROJ = {
-    train: { n: '훈련 시설', icon: '🏋️', cost: [8, 16, 28], desc: '훈련 센터의 효과를 키웁니다. 훈련으로 얻는 연말 성장 보정이 커집니다.', eff: ['없음', '훈련 효과 ×1.05', '훈련 효과 ×1.10', '훈련 효과 ×1.15'] },
-    med: { n: '의무·재활 센터', icon: '🩺', cost: [8, 16, 28], desc: '전용 재활·치료 시설로 부상 복귀 기간을 줄이고 재발·신규 부상 확률을 낮춥니다.', eff: ['없음', '복귀 기간 −5% · 부상 확률 −4%', '복귀 기간 −10% · 부상 확률 −8%', '복귀 기간 −15% · 부상 확률 −12%'] },
+    train: { n: '훈련 시설', icon: '🏋️', cost: [8, 16, 28], desc: '훈련 센터의 효과를 키웁니다. 훈련으로 얻는 연말 성장 보정이 커집니다. ⚠ 훈련 센터에서 집중 분야를 정해야 효과가 있습니다(기본 훈련만 하면 0).', eff: ['없음', '훈련 효과 ×1.05', '훈련 효과 ×1.10', '훈련 효과 ×1.15'] },
+    med: { n: '의무·재활 센터', icon: '🩺', cost: [8, 16, 28], desc: '전용 재활·치료 시설로 모든 부상(시즌 중 부상·감독 결정·이야기 속 부상)의 복귀 기간을 줄이고, 시즌 중 무작위 부상과 조기 복귀 재부상 확률을 낮춥니다.', eff: ['없음', '복귀 기간 −5% · 부상 확률 −4%', '복귀 기간 −10% · 부상 확률 −8%', '복귀 기간 −15% · 부상 확률 −12%'] },
     scout: { n: '스카우팅·데이터 센터', icon: '🔭', cost: [8, 16, 28], desc: '스카우트를 더 많이 둘 수 있고, 3단계에서는 스카우트당 주간 관찰이 늘어납니다.', eff: ['없음', '스카우트 한도 +1', '스카우트 한도 +2', '스카우트 한도 +2 · 주간 관찰 +1건'] },
     farm: { n: '육성 시설(2군·유소년)', icon: '🌱', cost: [8, 16, 28], desc: '경기에 못 나온 젊은 선수의 성장 둔화를 완화합니다. 실제 사례처럼 효과가 늦게 나타납니다(완공 후 1·2년차 0%, 3년차 40%, 4년차 70%, 5년차부터 100%).', eff: ['없음', '출전 비중 +0.04', '출전 비중 +0.08', '출전 비중 +0.12'] },
     fan: { n: '팬 경험(구장·마케팅)', icon: '🏟️', cost: [10, 20, 34], desc: '시즌 기본 관중을 늘립니다. 구장이 이미 꽉 차 있으면 효과가 줄어듭니다.', eff: ['없음', '기본 관중 +0.7%', '기본 관중 +1.4%', '기본 관중 +2.2%'] },
@@ -33,10 +33,10 @@
   proto.investProjects = function () { return PROJ; };
   proto._inv = function (create) { const S = this.S; if (!S.invest && create) S.invest = { eff: {}, queue: {}, paid: {}, spent: {}, log: [] }; return S.invest || null; };
   proto.investLv = function (k) { const I = this._inv(false); return I && I.eff[k] ? I.eff[k] : 0; };
-  proto.investMult = function (k) { return MULT[k] ? MULT[k][this.investLv(k)] : 1; };
+  proto.investMult = function (k) { if (this._invOff && this._invOff[k]) return 1; return MULT[k] ? MULT[k][this.investLv(k)] : 1; };   // _invOff: 성과 회계의 '투자 안 했다면' 계산용 임시 스위치
   proto.investDur = function () { return DUR[this.investLv('med')]; };
   proto.investRamp = function (k) { const I = this._inv(false); if (!I || !I.eff[k]) return 0; const since = I.since && I.since[k]; if (since === undefined) return 1; const s = Math.max(1, this.S.year - since + 1); return RAMP[Math.min(s, 5) - 1]; };   // 완공 후 몇 번째 시즌인지에 따른 도달률(육성 시설)
-  proto.investFarm = function () { return FARM[this.investLv('farm')] * this.investRamp('farm'); };
+  proto.investFarm = function () { if (this._invOff && this._invOff.farm) return 0; return FARM[this.investLv('farm')] * this.investRamp('farm'); };
   proto.investSlots = function () { return SLOTS[this.investLv('scout')]; };
   proto.investObs = function () { return this.investLv('scout') >= 3 ? 1 : 0; };
   proto.investFan = function () { return FAN[this.investLv('fan')]; };
@@ -71,7 +71,43 @@
     if (done.length) { I.log.unshift({ y: S.year, d: 0, ph: 'preseason', text: `완공: ${done.join(', ')}` }); this._news(`구단 투자 완공: ${done.join(', ')} — 이번 시즌부터 효과가 적용됩니다`); }
     this.invalidate();
   };
-  proto._investReset = function () { this.S.invest = null; };   // 다른 구단으로 옮기면 투자 기록은 이전 구단 것이라 초기화
+  proto._investReset = function () { this.S.invest = null; };
+
+  /* ---------------- 투자 성과 회계(1단계): '투자하지 않았다면'과 비교한 이번 시즌 효과 ----------------
+   *  의무: 부상마다 단축된 복귀 일수(정확) + 무작위 부상 확률 감소로 피한 부상(기대값 = 발생 건수 × (1/배수 − 1), 추정)
+   *  훈련·육성: 연말 성장을 같은 난수로 '투자 효과를 뺀 복제본'에 다시 계산해 OVR 차이(정확)
+   *  팬 경험: 관중 보정을 뺀 재정 예측과의 차이(정확) · 스카우팅: 늘어난 자리·주간 관찰로 한 관찰 건수(정확) */
+  proto._invAcct = function () { const S = this.S, I = this._inv(false); if (!I) return null; const A = I.acct = I.acct || {}; return A[S.year] || (A[S.year] = { med: { saved: 0, n: 0, randN: 0, randDays: 0 }, grow: { train: 0, farm: 0, n: 0 }, scout: { slot: 0, cap: 0 } }); };
+  proto._invMedDays = function (p, days0, mine, rand) {   // 모든 부상 경로의 복귀 기간: 의무·재활 센터가 있으면 단축(내 선수만)
+    if (!mine) return days0; const dur = this.investDur ? this.investDur() : 1, days = dur < 1 ? Math.max(1, Math.round(days0 * dur)) : days0, A = this.investLv('med') ? this._invAcct() : null;
+    if (A) { A.med.saved += days0 - days; A.med.n++; if (rand) { A.med.randN++; A.med.randDays += days; } } return days;
+  };
+  const ovrF = (L, p) => { const C = L.S.calib; return p.type === 'B' ? 50 + 10 * (L._runsB(p) - C.bMean) / C.bSd : 50 + 10 * (L._runsP(p) - C.pMean) / C.pSd; };   // 반올림 전 OVR(작은 효과가 정수 반올림에 묻히지 않게)
+  proto._invGrowthCF = function (p, mkRng, share) {   // 연말 성장 직전: 투자 효과를 뺀 복제본 2개의 성장 결과(같은 난수)
+    if (!this.investLv('train') && !this.investLv('farm')) return null; const run = (off, sh) => { const q = JSON.parse(JSON.stringify(p)); this._invOff = off; try { this.progress(q, mkRng(), sh); } finally { this._invOff = null; } return ovrF(this, q); };
+    return { none: run({ train: true, farm: true }, share), noTrain: run({ train: true }, this.investFarm() > 0 ? clamp(share + this.investFarm(), 0, 1) : share) };
+  };
+  proto._invGrowthDone = function (p, cf) { if (!cf) return; const A = this._invAcct(); if (!A) return; const o = ovrF(this, p); A.grow.train += o - cf.noTrain; A.grow.farm += cf.noTrain - cf.none; A.grow.n++; };
+  { const orig = proto._scoutObserve; proto._scoutObserve = function (id, sc, week, i) { const ok = orig.apply(this, arguments);   // 스카우팅 센터: 늘어난 자리(기본 한도 밖 스카우트)·주간 관찰 +1로 한 관찰 집계
+      if (ok && this.investLv('scout')) { const A = this._invAcct(), idx = (this.S.scouts || []).indexOf(sc); if (A) { if (idx >= 3) A.scout.slot++; else if (this.investObs() && i === this.scoutCap(sc) - 1) A.scout.cap++; } } return ok; }; }
+  proto.investReport = function (year) {   // 화면용: 시설별 이번 시즌 효과(완공된 시설만)
+    const S = this.S, I = this._inv(false); if (!I) return null; const y = year || S.year, A = (I.acct || {})[y] || null, rows = [], t = S.userTeam;
+    if (this.investLv('med')) { const m = A ? A.med : { saved: 0, n: 0, randN: 0, randDays: 0 }, mult = this.investMult('med'), avoidN = m.randN * (1 / mult - 1), avoidD = m.randN ? avoidN * (m.randDays / m.randN / this.investDur()) : 0;
+      rows.push({ k: 'med', main: `부상 이탈 −${m.saved}일`, sub: `부상 ${m.n}건의 복귀 단축(정확)${m.randN ? ` + 무작위 부상 약 ${avoidN.toFixed(1)}건·${Math.round(avoidD)}일 예방(추정)` : ''}` }); }
+    if (this.investLv('train') || this.investLv('farm')) { const g = A ? A.grow : { train: 0, farm: 0, n: 0 };
+      if (this.investLv('train')) { const set = this._trainShares && this.players(t).some(p => this._trainEff && this._trainEff(p).mult > 1); rows.push({ k: 'train', main: g.n ? `연말 성장 ${g.train >= 0 ? '+' : ''}${r1(g.train)} OVR` : '연말 성장 때 정산', sub: set ? '훈련 집중 설정의 보너스를 키우는 중' : '⚠ 지금은 훈련 집중 설정이 없어 효과 0 — 훈련 센터에서 집중 분야를 정하세요' }); }
+      if (this.investLv('farm')) rows.push({ k: 'farm', main: g.n ? `연말 성장 ${g.farm >= 0 ? '+' : ''}${r1(g.farm)} OVR` : '연말 성장 때 정산', sub: `완공 후 효과 도달률 ${Math.round(this.investRamp('farm') * 100)}%` }); }
+    if (this.investLv('fan') && this.finReady()) { const f = S.fin.teams[t], fan = this.investFan(), pv = this.finPreview(t); f.attMult = (f.attMult || 1) / (1 + fan); this._finCache = null; let pv0; try { pv0 = this.finPreview(t); } finally { f.attMult = (f.attMult || 1) * (1 + fan); this._finCache = null; }
+      rows.push({ k: 'fan', main: `관중 +${(pv.att - pv0.att).toLocaleString()}명/경기`, sub: `입장 수입 +${r1(pv.gate - pv0.gate)}억(시즌 예상)${pv.att >= pv.cap * 0.995 ? ' · 구장이 꽉 차 효과가 막혀 있음' : ''}` }); }
+    if (this.investLv('scout')) { const s = A ? A.scout : { slot: 0, cap: 0 }; rows.push({ k: 'scout', main: `추가 관찰 ${s.slot + s.cap}건`, sub: `늘어난 스카우트 자리 ${s.slot}건 + 주간 관찰 +1 ${s.cap}건(올해)` }); }
+    return rows.map(r => Object.assign(r, { n: PROJ[r.k].n, icon: PROJ[r.k].icon }));
+  };
+  /* 착공의 기회비용: 올해 손익 감소 → 시즌 말 이사회 신뢰도(흑자·적자 구간) → 내년 허용 적자(=FA 여유자금) 변화 예상 */
+  proto.investImpact = function (k) {   // off_finance.settleFinance 의 손익 구간 규칙 그대로: 흑자 +2 · 적자 −1 · 허용 한도 초과 적자 −6
+    const S = this.S, t = S.userTeam, P = PROJ[k], lv = this.investLv(k); if (!P || lv >= MAXLV || !this.finReady()) return null; const cost = P.cost[lv], f = S.fin.teams[t], pv = this.finPreview(t), op0 = pv.op, op1 = op0 - cost, allow = this.finAllowed(t);
+    const td = op => op >= 0 ? 2 : (-op > allow ? -6 : -1), d0 = td(op0), d1 = td(op1), per = allow / (0.5 + f.trust / 100) / 100;   // 신뢰도 1점당 허용 적자(= FA 여유자금) 변화
+    return { cost, op0: r1(op0), op1: r1(op1), trust0: d0, trust1: d1, fa: r1((d1 - d0) * per), upkeep: r1(cost * UPKEEP) };
+  };   // 다른 구단으로 옮기면 투자 기록은 이전 구단 것이라 초기화
 
   /* 참고 자료(사용자 제공, ⚠ 원출처 대조 전): 구단별 2군·재활 훈련 시설과 리그 관중 추이. 게임 규칙에는 쓰지 않고 화면 안내에만 쓴다. */
   const FAC = {

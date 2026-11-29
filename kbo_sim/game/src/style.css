@@ -673,3 +673,9 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
 .reelc { scroll-snap-align: start; border: 1px solid var(--line); border-top: 5px solid var(--rc); border-radius: 12px; padding: 10px 12px; background: var(--surface); display: grid; gap: 6px; align-content: start; }
 .reelav { justify-self: center; } .reelh { font-family: var(--font-display); font-weight: 800; font-size: 18px; line-height: 1.25; word-break: keep-all; }
 @media (min-width: 700px) { .reelw { grid-auto-columns: 46%; } }
+
+/* 투자 성과 · 기회비용 */
+.invrg { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin-top: 8px; }
+.invr { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface2, var(--bg)); display: grid; gap: 2px; }
+.invr .v { font-family: var(--font-display); font-weight: 800; font-size: 18px; }
+.invimp { margin-top: 4px; padding: 6px 8px; border-left: 3px solid var(--warn, #d97706); background: var(--surface2, var(--bg)); border-radius: 0 6px 6px 0; }
