@@ -25,6 +25,12 @@ ok(new Set(P.filter(p => p.kid).map(p => p.kid)).size === P.filter(p => p.kid).l
   ok(S.every(p => !p.posEst && p.gs[p.pos] === 50 && p.fr[p.pos]), '반영 선수: 추정 표시 해제·주 위치 경험치·수비 능력');
   for (const [nm, team, pos] of [['김건', 'Eagles', '2B'], ['임종찬', 'Eagles', 'RF'], ['이재상', 'Heroes', 'SS'], ['김민혁', 'Bears', '1B']]) { const p = P.find(q => q.ko === nm && q.team === team && q.posSrc); ok(p && p.pos === pos, `${nm} ${pos}: ${p && p.pos}`); }
   ok(P.filter(p => p.posEst).every(p => p.src === 'F'), '남은 추정 포지션은 1군 기록 없는 퓨처스 선수뿐'); }
+// 2026-11-29: 좌우 기록(KBO 2024~2026) → 선수별 상성 배수 pls(리그 평균 1, 0.4~1.8) · 엔진이 배수를 곱해 쓴다
+{ const W = P.filter(p => p.pls !== undefined); ok(W.length >= 600, '상성 배수 보유 ' + W.length); const m = t => { const v = W.filter(p => p.type === t).map(p => p.pls); return v.reduce((a, b) => a + b, 0) / v.length; };
+  ok(Math.abs(m('B') - 1) < 0.03 && Math.abs(m('P') - 1) < 0.03, `배수 평균 ≈ 1 (타자 ${m('B').toFixed(3)} · 투수 ${m('P').toFixed(3)})`); ok(W.every(p => p.pls >= 0.4 && p.pls <= 1.8), '배수 범위');
+  ok(P.filter(p => p.spl).every(p => p.spl.v.length === 2 && p.spl.v.every(r => r[1] >= 0)), '좌우 기록 표시 형식');
+  const cj = P.find(p => p.ko === '최주환' && p.spl); ok(cj && cj.spl.v[0][1] === 401 && cj.spl.v[1][1] === 925 && cj.pls > 1.5, '최주환 좌투 401·우투 925타석, 상성 강함');
+  const E = require(__dirname + '/../web/src/engine.js'); ok(E.platoonUnit('L', 'R') > 0 && E.platoonUnit('L', 'L') < 0, '기본 상성 단위'); }
 // 게임 안에서도 유지: 저장·불러오기
 { const L = League.create(base, 'Landers', 3), L2 = League.load(L.save()); const p = Object.values(L2.S.players).find(q => q.ko === '김광현' && q.team === 'Landers'); ok(p.no === '29' && p.ht === 188, '저장·불러오기 뒤 유지'); }
 // KBO 1군 정규시즌 실제 기록(~2026): 표본 대조 · 연도별 합 = KBO 통산 행 · 2026 이후 없음

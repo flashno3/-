@@ -506,7 +506,7 @@
     const mu = (osp.ipgs || 5.2) * 3, Phi = z => 0.5 * (1 + (z < 0 ? -1 : 1) * Math.sqrt(1 - Math.exp(-2 * z * z / Math.PI)));
     const wsp = Array.from({ length: INN }, (_, k) => opt && opt.spAll ? 1 : 1 - Phi((3 * k + 0.5 - mu) / 4));
     const cur = [0, 1, 2, 3, 4, 5, 6, 7, 8], vCur = expRuns(cur, TRs, wsp), [bo, vBest] = bestOrder(cur, TRs, wsp);
-    const unit = i => { const pb = probs[i], b = batters[i], pl = S.players[spec[i].id]; const pu = Engine.platoonUnit(b.hand, osp.hand); return { id: spec[i].id, ko: pl ? pl.ko : b.name, pos: spec[i].pos, hand: pl && pl.bats || b.hand || null, plat: pu === null ? '' : pu >= 0.25 ? 'good' : pu <= -0.3 ? 'bad' : 'even', ob: pb.BB + pb.HBP + pb['1B'] + pb['2B'] + pb['3B'] + pb.HR + pb.ROE, hr: pb.HR, k: pb.K }; };
+    const unit = i => { const pb = probs[i], b = batters[i], pl = S.players[spec[i].id]; const pu0 = Engine.platoonUnit(b.hand, osp.hand), pu = pu0 === null ? null : pu0 * (b.pls || 1) * (osp.pls || 1); return { id: spec[i].id, ko: pl ? pl.ko : b.name, pos: spec[i].pos, hand: pl && pl.bats || b.hand || null, plat: pu === null ? '' : pu >= 0.25 ? 'good' : pu <= -0.3 ? 'bad' : 'even', ob: pb.BB + pb.HBP + pb['1B'] + pb['2B'] + pb['3B'] + pb.HR + pb.ROE, hr: pb.HR, k: pb.K }; };
     const units = spec.map((_, i) => unit(i));
     const gain = vBest - vCur, same = bo.every((x, i) => x === i), spl = S.players[osp.id], st = (S.stats && S.stats.pit && S.stats.pit[osp.id]) || null;
     const oppL = live.L[oppSide].map((b, i) => { const pl = S.players[b.id]; return { id: b.id, ko: pl ? pl.ko : b.name, hand: pl && pl.bats || b.hand || null }; });

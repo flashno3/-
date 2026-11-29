@@ -539,13 +539,13 @@
         for (const p of list) {
           const id = p.id, u = farm ? (p.f || (p.f = {})) : p;
           if (p.type === 'B') {
-            batters.push({ id, key: id, name: p.name, team: t, age: p.age, PA: u.PA, G: u.G, p: farm ? p.p : this._modRates(p), hand: p.bats || null });
+            batters.push({ id, key: id, name: p.name, team: t, age: p.age, PA: u.PA, G: u.G, p: farm ? p.p : this._modRates(p), hand: p.bats || null, pls: p.pls || 1 });
             const gsE = farm ? u.aiGs : ((t !== S.userTeam && p.aiGs) || p.gs), d = {}; for (const k in gsE) d[k] = [0, gsE[k]]; defense[id] = d; const fr = {};
             for (const k in (p.fr || {})) if ((p.gs[k] || 0) >= FAM || k === p.pos) fr[k] = p.fr[k];
             for (const k in p.gs) { const g = p.gs[k]; if (g > 0 && g < FAM && k !== p.pos && PEN_R[k]) { const tt = 0.8 * g / FAM; fr[k] = { range: PEN_R[k] + (50 - PEN_R[k]) * tt, err_reg: C.fielding.lg.err[k] * (PEN_E[k] - (PEN_E[k] - 1) * tt) }; } }   // 경험이 조금 있는 포지션은 페널티를 경험만큼 줄인다
             fplayers[id] = fr;
             if (p.cs !== undefined && p.cs !== null) catchers[id] = { cs_reg: p.cs };
-          } else pitchers.push({ id, name: p.name, team: t, age: p.age, GS: u.GS, G: u.G, IP: u.IP, ip_per_start: !farm && t === S.userTeam && u.ipgs ? u.ipgs * ({ save: 0.9, normal: 1, push: 1.1 }[this.policy().pitch]) : u.ipgs, p: farm ? p.p : this._modRates(p), stamina: p.stamina, hand: p.throws || null });
+          } else pitchers.push({ id, name: p.name, team: t, age: p.age, GS: u.GS, G: u.G, IP: u.IP, ip_per_start: !farm && t === S.userTeam && u.ipgs ? u.ipgs * ({ save: 0.9, normal: 1, push: 1.1 }[this.policy().pitch]) : u.ipgs, p: farm ? p.p : this._modRates(p), stamina: p.stamina, hand: p.throws || null, pls: p.pls || 1 });
         }
       }
       return { modes: { g: { label: 'game', noStint: true, platoon: true, league_bat: C.lb, team_def: C.team_def, pf: C.pf, batters, pitchers } }, shared: { positions: {}, defense, fielding: { players: fplayers, catchers, team_avg_range: C.fielding.team_avg_range, lg: C.fielding.lg } } };

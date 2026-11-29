@@ -1196,6 +1196,14 @@
     return `<div class="card" style="margin:8px 0"><b>성장 그래프</b> <span class="small muted">시즌 시작 OVR ${h.filter(x => !x.now).map(x => x.o).join(' → ')}${h.some(x => x.now) ? ` · 현재 ${cur}` : ''}${ceil ? ` · 스카우트 추정 상한 ${ceil}` : ''}</span><svg class="gchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="연도별 OVR 추이">${grid}${cl}${line}${mk}${yrs}</svg>${ev.length ? `<div class="small muted">▲▼ 성장 상한이 움직인 사건: ${ev.map(x => `${x.y} ${esc(x.why)} ${x.v > 0 ? '+' : ''}${x.v}`).join(' · ')}</div>` : ''}</div>`;
   }
   /* KBO 1군 정규시즌 실제 기록(~2026, KBO 공식 선수 상세 '통산기록') + 실제 통산 + 게임 시즌 합계 */
+  /* 좌우 기록(KBO 2024~2026 정규시즌 합계)과 게임에 쓰는 상성 크기(리그 평균 = ×1.00, 실제 기록을 리그 평균 쪽으로 축소 추정) */
+  function splitCard(p) {
+    const s = p.spl; if (!s || !s.v) return ''; const f3 = v => v === null || v === undefined ? '-' : pct3(v), isB = p.type === 'B';
+    const lv = s.pls === undefined ? null : s.pls >= 1.15 ? ['강함', 'warn'] : s.pls <= 0.85 ? ['약함', 'in'] : ['보통', ''];
+    return `<div class="card"><div class="row"><h2 style="margin:0">좌우 기록</h2><span class="small muted">KBO 1군 ${s.y} 합계</span><span class="sp"></span>${lv ? `<span class="chip ${lv[1]}" title="좌우 상성 크기 ×${s.pls.toFixed(2)} (리그 평균 ×1.00)">상성 ${lv[0]} ×${s.pls.toFixed(2)}</span>` : ''}</div>
+      <div class="tablewrap"><table><thead><tr><th class="l">${isB ? '상대 투수' : '상대 타자'}</th><th>타석</th><th>${isB ? '타율' : '피안타율'}</th><th>${isB ? '출루율' : '피출루율'}</th><th>${isB ? '장타율' : '피장타율'}</th></tr></thead><tbody>${s.v.map(r => `<tr><td class="l">${r[0]}</td><td class="n">${r[1] || '-'}</td><td class="n">${f3(r[2])}</td><td class="n">${f3(r[3])}</td><td class="n">${f3(r[4])}</td></tr>`).join('')}</tbody></table></div>
+      ${moreTip(`상성 크기는 반대 손 상대와 같은 손 상대의 득점 생산 차이(wOBA 근사)를 리그 평균과 비교한 값입니다. 표본이 작을수록 리그 평균(×1.00) 쪽으로 강하게 끌어당겨 추정합니다(⚠ 끌어당김 강도는 MLB 연구값 기반 가정). 게임에서는 투타 조합에 따른 기본 상성에 타자·투수의 이 값을 곱해 씁니다.${isB ? '' : ' 투수 기록은 피안타율로 타수를 역산해 약간의 반올림 오차가 있습니다.'}`)}</div>`;
+  }
   function realCard(p, gameRows) {
     const R = p.real; if (!R || !R.y || !R.y.length) return '';
     const isB = R.k === 'B', f3 = v => v === null || v === undefined ? '-' : pct3(v), ipS = o => Math.floor(o / 3) + (o % 3 ? ' ' + (o % 3) + '/3' : '');
@@ -1233,7 +1241,7 @@
     const dh = o || {}, preHtml = !p.real && (dh.g || dh.pa || dh.ip) ? `<div class="small muted" style="margin-top:4px">게임 시작 전(~2026) KBO 통산: ${dh.g ? dh.g + '경기' : ''}${isB ? (dh.pa ? ' · ' + dh.pa + '타석' : '') : (dh.ip ? ' · ' + dh.ip + '이닝' : '')} — 연도별 기록은 없고 합계만 있습니다.</div>` : '';
     return `${o ? `<div class="small">${o.y ? o.y + '년 ' : ''}${esc(o.school || '')} ${o.univ ? '(대졸)' : o.school ? '(고졸)' : ''} ${o.kind ? '· ' + esc(o.kind) : ''}${o.pick ? ' ' + o.pick + '순위' : ''}${o.deb ? ' · 1군 데뷔 ' + esc(o.deb) : ''}</div>` : ''}
       ${growthChart(p)}
-      ${realCard(p, gameRows)}
+      ${realCard(p, gameRows)}${splitCard(p)}
       <div class="card" style="margin:8px 0"><b>시즌 기록 (1군)</b>${rows ? `<div class="tablewrap"><table class="car"><thead><tr><th class="l">시즌</th><th class="l">팀</th>${head}</tr></thead><tbody>${rows}${totRow}</tbody></table></div>${warHtml}${preHtml}` : '<div class="small muted">이 게임에서 완료된 시즌 기록이 아직 없습니다(시즌이 끝날 때마다 쌓입니다).</div>'}${c.ovrHist.length ? `<div class="small muted" style="margin-top:4px">종합 능력치 추이: ${c.ovrHist.map(x => `${x.y} ${x.o}`).join(' → ')}</div>` : ''}</div>
       ${farmHtml}
       ${c.asg.length ? `<div class="card" style="margin:8px 0"><b>올스타</b> <span class="small">${c.asg.length}회 — ${c.asg.join('·')}${c.asgMvp.length ? ` · 올스타전 MVP ${c.asgMvp.join('·')}` : ''}</span></div>` : ''}
@@ -1761,7 +1769,7 @@
   const sheetHtml = () => (ui.sheet ? `<div class="sheet-bg" data-act="sheetClose"><div class="sheet" data-stop="1" role="dialog" aria-label="${esc(ui.sheet.title)}"><div class="grabber"></div><h2>${esc(ui.sheet.title)}</h2>${ui.sheet.html}<button class="primary big" data-act="sheetClose">확인</button></div></div>` : '');
 
   /* ---------------- 좌우 매치업 ---------------- */
-  const platoonOf = (bp, pp) => { const u = bp && pp ? E0.platoonUnit(bp.bats, pp.throws) : null; return u === null ? null : { u, tag: u >= 0.25 ? '유리' : u <= -0.4 ? '불리' : '보통' }; };
+  const platoonOf = (bp, pp) => { const u0 = bp && pp ? E0.platoonUnit(bp.bats, pp.throws) : null, u = u0 === null ? null : u0 * (bp.pls || 1) * (pp.pls || 1); /* 엔진과 같은 선수별 상성 배수 */ return u === null ? null : { u, tag: u >= 0.25 ? '유리' : u <= -0.4 ? '불리' : '보통' }; };
   const platChip = (bp, pp) => { const m = platoonOf(bp, pp); return m ? `<span class="chip ${m.tag === '유리' ? 'in' : m.tag === '불리' ? 'bad' : ''}">${L.handLabel(bp)} vs ${L.handLabel(pp)} · ${m.tag}</span>` : ''; };
 
   /* ---------------- 경기 화면 ---------------- */

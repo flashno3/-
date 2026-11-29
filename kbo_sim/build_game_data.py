@@ -492,6 +492,56 @@ def load_defense(players):
     return st
 RD=load_defense(players)
 
+# KBO 선수 상세 '상황별' 좌우 기록(2024~2026 정규시즌): 선수별 좌우 상성 크기(pls, 리그 평균 1)와 표시용 기록(spl)
+#  타자: 좌투수 vs 우투수(언더 포함), 투수: 좌타자 vs 우타자. 지표 = 선형 가중 출루(wOBA 근사: 0.69BB+0.72HBP+0.89·1루타+1.27·2루타+1.62·3루타+2.10·홈런, 타석 = 타수+볼넷+사구)
+#  상성 차 = (반대 손 상대 wOBA − 같은 손 상대 wOBA), 리그 평균 차(손별)로 축소 추정: ĝ = ḡ + (g − ḡ)·n/(n+K), n = 1/(1/타석_좌 + 1/타석_우)
+#  ⚠ K는 MLB 연구값을 조화평균 타석으로 환산한 가정(우타 1650·좌타 750·투수 1500). pls = ĝ/ḡ, 0.4~1.8로 제한. 양타·기록 없음은 1(기존과 같음)
+def load_splits(players):
+    import csv
+    f=D+'game/data/kbo_split_2024_2026.csv'
+    if not os.path.exists(f): return {}
+    agg={}
+    for r in csv.DictReader(l for l in open(f,encoding='utf-8-sig') if not l.startswith('#')):
+        k=(r['KBO_playerId'],r['구분']); side='L' if r['상대'] in ('좌투수','좌타자') else 'R'
+        a=agg.setdefault(k,{}).setdefault(side,{x:0 for x in ['AB','H','2B','3B','HR','BB','HBP','SO','noab']})
+        H=int(r['H']); ab=int(r['AB']) if r.get('AB') else (round(H/float(r['AVG'])) if r['AVG'] not in ('','-','0.000') and float(r['AVG'])>0 else (0 if H==0 else None))
+        if ab is None: a['noab']+=1; continue
+        if r['구분']=='P' and H==0 and int(r['BB'])+int(r['HBP'])+int(r['SO'])>0 and ab==0: a['noab']+=1; continue   # 피안타 0이면 타수를 알 수 없다(삼진만으로는 부족) → 그 쪽 표본 제외
+        a['AB']+=ab
+        for x in ['H','2B','3B','HR','BB','HBP','SO']: a[x]+=int(r[x])
+    def stat(a):
+        pa=a['AB']+a['BB']+a['HBP']
+        if pa<=0: return None
+        b1=a['H']-a['2B']-a['3B']-a['HR']; w=(0.69*a['BB']+0.72*a['HBP']+0.89*b1+1.27*a['2B']+1.62*a['3B']+2.10*a['HR'])/pa
+        avg=a['H']/a['AB'] if a['AB'] else 0; obp=(a['H']+a['BB']+a['HBP'])/pa; slg=(b1+2*a['2B']+3*a['3B']+4*a['HR'])/a['AB'] if a['AB'] else 0
+        return dict(pa=pa,w=w,avg=avg,obp=obp,slg=slg)
+    byk={p['kid']:p for p in players if p.get('kid')}
+    items=[]
+    for (kid,ty),sd in agg.items():
+        p=byk.get(kid)
+        if not p or (p['type']=='P')!=(ty=='P'): continue
+        hand=p.get('bats') if ty=='B' else p.get('throws')
+        L=stat(sd['L']) if 'L' in sd else None; R=stat(sd['R']) if 'R' in sd else None
+        items.append((p,ty,hand,L,R))
+    def gap(ty,hand,L,R):   # 반대 손 상대 − 같은 손 상대
+        if ty=='B': return (R['w']-L['w']) if hand=='L' else (L['w']-R['w'])
+        return (L['w']-R['w']) if hand=='R' else (R['w']-L['w'])   # 투수: 반대 손 타자에게 더 맞는다
+    lg={}
+    for p,ty,hand,L,R in items:
+        if not (L and R) or hand not in ('L','R'): continue
+        g=lg.setdefault((ty,hand),[0,0]); n=1/(1/L['pa']+1/R['pa']); g[0]+=gap(ty,hand,L,R)*n; g[1]+=n
+    mean={k:v[0]/v[1] for k,v in lg.items() if v[1]>0}
+    KK={('B','R'):1650,('B','L'):750,('P','R'):1500,('P','L'):1500}
+    st={'pls':0,'spl':0,'mean':{f'{k[0]}{k[1]}':round(v,4) for k,v in mean.items()}}
+    for p,ty,hand,L,R in items:
+        fmt=lambda x,lab:[lab,x['pa'],round(x['avg'],3),round(x['obp'],3),round(x['slg'],3)] if x else [lab,0,None,None,None]
+        p['spl']={'y':'2024~2026','v':[fmt(L,'좌투수' if ty=='B' else '좌타자'),fmt(R,'우투수' if ty=='B' else '우타자')]}; st['spl']+=1
+        if L and R and hand in ('L','R') and mean.get((ty,hand),0)>0:
+            n=1/(1/L['pa']+1/R['pa']); m=mean[(ty,hand)]; g=m+(gap(ty,hand,L,R)-m)*n/(n+KK[(ty,hand)])
+            p['pls']=round(min(1.8,max(0.4,g/m)),2); p['spl']['pls']=p['pls']; st['pls']+=1
+    return st
+RSP=load_splits(players)
+
 # KBO 1군 정규시즌 연도별 기록(2026까지, 선수 상세 '통산기록' — 정규시즌 선택): p.real = {k, y:[[연도, 팀, ...]]}
 CB_REAL=['G','PA','AB','R','H','2B','3B','HR','RBI','SB','BB','HBP','SO']; CP_REAL=['G','W','L','SV','HLD','IP','H','HR','BB','SO','R','ER']; CB_RATE=['AVG','OBP','SLG']; CP_RATE=['ERA']   # 비율은 KBO 공식 값 그대로(희생플라이 등이 없어 직접 계산하면 어긋남)
 def load_career(players):
@@ -929,6 +979,7 @@ print('1군 명단(생년월일·투타): 매칭',R1['ok'],'| 나이 정정',R1[
 print('KBO 등록 현황(등번호·투타·생년월일·체격): 매칭',RG.get('ok'),'| 등번호',RG.get('no'),'| 투타',RG.get('hand'),'| 생년월일 새로',RG.get('newbirth'),'(나이 정정',RG.get('agefix'),') | 구단 다름',RG.get('moved'),'| 모호',RG.get('amb'),'| 미매칭 행',RG.get('miss'),'| 구단 다름 목록',RG.get('movedL'),'| 의심 제외',RG.get('suspect'))
 print('KBO 선수 조회 보충: 매칭',RS.get('ok'),'| 등번호',RS.get('no'),'| 번호 없음(#)',RS.get('nonum'),'| 생년월일',RS.get('birth'),'| 투타',RS.get('hand'),'| 모호',RS.get('amb'))
 print('KBO 1군 수비 기록(세부 포지션): 반영',RD.get('ok'),'| 포지션 변경',RD.get('changed'),'| 1군 기록 없음(추정 유지)',RD.get('none'),'| 다른 구분만 출장(추정 유지)',RD.get('outgrp'))
+print('KBO 좌우 기록(상성 배수): 배수',RSP.get('pls'),'| 표시 기록',RSP.get('spl'),'| 리그 평균 차(wOBA)',RSP.get('mean'))
 print('KBO 통산 기록(정규시즌, ~2026): 선수',RC.get('ok'),'| 시즌 행',RC.get('seasons'),'| 통산 합계 불일치',RC.get('mismatch')[:8] if RC.get('mismatch') else 0)
 print('외국인 연차 초기화:',RF['n'],'명 | 2년차 이상',len(RF['long']),sorted(RF['long'],key=lambda x:-x[2])[:8])
 

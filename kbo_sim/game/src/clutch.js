@@ -28,7 +28,7 @@
   const baseTxt = b => (b[0] && b[1] && b[2] ? '만루' : [b[0] ? '1루' : '', b[1] ? '2루' : '', b[2] ? '3루' : ''].filter(Boolean).join('·') + ' 주자');
   proto._batLine = function (id) { const c = this.S.stats.bat[id]; if (!c || !c.PA) return '올해 기록 없음'; const ab = c.PA - c.BB - c.HBP - c.SF, h = c['1B'] + c['2B'] + c['3B'] + c.HR, tb = c['1B'] + 2 * c['2B'] + 3 * c['3B'] + 4 * c.HR, obp = (h + c.BB + c.HBP) / c.PA, slg = ab ? tb / ab : 0; return `타율 ${f3(ab ? h / ab : 0)} OPS ${f3(obp + slg)} (${c.PA}타석)`; };
   proto._pitLine = function (id) { const c = this.S.stats.pit[id]; if (!c || !c.outs) return '올해 기록 없음'; return `RA9 ${(c.R * 27 / c.outs).toFixed(2)} (${Math.floor(c.outs / 3)}${c.outs % 3 ? ' ' + (c.outs % 3) + '/3' : ''}이닝)`; };
-  const plat = (bp, pp) => { const u = bp && pp && EM && EM.platoonUnit ? EM.platoonUnit(bp.bats, pp.throws) : null; return u === null ? null : { u, tag: u >= 0.25 ? '유리' : u <= -0.4 ? '불리' : '보통' }; };
+  const plat = (bp, pp) => { const u0 = bp && pp && EM && EM.platoonUnit ? EM.platoonUnit(bp.bats, pp.throws) : null, u = u0 === null ? null : u0 * (bp.pls || 1) * (pp.pls || 1); return u === null ? null : { u, tag: u >= 0.25 ? '유리' : u <= -0.4 ? '불리' : '보통' }; };
   /* 상황 설명과 선택지 */
   proto.clutchInfo = function (ctx) {
     const S = this.S, g = ctx.live, us = ctx.userSide, sp = this._clutchSpot(g, us, null); if (!sp) return null; const E = ctx.E, t = S.userTeam, opp = us === 'home' ? 'away' : 'home', oppT = g[opp];

@@ -89,7 +89,8 @@
   // 좌우 매치업(플래툰). 단위 u: 타자 입장에서 유리할수록 +. 타자 유형별 평균 노출(투수 우투 약 72%)을 빼서 리그 평균은 변하지 않게 맞춘다.
   const PL = { dk: -0.07, dbb: 0.035, dhr: 0.16, dbabip: 0.02 };
   const platoonUnit = (bh, ph) => { if (!bh || !ph) return null; if (bh === 'S') return 0.03; if (bh === 'L') return ph === 'R' ? 0.28 : -0.72; return ph === 'L' ? 0.36 : -0.14; };
-  const platoonMod = (b, p) => { const u = platoonUnit(b.hand, p.hand); return u === null ? null : { u, k: 1 + PL.dk * u, bb: 1 + PL.dbb * u, hr: 1 + PL.dhr * u, babip: 1 + PL.dbabip * u }; };
+  /* 선수별 상성 배수(pls, 리그 평균 1): 실제 좌우 기록(2024~2026)을 리그 평균 쪽으로 축소 추정한 값. 없으면 1(기존과 같음) */
+  const platoonMod = (b, p) => { const u0 = platoonUnit(b.hand, p.hand), u = u0 === null ? null : u0 * (b.pls || 1) * (p.pls || 1); return u === null ? null : { u, k: 1 + PL.dk * u, bb: 1 + PL.dbb * u, hr: 1 + PL.dhr * u, babip: 1 + PL.dbabip * u }; };
   // 감독 작전: 타석 확률 배수(트레이드오프가 있다)
   const BAT_APP = { normal: null, contact: { k: 0.86, hr: 0.82, babip: 1.012, bb: 0.97 }, power: { k: 1.10, hr: 1.15, babip: 0.985, bb: 0.98 }, patient: { bb: 1.18, k: 0.97, hr: 0.90, babip: 0.99 } };
   const PIT_APP = { normal: null, attack: { bb: 0.82, k: 1.03, hr: 1.08, babip: 1.015 }, careful: { bb: 1.15, hr: 0.90, k: 0.99, babip: 0.995 }, strikeout: { k: 1.08, bb: 1.08, hr: 1.03 } };
@@ -112,7 +113,7 @@
 
     class Bat {
       constructor(x) {
-        this.name = x.name; this.key = x.key; this.id = x.id !== undefined ? x.id : x.key; this.p = x.p; this.PA = x.PA; this.G = x.G; this.team = x.team; this.hand = x.hand || null;
+        this.name = x.name; this.key = x.key; this.id = x.id !== undefined ? x.id : x.key; this.p = x.p; this.PA = x.PA; this.G = x.G; this.team = x.team; this.hand = x.hand || null; this.pls = x.pls || 1;
         const p = this.p;
         this.obp = p.bb + p.hbp + p.hr + (1 - p.k - p.bb - p.hbp - p.hr) * p.babip * 0.97;
         this.slg = this.obp + 2 * p.hr + p.babip * p.xbh * 0.5;
@@ -129,7 +130,7 @@
     }
     class Pit {
       constructor(x) {
-        this.name = x.name; this.id = x.id !== undefined ? x.id : x.name; this.p = x.p; this.GS = x.GS; this.G = x.G; this.IP = x.IP; this.team = x.team; this.stamina = x.stamina; this.hand = x.hand || null;
+        this.name = x.name; this.id = x.id !== undefined ? x.id : x.name; this.p = x.p; this.GS = x.GS; this.G = x.G; this.IP = x.IP; this.team = x.team; this.stamina = x.stamina; this.hand = x.hand || null; this.pls = x.pls || 1;
         this.ipgs = x.ip_per_start || 5.0; this.relief_ip = Math.max(x.IP - this.ipgs * x.GS, 0.0);
       }
     }
