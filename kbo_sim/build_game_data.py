@@ -459,13 +459,13 @@ def load_search(players):
     return st
 RS=load_search(players)
 
-# KBO 1군 수비 기록(2016~2026 정규시즌, Record/Player/Defense — 선수 ID·포지션별 경기 수): 퓨처스 전용 선수의 세부 포지션 추정값(posEst)을 실제 1군 출장 포지션으로 바꾼다.
+# KBO 1군 수비 기록(2020~2026 정규시즌, Record/Player/Defense — 선수 ID·포지션별 경기 수): 퓨처스 전용 선수의 세부 포지션 추정값(posEst)을 실제 1군 출장 포지션으로 바꾼다.
 #  주 포지션 = 퓨처스 등록 구분(포수/내야/외야) 안에서 최근 가중(0.8^경과 연수) 출장 경기가 가장 많은 위치. 1군에서 뛴 다른 위치에도 출장 경기 수만큼 경험치(gs) 부여.
 #  1군 수비 기록이 없는 선수는 기존 추정값 유지(퓨처스 수비 기록은 KBO 홈페이지에 공개되지 않음)
 DEFPOS={'포수':'C','1루수':'1B','2루수':'2B','3루수':'3B','유격수':'SS','좌익수':'LF','중견수':'CF','우익수':'RF'}
 def load_defense(players):
     import csv
-    f=D+'game/data/kbo_defense_2016_2026.csv'
+    f=D+'game/data/kbo_defense_2020_2026.csv'
     if not os.path.exists(f): return {}
     by={}
     for r in csv.DictReader(l for l in open(f,encoding='utf-8-sig') if not l.startswith('#')):

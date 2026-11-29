@@ -20,6 +20,11 @@ for (const [nm, team, kid, t, b, birth, und] of [['나균안', 'Giants', '67539'
   const p = P.find(q => q.kid === kid); ok(p && p.ko === nm && p.team === team && p.throws === t && p.bats === b && p.birth === birth && !p.ageEst && !!p.under === !!und, `${nm}(${kid}): ${p && [p.ko, p.team, p.throws, p.bats, p.birth, p.under].join(' ')}`); }
 ok(!P.some(p => p.ko === '나종덕'), '개명 전 이름(나종덕) 남지 않음'); ok(!(P.find(q => q.kid === '55002').dh || {}).y, '박준혁(2006년생)에 2018 육성 외야수 이력이 잘못 붙지 않음');
 ok(new Set(P.filter(p => p.kid).map(p => p.kid)).size === P.filter(p => p.kid).length, 'KBO ID 중복 연결 없음');
+// 2026-11-29: 퓨처스 전용 선수 세부 포지션 = KBO 1군 수비 기록(2020~2026) — 등록 구분(포수·내야·외야) 안의 최다 출장 위치, 주 위치 경험치 50
+{ const S = P.filter(p => p.posSrc); ok(S.length >= 70, '1군 수비 기록 반영 ' + S.length); const G = { C: ['C'], IF: ['1B', '2B', '3B', 'SS'], OF: ['LF', 'CF', 'RF'] }, grp = q => Object.keys(G).find(k => G[k].includes(q));
+  ok(S.every(p => !p.posEst && p.gs[p.pos] === 50 && p.fr[p.pos]), '반영 선수: 추정 표시 해제·주 위치 경험치·수비 능력');
+  for (const [nm, team, pos] of [['김건', 'Eagles', '2B'], ['임종찬', 'Eagles', 'RF'], ['이재상', 'Heroes', 'SS'], ['김민혁', 'Bears', '1B']]) { const p = P.find(q => q.ko === nm && q.team === team && q.posSrc); ok(p && p.pos === pos, `${nm} ${pos}: ${p && p.pos}`); }
+  ok(P.filter(p => p.posEst).every(p => p.src === 'F'), '남은 추정 포지션은 1군 기록 없는 퓨처스 선수뿐'); }
 // 게임 안에서도 유지: 저장·불러오기
 { const L = League.create(base, 'Landers', 3), L2 = League.load(L.save()); const p = Object.values(L2.S.players).find(q => q.ko === '김광현' && q.team === 'Landers'); ok(p.no === '29' && p.ht === 188, '저장·불러오기 뒤 유지'); }
 // KBO 1군 정규시즌 실제 기록(~2026): 표본 대조 · 연도별 합 = KBO 통산 행 · 2026 이후 없음

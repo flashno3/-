@@ -18,8 +18,8 @@ const season=L=>{let g=0;while(L.S.day<L.S.schedule.length&&g++<60){L.advance(10
  const to='Twins';ok(L.takeOverTeam(to)&&S.userTeam===to&&S.fin.teams[to].trust===55&&S.fired.done&&S.goals.team===to,'새 팀 취임');
  const set=S.teams[to].set;ok(set.lineup.length===9&&set.rotation.length===5,'새 팀 라인업·로테이션 자동 편성');
  L.resignAll();L.finishContracts();L.buildDraft();L.draftAutoRest();L.finishDraft();L.openFAMarket();L.closeFA();L.startNewSeason();ok(S.userTeam===to,'새 팀으로 다음 시즌 진행');L.advance(20,false);ok(true,'진행 가능');}
-// 5) 트레이드 제안 이벤트: 생성·수락·거절
-{let made=0,acc=0;for(const seed of [1,2,3,4,5,6]){const L=mk(seed,'Lions'),S=L.S;let g=0;while(S.day<110&&g++<40){L.advance(4,false);for(const e of L.eventsOpen()){if(e.type==='trade'){made++;const D=e.data,give=S.players[D.give],get=S.players[D.get];ok(give.team===S.userTeam&&get.team===D.t&&L.evaluateTrade(D.t,[D.give],[D.get]).ok,'제안은 트레이드 규칙을 통과');const r=L.resolveEvent(e.id,'accept');ok(r.ok&&give.team===D.t&&get.team===S.userTeam,'수락 시 이동 '+r.msg);acc++}else L.resolveEvent(e.id,e.def||e.choices[0].k)}}
+// 5) 트레이드 제안 이벤트: 생성·수락·거절 — 하루 1.5%이고 다른 이벤트가 먼저면 건너뛰므로 제안 2건이 나올 때까지 시드를 늘려 본다(최대 18개)
+{let made=0,acc=0;for(let seed=1;seed<=18&&made<2;seed++){const L=mk(seed,'Lions'),S=L.S;let g=0;while(S.day<110&&g++<40){L.advance(4,false);for(const e of L.eventsOpen()){if(e.type==='trade'){made++;const D=e.data,give=S.players[D.give],get=S.players[D.get];ok(give.team===S.userTeam&&get.team===D.t&&L.evaluateTrade(D.t,[D.give],[D.get]).ok,'제안은 트레이드 규칙을 통과');const r=L.resolveEvent(e.id,'accept');ok(r.ok&&give.team===D.t&&get.team===S.userTeam,'수락 시 이동 '+r.msg);acc++}else L.resolveEvent(e.id,e.def||e.choices[0].k)}}
   for(const tm of Object.keys(S.teams))for(const id of S.teams[tm].ids)ok(S.players[id].team===tm,'소속 일관')}
  ok(made>=1,'트레이드 제안 발생 '+made);}
 console.log('goals tests ok',n);

@@ -19,7 +19,7 @@
     const last = g.log.filter(e => e.k === 'PA').pop(); if (!last || !(last.runs > 0) || last.b == null) return null; const bp = S.players[last.b.id]; if (!bp || bp.team !== t) return null;
     const what = { HR: '끝내기 홈런', '1B': '끝내기 안타', '2B': '끝내기 2루타', '3B': '끝내기 3루타', BB: '끝내기 볼넷', HBP: '끝내기 몸에 맞는 공', SF: '끝내기 희생플라이' }[last.e] || '끝내기';
     const opp = KO0[ctx.g[1]] || ctx.g[1];
-    return this._front('walkoff', { head: `${bp.ko}, ${what}!`, sub: `${KO0[t]} ${g.score.home}-${g.score.away} ${opp} · ${g.inning}회말`, pid: bp.id, facts: [`${g.inning}회말 ${what}`, `최종 ${g.score.home}:${g.score.away}`] });
+    return this._front('walkoff', { head: `${bp.ko}, ${what}!`, sub: `${KO0[t]} ${g.score.home}-${g.score.away} ${opp} · ${g.inning}회말`, pid: bp.id, team: bp.team, facts: [`${g.inning}회말 ${what}`, `최종 ${g.score.home}:${g.score.away}`] });
   };
   /* 시즌 종료(시즌 리포트 때): 우승 1면 + 내 구단 카드 */
   const RAR = { holo: 4, gold: 3, silver: 2, common: 1 };

@@ -5,7 +5,7 @@ let walk = 0, cards = 0;
 for (const [team, seed] of [['Tigers', 3], ['Twins', 9]]) {
   const L = League.create(base, team, seed); L.faAdvance(75); L.closeFA(); const S = L.S, U = S.userTeam;
   while (S.day < S.schedule.length) { L.advance(1, false, true); for (const e of L.eventsOpen()) L.resolveEvent(e.id, e.rec || e.def, true); }
-  for (const f of (S.front || []).filter(x => x.kind === 'walkoff')) { walk++; const g = S.results.filter(r => r.day === f.d && r.home === U); ok(g.length && g.some(r => r.rh > r.ra), '끝내기 1면 = 그날 내 홈 승리 ' + f.head); ok(S.players[f.pid] && S.players[f.pid].team === U && /끝내기/.test(f.head), '끝내기 주인공은 내 선수'); }
+  for (const f of (S.front || []).filter(x => x.kind === 'walkoff')) { walk++; const g = S.results.filter(r => r.day === f.d && r.home === U); ok(g.length && g.some(r => r.rh > r.ra), '끝내기 1면 = 그날 내 홈 승리 ' + f.head); ok(S.players[f.pid] && f.team === U && /끝내기/.test(f.head), '끝내기 주인공은 그 경기 당시 내 선수(뒤에 트레이드로 떠날 수 있음 — 소속은 기록 시점 값)'); }
   const cl = (S.front || []).filter(x => x.kind === 'clinch'); ok(cl.length <= 1 && (!cl.length || (S.clinch && S.clinch.k === 'in')), '가을야구 확정 1면은 확정 때 한 번');
   const st = JSON.parse(JSON.stringify(S.stats)); const P0 = L.startPostseason(); let g = 0; while (!P0.done && g++ < 100) { if (L.userInPost()) { const k = L.startUserPostGame(); k.live.playToEnd(); L.finishUserPostGame(k); } else L.simPostGame(); }
   L.startOffseason();
