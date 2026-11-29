@@ -1793,9 +1793,10 @@
       case 'MV': return { t: `마운드 방문 (${e.n}/3): ${nm(e.p)} 안정을 찾습니다`, sys: true };
       case 'HAR': return { t: `히트앤드런! ${nm(e.b)} 스타트`, sys: true };
       case 'PO': return { t: e.balk ? '보크! 견제를 너무 많이 던져 주자가 진루합니다' : e.out ? `${nm(e.b)} 견제사!` : e.err ? `견제 악송구! ${nm(e.b)} 진루` : `견제구 — ${nm(e.b)} 귀루`, run: !!e.out, sys: !e.out };
-      case 'DS': return { t: `수비 교체: ${nm(e.out)} → ${nm(e.in)} (${posName[e.pos] || '지명'})`, sys: true };
+      case 'DS': return { t: `${e.auto ? '[자동] ' : ''}수비 교체: ${nm(e.out)} → ${nm(e.in)} (${posName[e.pos] || '지명'})${e.auto ? ' — 대타·대주자 이후 수비 위치 정리' : ''}`, sys: true };
+      case 'DW': return { t: `⚠ ${nm(e.b)}가 낯선 ${posName[e.pos]} 수비를 봅니다 — 벤치에 맞는 선수가 없어 그대로 진행(수비 약화)`, sys: true };
       case 'PR': return { t: `대주자: ${nm(e.out)} → ${nm(e.in)}`, sys: true };
-      case 'SW': return { t: `수비 위치 변경: ${nm(e.a)} ${posName[e.pa] || '지명'} · ${nm(e.b)} ${posName[e.pb] || '지명'}`, sys: true };
+      case 'SW': return { t: `${e.auto ? '[자동] ' : ''}수비 위치 변경: ${nm(e.a)} ${posName[e.pa] || '지명'} · ${nm(e.b)} ${posName[e.pb] || '지명'}`, sys: true };
       default: return null;
     }
   }

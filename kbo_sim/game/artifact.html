@@ -2092,7 +2092,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
       const lineups = {}, staff = {}, penal = {}; lineups[userSide] = ul; lineups[oppSide] = { L: ol[0], assign: ol[1] }; staff[userSide] = userStaff; staff[oppSide] = oppStaff; penal[userSide] = true;
       const ctx = { auto: true, userSide, league: this, prep, g, idx };
       const live = new E.LiveGame({ home, away, lineups, staff, rng: r, maxInn: 11, penal, fatigue: true, hook: { [userSide]: (game, ss) => { ss.o += 3; } } });
-      live.pre = { [userSide]: (game, ss) => this._autoBullpen(game, ss, userSide, ctx) };
+      live.pre = { [userSide]: (game, ss) => { this._fixDefense(game, userSide, ctx); this._autoBullpen(game, ss, userSide, ctx); } };
       if (this._applyMgrStyle) this._applyMgrStyle(live, oppSide, opp);   // 상대 감독 성향 → 상대 팀 기본 작전(drama.js)
       ctx.live = live; ctx.E = E; return ctx;
     }
@@ -2208,6 +2208,43 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     /* 현재 점수: 엔진의 g.score는 초/말이 끝나야 그 이닝 득점이 반영되므로 진행 중인 공격 이닝 득점(h.runs)을 더한다 */
     liveScore(g) { return { away: g.score.away + (g.top && !g.finished ? g.h.runs : 0), home: g.score.home + (!g.top && !g.finished ? g.h.runs : 0) }; }
     isHighlight(g, us) { const P = this.plan(), opp = us === 'home' ? 'away' : 'home', ls = this.liveScore(g); return g.inning >= P.hlFrom && Math.abs(ls[us] - ls[opp]) <= 2; }
+    /* 수비 위치 정리(우리 팀 수비 반이닝 시작 때): 대타·대주자로 들어와 교체된 선수의 수비 위치를 이어받았는데 그 위치가 낯선(fitTag 'bad') 선수가 있으면
+       라인업 9명의 수비 위치(지명타자 포함)를 다시 배정한다. 비용 = 낯선 포지션 페널티(fitPenalty, 선발 라인업 편성과 같은 값) 합 + 움직인 선수 1명당 1,
+       낯선 위치의 대타·대주자를 벤치 선수로 바꾸는 경우(1명당 6)까지 비교해 가장 싼 배치를 고른다. 지금보다 나아질 때만 바꾸고, 그래도 낯선 위치가 남으면 경고 1회.
+       감독이 수비 교체로 직접 넣은 배치·경기 시작 라인업은 건드리지 않는다(정리 대상은 대타·대주자가 낯선 위치에 섰을 때뿐). 바꾼 뒤에도 중계 화면의 수비 교체로 되돌릴 수 있다 */
+    _fixDefense(game, side, ctx) {
+      const S = this.S, E = ctx.E || this.engine(), L9 = game.L[side], P = b => S.players[b.id];
+      const subIn = new Set(game.log.filter(e => (e.k === 'PH' || e.k === 'PR') && e.side === side).map(e => e.in));   /* 대타·대주자만 */
+      const posOf = b => { const f = game.assign[side].find(x => x[0] === b); return f ? f[1] : 'DH'; };
+      const pen = (b, pos) => pos === 'DH' ? 0 : (P(b) ? this.fitPenalty(P(b), pos) : 99), badAt = (b, pos) => pos !== 'DH' && P(b) && this.fitTag(P(b), pos) === 'bad';
+      const bad = L9.map((b, i) => i).filter(i => subIn.has(L9[i]) && badAt(L9[i], posOf(L9[i])));
+      if (!bad.length) return;
+      const POS = L9.map(posOf), cur0 = L9.reduce((a, b, i) => a + pen(b, POS[i]), 0);
+      const solve = (men, extra) => {   /* men: 9명(타순 순서) → 위치 9개 재배정, 분기 한정 탐색 */
+        const M = men.map(b => POS.map(q => pen(b, q))); let best = null; const used = new Array(9).fill(false), cur = new Array(9);
+        const go = (k, cost) => {
+          if (best && cost >= best.cost) return;
+          if (k === 9) { best = { cost, pos: cur.slice() }; return; }
+          const ord = POS.map((q, i) => i).sort((x, y) => M[k][x] - M[k][y]);
+          for (const q of ord) { if (used[q]) continue; used[q] = true; cur[k] = POS[q]; go(k + 1, cost + M[k][q] + (POS[q] !== POS[k] ? 1 : 0)); used[q] = false; }
+        };
+        go(0, extra); return best;
+      };
+      let plan = solve(L9, 0), repl = null;
+      const out = new Set(game.subs[side].map(x => x.out)), bench = this.hitters(S.userTeam, true).map(p => E.batById[p.id]).filter(x => x && !L9.includes(x) && !out.has(x));
+      for (const i of bad) for (const nb of bench) { const men = L9.slice(); men[i] = nb; const pl = solve(men, 6); if (pl && pl.cost < plan.cost - 1e-9) { plan = pl; repl = { i, nb }; } }
+      const moved = new Set(subIn);
+      if (plan.cost < cur0 - 0.5) {
+        if (repl) { const ev = game.swapField(side, repl.i, repl.nb); if (ev[0]) ev[0].auto = true; moved.add(repl.nb); }
+        for (let a = 0; a < 9; a++) {   /* 목표 위치로 맞바꾸기(swapPos)를 반복해 재배정을 적용 */
+          if (posOf(L9[a]) === plan.pos[a]) continue;
+          const b = L9.findIndex((x, k) => k > a && posOf(x) === plan.pos[a]); if (b < 0) continue;
+          const ev = game.swapPos(side, a, b); if (ev[0]) ev[0].auto = true; moved.add(L9[a]); moved.add(L9[b]);
+        }
+      }
+      game.defWarn = game.defWarn || {};
+      for (let i = 0; i < 9; i++) { const b = L9[i], q = posOf(b); if (!badAt(b, q) || !moved.has(b)) continue;   /* 경고는 대타·대주자와 이번에 옮긴 선수만(시작 라인업 배치는 감독 선택) */ const k = b.id + ':' + q; if (!game.defWarn[k]) { game.defWarn[k] = 1; game.log.push({ k: 'DW', side, b, pos: q }); } }
+    }
     _autoBullpen(game, ss, side, ctx) {
       if (!ctx.auto) return;
       const S = this.S, E = ctx.E, set = S.teams[S.userTeam].set, bp = set.bullpen, opp = side === 'home' ? 'away' : 'home';
@@ -2347,7 +2384,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
       const lineups = {}, staff = {}, penal = {}; lineups[userSide] = ul; lineups[oppSide] = { L: ol[0], assign: ol[1] }; staff[userSide] = userStaff; staff[oppSide] = oppStaff; penal[userSide] = true;
       const ctx = { auto: true, userSide, league: this, prep: { spec, absent: [], sp, rotIdx: 0 }, post: true, E };
       const live = new E.LiveGame({ home: g.home, away: g.away, lineups, staff, rng: r, maxInn: 15, penal, fatigue: true, hook: { [userSide]: (game, ss) => { ss.o += 3; } } });
-      live.pre = { [userSide]: (game, ss) => this._autoBullpen(game, ss, userSide, ctx) };
+      live.pre = { [userSide]: (game, ss) => { this._fixDefense(game, userSide, ctx); this._autoBullpen(game, ss, userSide, ctx); } };
       ctx.live = live; return ctx;
     }
     finishUserPostGame(ctx) {
@@ -10849,9 +10886,10 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
       case 'MV': return { t: `마운드 방문 (${e.n}/3): ${nm(e.p)} 안정을 찾습니다`, sys: true };
       case 'HAR': return { t: `히트앤드런! ${nm(e.b)} 스타트`, sys: true };
       case 'PO': return { t: e.balk ? '보크! 견제를 너무 많이 던져 주자가 진루합니다' : e.out ? `${nm(e.b)} 견제사!` : e.err ? `견제 악송구! ${nm(e.b)} 진루` : `견제구 — ${nm(e.b)} 귀루`, run: !!e.out, sys: !e.out };
-      case 'DS': return { t: `수비 교체: ${nm(e.out)} → ${nm(e.in)} (${posName[e.pos] || '지명'})`, sys: true };
+      case 'DS': return { t: `${e.auto ? '[자동] ' : ''}수비 교체: ${nm(e.out)} → ${nm(e.in)} (${posName[e.pos] || '지명'})${e.auto ? ' — 대타·대주자 이후 수비 위치 정리' : ''}`, sys: true };
+      case 'DW': return { t: `⚠ ${nm(e.b)}가 낯선 ${posName[e.pos]} 수비를 봅니다 — 벤치에 맞는 선수가 없어 그대로 진행(수비 약화)`, sys: true };
       case 'PR': return { t: `대주자: ${nm(e.out)} → ${nm(e.in)}`, sys: true };
-      case 'SW': return { t: `수비 위치 변경: ${nm(e.a)} ${posName[e.pa] || '지명'} · ${nm(e.b)} ${posName[e.pb] || '지명'}`, sys: true };
+      case 'SW': return { t: `${e.auto ? '[자동] ' : ''}수비 위치 변경: ${nm(e.a)} ${posName[e.pa] || '지명'} · ${nm(e.b)} ${posName[e.pb] || '지명'}`, sys: true };
       default: return null;
     }
   }
