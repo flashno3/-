@@ -39,7 +39,7 @@
   proto.awardRace = function () {
     const S = this.S, me = this.standings().find(x => x.team === S.userTeam), games = me.w + me.l + me.d;
     const bat = Object.entries(S.stats.bat).map(([id, c]) => { const p = S.players[id]; if (!p || !c.PA) return null; const ab = c.PA - c.BB - c.HBP - c.SF, h = c['1B'] + c['2B'] + c['3B'] + c.HR, tb = c['1B'] + 2 * c['2B'] + 3 * c['3B'] + 4 * c.HR, obp = (h + c.BB + c.HBP) / Math.max(1, c.PA), slg = ab ? tb / ab : 0; return { p, c, PA: c.PA, avg: ab ? h / ab : 0, H: h, HR: c.HR, RBI: c.RBI, SB: c.SB || 0, ops: obp + slg, val: 0 }; }).filter(Boolean);
-    const pit = Object.entries(S.stats.pit).map(([id, c]) => { const p = S.players[id]; if (!p || c.outs < 3) return null; const ra9 = c.R * 27 / c.outs; return { p, c, outs: c.outs, ra9, K: c.K, val: 0 }; }).filter(Boolean);
+    const pit = Object.entries(S.stats.pit).map(([id, c]) => { const p = S.players[id]; if (!p || c.outs < 3) return null; const ra9 = c.R * 27 / c.outs; return { p, c, outs: c.outs, ra9, K: c.K, W: c.W || 0, SV: c.SV || 0, HLD: c.HLD || 0, val: 0 }; }).filter(Boolean), decOk = this.decComplete ? this.decComplete() : false;   // 승·세이브·홀드 타이틀은 개막부터 집계한 시즌만
     /* 시즌 가치 = 리그 평균 대비 득점 기여(48단계 재보정). 타자 0.271×(OPS−리그 OPS)×타석: 0.271 은 시뮬 80개 팀-시즌의 팀 OPS→타석당 득점 회귀 기울기(r 0.92).
      *  투수 (리그 RA9−RA9)×이닝/9. 이전 공식(타자 ÷9·기준 .72, 투수 ×1.1·기준 4.8)은 투수 MVP 36시즌 36회 → 재보정 후 14회(39%), 실제 KBO 2010~2025 16회 중 7회(44%).
      *  ⚠ 수비·포지션 가치는 넣지 않음(실제 MVP·골든글러브는 기자 투표) */
@@ -47,7 +47,7 @@
     const lgOPS = pa ? ow / pa : 0.72, lgRA9 = oo ? rr * 27 / oo : 4.8; for (const x of bat) x.val = 0.271 * (x.ops - lgOPS) * x.PA; for (const x of pit) x.val = (lgRA9 - x.ra9) * x.outs / 27;
     const qB = bat.filter(x => x.PA >= 3.1 * games), qP = pit.filter(x => x.outs >= games * 3 * 0.9), by = (arr, f) => arr.slice().sort((a, b) => f(b) - f(a));
     const mvp = bat.map(x => ({ x, v: x.val })).concat(pit.map(x => ({ x, v: x.val }))).sort((a, b) => b.v - a.v);
-    const titles = [['타율왕', by(qB, x => x.avg)], ['홈런왕', by(bat, x => x.HR)], ['타점왕', by(bat, x => x.RBI)], ['도루왕', by(bat, x => x.SB)], ['최저 RA9', by(qP, x => -x.ra9)], ['탈삼진왕', by(pit, x => x.K)]];
+    const titles = [['타율왕', by(qB, x => x.avg)], ['홈런왕', by(bat, x => x.HR)], ['타점왕', by(bat, x => x.RBI)], ['도루왕', by(bat, x => x.SB)], ['최저 RA9', by(qP, x => -x.ra9)], ['탈삼진왕', by(pit, x => x.K)]].concat(decOk ? [['다승왕', by(pit, x => x.W)], ['세이브왕', by(pit, x => x.SV)], ['홀드왕', by(pit, x => x.HLD)]] : []);
     const gg = [], used = new Set(), okB = bat.filter(x => x.PA >= 3.1 * games * 0.7), okP = pit.filter(x => x.outs >= games * 3 * 0.9 * 0.7), pk = (arr, pred) => arr.filter(x => pred(x.p) && !used.has(x.p.id)).sort((a, b) => b.val - a.val);
     const put = (lab, list, cnt) => { for (const x of list.slice(0, cnt)) used.add(x.p.id); gg.push({ lab, list, n: cnt }); };
     put('투수', pk(okP, p => true), 1);
@@ -55,12 +55,12 @@
     { const dh = pk(okB, p => p.pos === 'DH'); put('지명타자', dh.length ? dh : pk(okB, p => true), 1); }
     const rk = x => { const p = x.p; return p.rkx !== false && (p.rk === true || (p.rookie !== undefined && p.rookie >= S.year - 1)) && !p.foreign; };
     const rookie = bat.filter(rk).filter(x => x.PA >= 60).map(x => ({ x, v: x.val })).concat(pit.filter(rk).filter(x => x.outs >= 45).map(x => ({ x, v: x.val }))).sort((a, b) => b.v - a.v);
-    return { games, lgOPS, lgRA9, qPA: Math.ceil(3.1 * games), qOuts: Math.ceil(games * 3 * 0.9), bat, pit, mvp, titles, gg, rookie };
+    return { decOk, games, lgOPS, lgRA9, qPA: Math.ceil(3.1 * games), qOuts: Math.ceil(games * 3 * 0.9), bat, pit, mvp, titles, gg, rookie };
   };
   proto._seasonReport = function () {   // startOffseason 직후: 시상·팀 하이라이트·목표 평가·해임 판정
     const S = this.S, t = S.userTeam, st = this.standings(), me = st.find(x => x.team === t), aw = [], R = this.awardRace(), { bat, pit } = R;
     const nm = x => ({ id: x.p.id, name: x.p.ko, team: x.p.team }), sumB = x => `타율 ${x.avg.toFixed(3).slice(1)} ${x.HR}홈런 ${x.RBI}타점`, sumP = x => `RA9 ${x.ra9.toFixed(2)} ${Math.floor(x.outs / 3)}이닝 ${x.K}K`;
-    const TX = { '타율왕': x => `타율 ${x.avg.toFixed(3).slice(1)}`, '홈런왕': x => `${x.HR}홈런`, '타점왕': x => `${x.RBI}타점`, '도루왕': x => `${x.SB}도루`, '최저 RA9': x => `RA9 ${x.ra9.toFixed(2)}`, '탈삼진왕': x => `${x.K}탈삼진` };
+    const TX = { '타율왕': x => `타율 ${x.avg.toFixed(3).slice(1)}`, '홈런왕': x => `${x.HR}홈런`, '타점왕': x => `${x.RBI}타점`, '도루왕': x => `${x.SB}도루`, '최저 RA9': x => `RA9 ${x.ra9.toFixed(2)}`, '탈삼진왕': x => `${x.K}탈삼진`, '다승왕': x => `${x.W}승`, '세이브왕': x => `${x.SV}세이브`, '홀드왕': x => `${x.HLD}홀드` };
     const mv = R.mvp[0];
     if (mv) aw.push(Object.assign(nm(mv.x), { label: 'MVP', txt: mv.x.ops !== undefined ? `OPS ${mv.x.ops.toFixed(3)} ${mv.x.HR}홈런 ${mv.x.RBI}타점` : `RA9 ${mv.x.ra9.toFixed(2)} ${Math.floor(mv.x.outs / 3)}이닝 ${mv.x.K}K` }));
     for (const [label, list] of R.titles) if (list[0]) aw.push(Object.assign(nm(list[0]), { label, txt: TX[label](list[0]) }));

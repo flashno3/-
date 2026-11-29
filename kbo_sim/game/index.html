@@ -893,11 +893,43 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     let PLAYER = {}, PITCH = {};   // 선수별 누적 (난수와 무관)
     const track = (b, e) => { const c = PLAYER[b.id] || (PLAYER[b.id] = { PA: 0, K: 0, BB: 0, HBP: 0, HR: 0, '1B': 0, '2B': 0, '3B': 0, ROE: 0, OUT: 0, SF: 0, RBI: 0, SB: 0, CS: 0 }); c.PA++; c[e]++; return c; };
     const trackRun = (b, k) => { const c = PLAYER[b.id] || (PLAYER[b.id] = { PA: 0, K: 0, BB: 0, HBP: 0, HR: 0, '1B': 0, '2B': 0, '3B': 0, ROE: 0, OUT: 0, SF: 0, RBI: 0, SB: 0, CS: 0 }); c[k]++; };
-    const trackP = (p, e, outs, runs) => {
+    const trackP = (p, e, outs, runs, ss, h) => {
       const c = PITCH[p.id] || (PITCH[p.id] = { BF: 0, K: 0, BB: 0, HBP: 0, H: 0, HR: 0, outs: 0, R: 0 });
       if (e) { c.BF++; if (e === 'K') c.K++; else if (e === 'BB') c.BB++; else if (e === 'HBP') c.HBP++; else if (e === 'HR') { c.H++; c.HR++; } else if (e === '1B' || e === '2B' || e === '3B') c.H++; }
       c.outs += outs; c.R += runs;
+      if (ss && h) noteDec(ss, h, p, outs, runs);
     };
+    /* 승·패·세이브·홀드(난수와 무관 — 경기 결과는 바뀌지 않는다). 등판 순서·등판 때 점수 차·잡은 아웃·리드가 바뀐 순간을 기록하고 경기 끝에 정한다.
+       ⚠ 단순화: 실점은 (기존과 같이) 그 순간 마운드의 투수에게 매기므로 패전·홀드 판정도 이를 따른다(승계 주자 책임 미반영). 세이브 = 이긴 팀 마지막 투수(승리 투수 아님)가
+       3점 차 이내 리드에서 나와 1이닝 이상 또는 리드 상태로 3이닝 이상. 홀드 = 3점 차 이내 리드에서 나와 아웃 1개 이상 잡고 리드를 지킨 채 내려간 구원(마무리·승리 투수 제외).
+       선발승은 5이닝(15아웃) 이상, 못 채우면 이긴 팀 구원 중 가장 많은 아웃을 잡은 투수 */
+    const decOf = ss => ss.dec || (ss.dec = { apps: [], w: null, l: null });
+    function noteDec(ss, h, p, outs, runs) {
+      const D = decOf(ss), allowed = (ss.runs || 0) + h.runs, scored = ss.opp ? (ss.opp.runs || 0) : 0, before = scored - (allowed - runs), after = scored - allowed;
+      let a = D.apps[D.apps.length - 1];
+      if (!a || a.id !== p.id) { if (a) a.exit = before; a = { id: p.id, lead: before, outs: 0 }; D.apps.push(a); }
+      a.outs += outs;
+      if (runs > 0 && ss.opp) { const O = decOf(ss.opp), opPor = O.apps.length ? O.apps[O.apps.length - 1].id : (ss.opp.sp && ss.opp.sp.id);
+        if (before >= 0 && after < 0) { O.w = opPor; D.l = p.id; D.w = null; O.l = null; }   // 공격 팀이 리드를 잡음: 그 팀 직전 투수가 승리 후보, 맞은 투수가 패전 후보
+        else if (before > 0 && after === 0) { D.w = null; O.l = null; } }   // 동점: 지키던 팀의 승리 후보·상대 패전 후보 소멸
+    }
+    function decideGame(SH, SA, rh, ra) {
+      const out = { W: null, L: null, SV: null, HLD: [] };
+      for (const ss of [SH, SA]) { const D = decOf(ss); D.apps.forEach((a, i) => { const c = PITCH[a.id] || (PITCH[a.id] = { BF: 0, K: 0, BB: 0, HBP: 0, H: 0, HR: 0, outs: 0, R: 0 }); c.G = (c.G || 0) + 1; if (i === 0) c.GS = (c.GS || 0) + 1; }); }
+      if (rh === ra) return out;
+      const win = rh > ra ? SH : SA, lose = win === SH ? SA : SH, DW = decOf(win), DL = decOf(lose), A = DW.apps;
+      if (!A.length) return out;
+      let w = DW.w || A[0].id; const st = A[0];
+      if (w === st.id && st.outs < 15 && A.length > 1) w = A.slice(1).reduce((m, x) => (x.outs > m.outs ? x : m)).id;
+      const l = DL.l || (DL.apps[0] && DL.apps[0].id);
+      const fin = A[A.length - 1];
+      const sv = fin.id !== w && fin.lead > 0 && ((fin.lead <= 3 && fin.outs >= 3) || fin.outs >= 9) ? fin.id : null;
+      const hold = [];
+      for (const ss of [SH, SA]) { const ap = decOf(ss).apps; ap.forEach((a, i) => { if (i === 0 || i === ap.length - 1 || a.id === w || a.id === l) return; if (a.lead >= 1 && a.lead <= 3 && a.outs >= 1 && (a.exit || 0) > 0) hold.push(a.id); }); }
+      const inc = (id, k) => { if (!id) return; const c = PITCH[id]; c[k] = (c[k] || 0) + 1; };
+      inc(w, 'W'); inc(l, 'L'); inc(sv, 'SV'); hold.forEach(id => inc(id, 'HLD'));
+      out.W = w; out.L = l; out.SV = sv; out.HLD = hold; return out;
+    }
 
     /* 한 타석의 결과를 주자·아웃·득점에 반영. 반환: 'END'(이닝 종료) | 'CONT'(병살: 득점 한도 검사 생략) | null */
     function applyEvent(h, e, b, rng, stats, tc) {
@@ -950,7 +982,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
         const runner = bases[0];
         if (rng.random() < comb(runner.p.sbp - (h.holdPen || 0), 1 - dm[2], 1 - CSLG)) { bases[1] = runner; bases[0] = null; stats.SB++; trackRun(runner, 'SB'); if (h.log) h.log.push({ k: 'SB', b: runner }); }
         else { bases[0] = null; h.outs++; stats.CS++; trackRun(runner, 'CS'); if (h.log) h.log.push({ k: 'CS', b: runner }); }
-        if (h.outs >= 3) { h.idx--; trackP(p, null, h.outs - o0, h.runs - r0); return true; }
+        if (h.outs >= 3) { h.idx--; trackP(p, null, h.outs - o0, h.runs - r0, ss, h); return true; }
       }
       if (bases[0] || bases[1] || bases[2]) {
         const x = rng.random(), c1 = ENV.wp, c2 = c1 + (ENV.pb || 0), c3 = c2 + (ENV.bk || 0), c4 = c3 + (ENV.ea || 0);
@@ -967,7 +999,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
       const tc = track(b, e), rb = h.runs, oa = h.outs;
       const sig = applyEvent(h, e, b, rng, stats, tc);
       if (e !== 'ROE' && sig !== 'CONT') tc.RBI += h.runs - rb;
-      trackP(p, e, h.outs - o0, h.runs - r0);
+      trackP(p, e, h.outs - o0, h.runs - r0, ss, h);
       if (h.log) h.log.push({ k: 'PA', b, p, e, runs: h.runs - rb, outs: h.outs, dout: h.outs - oa });
       if (sig === 'END') return true;
       if (sig === 'CONT') return false;
@@ -986,7 +1018,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
       o = o || {}; const maxInn = o.maxInn || 11, post = !!o.post;
       CURPF = PFS[home];
       const [LH, AH] = lineup(home, gh, rng, post), [LA, AA] = lineup(away, ga, rng, post);
-      const SHh = new StaffState(staff(home, gh), rng, o.spH), SAa = new StaffState(staff(away, ga), rng, o.spA);
+      const SHh = new StaffState(staff(home, gh), rng, o.spH), SAa = new StaffState(staff(away, ga), rng, o.spA); SHh.opp = SAa; SAa.opp = SHh;
       const dmH = defMods(home, AH), dmA = defMods(away, AA);
       let rh = 0, ra = 0, ih = 0, ia = 0; const inns = [];
       for (let inn = 1; inn <= maxInn; inn++) {
@@ -999,7 +1031,8 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
         if (inn >= 9 && rh !== ra) break;
       }
       const pk = PARKNAME[home]; (PARKR[pk] = PARKR[pk] || [0, 0]); PARKR[pk][0] += rh + ra; PARKR[pk][1] += 1;
-      return [rh, ra, { inns, spH: SHh.sp.name, spA: SAa.sp.name }];
+      const dec = decideGame(SHh, SAa, rh, ra);
+      return [rh, ra, { inns, spH: SHh.sp.name, spA: SAa.sp.name, dec }];
     }
 
     /* ---------------- 타석 단위 경기 (감독 모드) ----------------
@@ -1011,7 +1044,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
         this.home = o.home; this.away = o.away; this.rng = o.rng; this.maxInn = o.maxInn || 11; this.hook = o.hook || {}; this.penal = o.penal || {};
         this.L = { home: o.lineups.home.L.slice(), away: o.lineups.away.L.slice() };
         this.assign = { home: o.lineups.home.assign.map(x => x.slice()), away: o.lineups.away.assign.map(x => x.slice()) };
-        this.staff = { home: o.staff.home, away: o.staff.away };
+        this.staff = { home: o.staff.home, away: o.staff.away }; this.staff.home.opp = this.staff.away; this.staff.away.opp = this.staff.home; this.staff.home.dec = null; this.staff.away.dec = null;
         this.idx = { home: 0, away: 0 }; this.score = { home: 0, away: 0 }; this.inns = []; this.inning = 1; this.top = true;
         this.finished = false; this.stats = newStats(); this.log = []; this.curInn = null; this.subs = { home: [], away: [] };
         this.fatigue = !!o.fatigue; this.bf = {}; this.visits = { home: 0, away: 0 }; this.calm = { home: 0, away: 0 };
@@ -1062,11 +1095,11 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
         if (this.top) this.curInn = [r, null]; else { this.curInn[1] = r; this.inns.push(this.curInn); }
         if (this.hook[fld]) this.hook[fld](this, ss); else ss.endInning();
         if (this.top) {
-          if (this.inning >= 9 && this.score.home > this.score.away) { this.inns.push(this.curInn); this.finished = true; return; }
+          if (this.inning >= 9 && this.score.home > this.score.away) { this.inns.push(this.curInn); this.finished = true; this.dec = decideGame(this.staff.home, this.staff.away, this.score.home, this.score.away); return; }
           this.top = false;
         } else {
-          if (this.inning >= 9 && this.score.home !== this.score.away) { this.finished = true; return; }
-          if (this.inning >= this.maxInn) { this.finished = true; return; }
+          if (this.inning >= 9 && this.score.home !== this.score.away) { this.finished = true; this.dec = decideGame(this.staff.home, this.staff.away, this.score.home, this.score.away); return; }
+          if (this.inning >= this.maxInn) { this.finished = true; this.dec = decideGame(this.staff.home, this.staff.away, this.score.home, this.score.away); return; }
           this.inning++; this.top = true;
         }
         this._startHalf();
@@ -1122,10 +1155,11 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
       pickoff(base) {
         this._pre(); const h = this.h, bs = h.bases, b = base === undefined ? (bs[0] ? 0 : (bs[1] ? 1 : 2)) : base, runner = bs[b]; if (!runner) return [];
         h.pk = (h.pk || 0) + 1; const pit = this.staff[this.fldSide].cur; this.bf[pit.id] = (this.bf[pit.id] || 0) + 0.5;
-        if (h.pk >= 3) { for (let i = 2; i >= 0; i--) if (bs[i] && i < 2 && !bs[i + 1]) { bs[i + 1] = bs[i]; bs[i] = null; } else if (bs[i] && i === 2) { h.runs++; bs[2] = null; }   // 3번째 견제는 보크: 주자 전원 진루
+        if (h.pk >= 3) { const rb0 = h.runs; for (let i = 2; i >= 0; i--) if (bs[i] && i < 2 && !bs[i + 1]) { bs[i + 1] = bs[i]; bs[i] = null; } else if (bs[i] && i === 2) { h.runs++; bs[2] = null; }   // 3번째 견제는 보크: 주자 전원 진루
+          if (h.runs > rb0) trackP(pit, null, 0, h.runs - rb0, this.staff[this.fldSide], h);   // 보크 득점도 마운드 투수 실점
           h.log.push({ k: 'PO', b: runner, balk: true }); return this._after(h.limit !== null && h.runs > h.limit); }
         const speed = Math.min(1, runner.p.sba / 0.15), pOut = (0.03 + 0.08 * (1 - speed)) * Math.pow(0.6, h.pk - 1), x = this.rng.random();
-        if (x < pOut) { bs[b] = null; h.outs++; this.stats.CS++; trackRun(runner, 'CS'); trackP(this.staff[this.fldSide].cur, null, 1, 0); h.log.push({ k: 'PO', b: runner, out: true }); }
+        if (x < pOut) { bs[b] = null; h.outs++; this.stats.CS++; trackRun(runner, 'CS'); trackP(this.staff[this.fldSide].cur, null, 1, 0, this.staff[this.fldSide], h); h.log.push({ k: 'PO', b: runner, out: true }); }
         else if (x > 0.985 && b < 2 && !bs[b + 1]) { bs[b + 1] = runner; bs[b] = null; h.log.push({ k: 'PO', b: runner, err: true }); }
         else h.log.push({ k: 'PO', b: runner });
         return this._after(false);
@@ -1133,7 +1167,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
       ibb() {
         this._pre(); CURPF = PFS[this.home]; const h = this.h, b = this.batter, ss = this.staff[this.fldSide], r0 = h.runs; h.idx++;
         this.stats.PA++; this.stats.BB++; const tc = track(b, 'BB'); applyEvent(h, 'BB', b, this.rng, this.stats, tc); tc.RBI += h.runs - r0;
-        trackP(ss.cur, 'BB', 0, h.runs - r0); h.log.push({ k: 'PA', b, p: ss.cur, e: 'IBB', runs: h.runs - r0, outs: h.outs });
+        trackP(ss.cur, 'BB', 0, h.runs - r0, ss, h); h.log.push({ k: 'PA', b, p: ss.cur, e: 'IBB', runs: h.runs - r0, outs: h.outs });
         return this._after(h.limit !== null && h.runs > h.limit);
       }
       steal() {   // 선두 주자 도루 시도
@@ -1143,7 +1177,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
         const runner = bs[from], pen = from === 1 ? 0.12 : 0;
         const ok = this.rng.random() < Math.max(0.05, comb(runner.p.sbp - (this.tact[this.fldSide].hold ? 0.10 : 0), 1 - dm[2], 1 - CSLG) - pen);
         if (ok) { bs[from + 1] = runner; bs[from] = null; this.stats.SB++; trackRun(runner, 'SB'); h.log.push({ k: 'SB', b: runner }); }
-        else { bs[from] = null; h.outs++; this.stats.CS++; trackRun(runner, 'CS'); trackP(ss.cur, null, 1, 0); h.log.push({ k: 'CS', b: runner }); }
+        else { bs[from] = null; h.outs++; this.stats.CS++; trackRun(runner, 'CS'); trackP(ss.cur, null, 1, 0, ss, h); h.log.push({ k: 'CS', b: runner }); }
         return this._after(false);
       }
       bunt() {    // 희생번트(주자 있고 2사 미만)
@@ -1157,7 +1191,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
         else if (x < 0.92) { res = 'FC'; const lead = bs[2] ? 2 : (bs[1] ? 1 : 0); bs[lead] = null; h.outs++; if (bs[0]) { if (bs[1]) { if (bs[2]) h.runs++; bs[2] = bs[1]; } bs[1] = bs[0]; } bs[0] = b; } // 야수선택: 선두 주자 아웃, 타자는 1루 — 1루 주자는 타자에게 밀려(강제) 진루하고 뒤 주자도 연쇄로 밀린다(주자가 사라지지 않게)
         else { res = '1B'; const e = '1B'; this.stats['1B']++; const tc = track(b, e); applyEvent(h, e, b, this.rng, this.stats, tc); tc.RBI += h.runs - r0; }
         if (res !== '1B') { const c = PLAYER[b.id] || (PLAYER[b.id] = { PA: 0, K: 0, BB: 0, HBP: 0, HR: 0, '1B': 0, '2B': 0, '3B': 0, ROE: 0, OUT: 0, SF: 0, RBI: 0, SB: 0, CS: 0 }); c.PA++; if (res === 'SH') c.SF++; else c.OUT++; }
-        trackP(ss.cur, res === '1B' ? '1B' : null, h.outs - o0, h.runs - r0);
+        trackP(ss.cur, res === '1B' ? '1B' : null, h.outs - o0, h.runs - r0, ss, h);
         h.log.push({ k: 'PA', b, p: ss.cur, e: res === 'SH' ? '번트' : (res === '1B' ? '번트안타' : (res === 'FC' ? '번트(선택)' : '번트실패')), runs: h.runs - r0, outs: h.outs });
         return this._after(h.limit !== null && h.runs > h.limit);
       }
@@ -1316,7 +1350,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     static create(base, userTeam, seed) {
       const S = {
         v: 1, seed, year: 2027, userTeam, phase: 'preseason', day: 0, nextId: 1000, rc: 0, players: {}, teams: {}, schedule: [], results: [],
-        rec: {}, rec2: {}, h2h: {}, stats: { bat: {}, pit: {} }, stats2: { bat: {}, pit: {} }, recent: {}, post: null, off: null, history: [], news: [],
+        decYear: 2027, rec: {}, rec2: {}, h2h: {}, stats: { bat: {}, pit: {} }, stats2: { bat: {}, pit: {} }, recent: {}, post: null, off: null, history: [], news: [],
         calib: { lb: base.league_bat, team_def: base.team_def, pf: base.pf, fielding: base.fielding, scale: base.scale }
       };
       S.fteams = { Whales: { ids: [] } };
@@ -3624,7 +3658,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
   proto.awardRace = function () {
     const S = this.S, me = this.standings().find(x => x.team === S.userTeam), games = me.w + me.l + me.d;
     const bat = Object.entries(S.stats.bat).map(([id, c]) => { const p = S.players[id]; if (!p || !c.PA) return null; const ab = c.PA - c.BB - c.HBP - c.SF, h = c['1B'] + c['2B'] + c['3B'] + c.HR, tb = c['1B'] + 2 * c['2B'] + 3 * c['3B'] + 4 * c.HR, obp = (h + c.BB + c.HBP) / Math.max(1, c.PA), slg = ab ? tb / ab : 0; return { p, c, PA: c.PA, avg: ab ? h / ab : 0, H: h, HR: c.HR, RBI: c.RBI, SB: c.SB || 0, ops: obp + slg, val: 0 }; }).filter(Boolean);
-    const pit = Object.entries(S.stats.pit).map(([id, c]) => { const p = S.players[id]; if (!p || c.outs < 3) return null; const ra9 = c.R * 27 / c.outs; return { p, c, outs: c.outs, ra9, K: c.K, val: 0 }; }).filter(Boolean);
+    const pit = Object.entries(S.stats.pit).map(([id, c]) => { const p = S.players[id]; if (!p || c.outs < 3) return null; const ra9 = c.R * 27 / c.outs; return { p, c, outs: c.outs, ra9, K: c.K, W: c.W || 0, SV: c.SV || 0, HLD: c.HLD || 0, val: 0 }; }).filter(Boolean), decOk = this.decComplete ? this.decComplete() : false;   // 승·세이브·홀드 타이틀은 개막부터 집계한 시즌만
     /* 시즌 가치 = 리그 평균 대비 득점 기여(48단계 재보정). 타자 0.271×(OPS−리그 OPS)×타석: 0.271 은 시뮬 80개 팀-시즌의 팀 OPS→타석당 득점 회귀 기울기(r 0.92).
      *  투수 (리그 RA9−RA9)×이닝/9. 이전 공식(타자 ÷9·기준 .72, 투수 ×1.1·기준 4.8)은 투수 MVP 36시즌 36회 → 재보정 후 14회(39%), 실제 KBO 2010~2025 16회 중 7회(44%).
      *  ⚠ 수비·포지션 가치는 넣지 않음(실제 MVP·골든글러브는 기자 투표) */
@@ -3632,7 +3666,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     const lgOPS = pa ? ow / pa : 0.72, lgRA9 = oo ? rr * 27 / oo : 4.8; for (const x of bat) x.val = 0.271 * (x.ops - lgOPS) * x.PA; for (const x of pit) x.val = (lgRA9 - x.ra9) * x.outs / 27;
     const qB = bat.filter(x => x.PA >= 3.1 * games), qP = pit.filter(x => x.outs >= games * 3 * 0.9), by = (arr, f) => arr.slice().sort((a, b) => f(b) - f(a));
     const mvp = bat.map(x => ({ x, v: x.val })).concat(pit.map(x => ({ x, v: x.val }))).sort((a, b) => b.v - a.v);
-    const titles = [['타율왕', by(qB, x => x.avg)], ['홈런왕', by(bat, x => x.HR)], ['타점왕', by(bat, x => x.RBI)], ['도루왕', by(bat, x => x.SB)], ['최저 RA9', by(qP, x => -x.ra9)], ['탈삼진왕', by(pit, x => x.K)]];
+    const titles = [['타율왕', by(qB, x => x.avg)], ['홈런왕', by(bat, x => x.HR)], ['타점왕', by(bat, x => x.RBI)], ['도루왕', by(bat, x => x.SB)], ['최저 RA9', by(qP, x => -x.ra9)], ['탈삼진왕', by(pit, x => x.K)]].concat(decOk ? [['다승왕', by(pit, x => x.W)], ['세이브왕', by(pit, x => x.SV)], ['홀드왕', by(pit, x => x.HLD)]] : []);
     const gg = [], used = new Set(), okB = bat.filter(x => x.PA >= 3.1 * games * 0.7), okP = pit.filter(x => x.outs >= games * 3 * 0.9 * 0.7), pk = (arr, pred) => arr.filter(x => pred(x.p) && !used.has(x.p.id)).sort((a, b) => b.val - a.val);
     const put = (lab, list, cnt) => { for (const x of list.slice(0, cnt)) used.add(x.p.id); gg.push({ lab, list, n: cnt }); };
     put('투수', pk(okP, p => true), 1);
@@ -3640,12 +3674,12 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     { const dh = pk(okB, p => p.pos === 'DH'); put('지명타자', dh.length ? dh : pk(okB, p => true), 1); }
     const rk = x => { const p = x.p; return p.rkx !== false && (p.rk === true || (p.rookie !== undefined && p.rookie >= S.year - 1)) && !p.foreign; };
     const rookie = bat.filter(rk).filter(x => x.PA >= 60).map(x => ({ x, v: x.val })).concat(pit.filter(rk).filter(x => x.outs >= 45).map(x => ({ x, v: x.val }))).sort((a, b) => b.v - a.v);
-    return { games, lgOPS, lgRA9, qPA: Math.ceil(3.1 * games), qOuts: Math.ceil(games * 3 * 0.9), bat, pit, mvp, titles, gg, rookie };
+    return { decOk, games, lgOPS, lgRA9, qPA: Math.ceil(3.1 * games), qOuts: Math.ceil(games * 3 * 0.9), bat, pit, mvp, titles, gg, rookie };
   };
   proto._seasonReport = function () {   // startOffseason 직후: 시상·팀 하이라이트·목표 평가·해임 판정
     const S = this.S, t = S.userTeam, st = this.standings(), me = st.find(x => x.team === t), aw = [], R = this.awardRace(), { bat, pit } = R;
     const nm = x => ({ id: x.p.id, name: x.p.ko, team: x.p.team }), sumB = x => `타율 ${x.avg.toFixed(3).slice(1)} ${x.HR}홈런 ${x.RBI}타점`, sumP = x => `RA9 ${x.ra9.toFixed(2)} ${Math.floor(x.outs / 3)}이닝 ${x.K}K`;
-    const TX = { '타율왕': x => `타율 ${x.avg.toFixed(3).slice(1)}`, '홈런왕': x => `${x.HR}홈런`, '타점왕': x => `${x.RBI}타점`, '도루왕': x => `${x.SB}도루`, '최저 RA9': x => `RA9 ${x.ra9.toFixed(2)}`, '탈삼진왕': x => `${x.K}탈삼진` };
+    const TX = { '타율왕': x => `타율 ${x.avg.toFixed(3).slice(1)}`, '홈런왕': x => `${x.HR}홈런`, '타점왕': x => `${x.RBI}타점`, '도루왕': x => `${x.SB}도루`, '최저 RA9': x => `RA9 ${x.ra9.toFixed(2)}`, '탈삼진왕': x => `${x.K}탈삼진`, '다승왕': x => `${x.W}승`, '세이브왕': x => `${x.SV}세이브`, '홀드왕': x => `${x.HLD}홀드` };
     const mv = R.mvp[0];
     if (mv) aw.push(Object.assign(nm(mv.x), { label: 'MVP', txt: mv.x.ops !== undefined ? `OPS ${mv.x.ops.toFixed(3)} ${mv.x.HR}홈런 ${mv.x.RBI}타점` : `RA9 ${mv.x.ra9.toFixed(2)} ${Math.floor(mv.x.outs / 3)}이닝 ${mv.x.K}K` }));
     for (const [label, list] of R.titles) if (list[0]) aw.push(Object.assign(nm(list[0]), { label, txt: TX[label](list[0]) }));
@@ -3929,7 +3963,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
   };
   proto.startNewSeason = function () {
     if (this._campEvClose) this._campEvClose();   // 결정하지 않은 캠프 소식은 기본(변화 없음)으로 처리
-    const S = this.S; if (this._arcRollover) this._arcRollover(); if (this._legendRollover) this._legendRollover(); if (this._unrestRollover) this._unrestRollover(); S.year += 1; S.off = null; S.faMkt = null; S.teamMood = null; S.restUntil = 0; S.trainAcc = { total: 0, B: {}, P: {} }; S.trainTrack = []; for (const id in S.players) if (S.players[id].tr) delete S.players[id].tr; for (const id in S.players) if (S.players[id].mood) delete S.players[id].mood; if (S.events) for (const e of (S.events.list || [])) if (e.status === 'open' && e.type !== 'legend') { if ((e.type === 'retcer' || e.type === 'awards' || e.type === 'fanloss' || e.type === 'unrest' || e.type === 'mgroffer' || e.type === 'military') && this._cerResolve) this.resolveEvent(e.id, e.def, true); else { e.status = 'done'; e.result = '시즌 종료로 자동 종결'; } } S.fa = (S.fa || []);
+    const S = this.S; if (this._arcRollover) this._arcRollover(); if (this._legendRollover) this._legendRollover(); if (this._unrestRollover) this._unrestRollover(); S.year += 1; S.decYear = S.year; S.off = null; S.faMkt = null; S.teamMood = null; S.restUntil = 0; S.trainAcc = { total: 0, B: {}, P: {} }; S.trainTrack = []; for (const id in S.players) if (S.players[id].tr) delete S.players[id].tr; for (const id in S.players) if (S.players[id].mood) delete S.players[id].mood; if (S.events) for (const e of (S.events.list || [])) if (e.status === 'open' && e.type !== 'legend') { if ((e.type === 'retcer' || e.type === 'awards' || e.type === 'fanloss' || e.type === 'unrest' || e.type === 'mgroffer' || e.type === 'military') && this._cerResolve) this.resolveEvent(e.id, e.def, true); else { e.status = 'done'; e.result = '시즌 종료로 자동 종결'; } } S.fa = (S.fa || []);
     for (const id in S.players) if (S.players[id].retired || S.players[id].team === 'RET') delete S.players[id];   // 은퇴·이탈 선수 정리(저장 용량)
     this.finishFA === undefined; const adj = this.normalizeTalent(); S.lastAdj = adj;
     for (const t of TEAMS) if (t === S.userTeam) this.ensureActive(t);
@@ -7240,19 +7274,21 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
   };
 
   /* ---------------- 선수 커리어 ---------------- */
-  const CB = ['PA', 'K', 'BB', 'HBP', 'HR', '1B', '2B', '3B', 'SF', 'RBI', 'SB', 'CS'], CP = ['BF', 'K', 'BB', 'HBP', 'H', 'HR', 'outs', 'R'];   // 시즌 행 카운터 순서(타자·투수)
+  const CB = ['PA', 'K', 'BB', 'HBP', 'HR', '1B', '2B', '3B', 'SF', 'RBI', 'SB', 'CS'], CP = ['BF', 'K', 'BB', 'HBP', 'H', 'HR', 'outs', 'R', 'G', 'GS', 'W', 'L', 'SV', 'HLD'];   // 시즌 행 카운터 순서(타자·투수). G 이후는 2027-11 추가(예전 저장 행에는 없음 → 표시 '-')
   proto.careerCols = function () { return { B: CB.slice(), P: CP.slice() }; };
+  /* 승·패·세이브·홀드는 이 시즌 개막부터 집계했을 때만 온전하다(예전 저장 파일은 다음 시즌부터) */
+  proto.decComplete = function (year) { const d = this.S.decYear; return d !== undefined && (year === undefined ? this.S.year : year) >= d; };
   proto._careerSnapshot = function () {
     const S = this.S;
     for (const id of Object.keys(S.players)) { const p = S.players[id]; if (!p || p.retired) continue; const b = S.stats.bat[id], q = S.stats.pit[id]; let row = null;
       if (b && b.PA > 0) { const ab = b.PA - b.BB - b.HBP - b.SF, h = b['1B'] + b['2B'] + b['3B'] + b.HR, tb = b['1B'] + 2 * b['2B'] + 3 * b['3B'] + 4 * b.HR; row = { y: S.year, t: p.team, k: 'B', PA: b.PA, avg: ab ? Math.round(h / ab * 1000) / 1000 : 0, ops: Math.round(((h + b.BB + b.HBP) / Math.max(1, b.PA) + (ab ? tb / ab : 0)) * 1000) / 1000, HR: b.HR, RBI: b.RBI, SB: b.SB }; }
       else if (q && q.outs > 0) row = { y: S.year, t: p.team, k: 'P', outs: q.outs, ra9: Math.round(q.R * 27 / q.outs * 100) / 100, K: q.K, BB: q.BB, HR: q.HR };
-      if (row) { const f2 = row.k === 'B' ? S.stats2.bat[id] : S.stats2.pit[id]; row.c = row.k === 'B' ? CB.map(k => (b[k] || 0)) : CP.map(k => (q[k] || 0)); if (f2 && (row.k === 'B' ? f2.PA : f2.outs) > 0) row.f = (row.k === 'B' ? CB : CP).map(k => (f2[k] || 0));   // 전체 카운터(타자 CB·투수 CP 순서)와 2군 기록
+      if (row) { const f2 = row.k === 'B' ? S.stats2.bat[id] : S.stats2.pit[id]; row.c = row.k === 'B' ? CB.map(k => (b[k] || 0)) : CP.map(k => (q[k] || 0)); if (row.k === 'P' && !this.decComplete()) row.c = row.c.slice(0, CP.indexOf('G')); if (f2 && (row.k === 'B' ? f2.PA : f2.outs) > 0) row.f = (row.k === 'B' ? CB : CP).map(k => (f2[k] || 0));   // 전체 카운터(타자 CB·투수 CP 순서)와 2군 기록
         p.seasons = (p.seasons || []).filter(x => x.y !== S.year); p.seasons.push(row); if (p.seasons.length > 25) p.seasons.shift(); }
       else if (!p.retired) { const f2 = S.stats2.bat[id] || S.stats2.pit[id]; if (f2) { const isB = !!S.stats2.bat[id], c = (isB ? CB : CP).map(k => (f2[k] || 0)); if ((isB ? f2.PA : f2.outs) > 0) { p.seasons = (p.seasons || []).filter(x => x.y !== S.year); p.seasons.push({ y: S.year, t: p.team, k: isB ? 'B' : 'P', farmOnly: true, f: c }); if (p.seasons.length > 25) p.seasons.shift(); } } } }
     // 리그 시즌 기록(상위 타자 70·투수 70): 은퇴해 사라지는 선수의 과거 시즌 리더보드를 보존한다
     const hb = [], hp = []; for (const id of Object.keys(S.players)) { const p = S.players[id]; if (!p || p.team === 'DRAFT') continue; const b = S.stats.bat[id], q = S.stats.pit[id];
-      if (b && b.PA > 0) hb.push([id, p.ko, p.team, p.pos, p.age].concat(CB.map(k => b[k] || 0))); else if (q && q.outs > 0) hp.push([id, p.ko, p.team, p.role === 'SP' ? 'SP' : 'RP', p.age].concat(CP.map(k => q[k] || 0))); }
+      if (b && b.PA > 0) hb.push([id, p.ko, p.team, p.pos, p.age].concat(CB.map(k => b[k] || 0))); else if (q && q.outs > 0) hp.push([id, p.ko, p.team, p.role === 'SP' ? 'SP' : 'RP', p.age].concat((this.decComplete() ? CP : CP.slice(0, CP.indexOf('G'))).map(k => q[k] || 0))); }
     hb.sort((a, b) => b[5] - a[5]); hp.sort((a, b) => b[5 + CP.indexOf('outs')] - a[5 + CP.indexOf('outs')]);
     const LR = S.leagueRows = S.leagueRows || {}; LR[S.year] = { B: hb.slice(0, 70), P: hp.slice(0, 70) }; const ys = Object.keys(LR).map(Number).sort((a, b) => a - b); while (ys.length > 15) delete LR[ys.shift()];
   };
@@ -9824,17 +9860,18 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     const lead = (arr, key, fmt, n) => arr.slice().sort((a, b) => b[key] - a[key]).slice(0, n || 8).map((x, i) => `<tr class="click" data-act="player" data-a="${x.p.id}"><td class="l n">${i + 1}</td><td class="l">${esc(x.p.ko)}</td><td class="l">${teamTag(x.p.team in KO ? x.p.team : U())}</td><td class="n"><b>${fmt(x[key])}</b></td></tr>`).join('');
     const lt = (title, body) => `<div class="card"><h2>${title}</h2><div class="tablewrap"><table><tbody>${body || '<tr><td class="muted">기록이 아직 없습니다.</td></tr>'}</tbody></table></div></div>`;
     return `<div class="card"><h2>${S.year} 정규시즌 순위</h2><div class="small muted" style="margin:-6px 0 8px">팀을 누르면 팀 정보를 볼 수 있습니다.</div><div class="tablewrap"><table class="stand"><thead><tr><th class="l">순위</th><th class="l">팀</th><th>경기</th><th>승</th><th>패</th><th class="hm">무</th><th>승률</th><th>게임차</th><th class="hm">득점</th><th class="hm">실점</th><th>득실</th></tr></thead><tbody>${rows}</tbody></table></div></div>
-      <div class="grid">${lt('홈런', lead(bat, 'HR', v => v))}${lt(`타율 (규정 ${R.qPA}타석)`, lead(q, 'avg', pct3))}${lt('안타', lead(bat, 'H', v => v))}${lt('타점', lead(bat, 'RBI', v => v))}${lt('도루', lead(bat, 'SB', v => v))}${lt('탈삼진 (투수)', pit.slice().sort((a, b) => b.K - a.K).slice(0, 8).map((x, i) => `<tr class="click" data-act="player" data-a="${x.p.id}"><td class="l n">${i + 1}</td><td class="l">${esc(x.p.ko)}</td><td class="l">${teamTag(x.p.team in KO ? x.p.team : U())}</td><td class="n"><b>${x.K}</b></td></tr>`).join(''))}${lt(`RA9 (규정 ${ipTxt(R.qOuts)}, 낮을수록 좋음)`, pq.slice().sort((a, b) => a.ra9 - b.ra9).slice(0, 8).map((x, i) => `<tr class="click" data-act="player" data-a="${x.p.id}"><td class="l n">${i + 1}</td><td class="l">${esc(x.p.ko)}</td><td class="l">${teamTag(x.p.team in KO ? x.p.team : U())}</td><td class="n"><b>${x.ra9.toFixed(2)}</b></td></tr>`).join(''))}</div>`;
+      <div class="grid">${lt('홈런', lead(bat, 'HR', v => v))}${lt(`타율 (규정 ${R.qPA}타석)`, lead(q, 'avg', pct3))}${lt('안타', lead(bat, 'H', v => v))}${lt('타점', lead(bat, 'RBI', v => v))}${lt('도루', lead(bat, 'SB', v => v))}${R.decOk ? lt('다승', lead(pit, 'W', v => v)) + lt('세이브', lead(pit, 'SV', v => v)) + lt('홀드', lead(pit, 'HLD', v => v)) : ''}${lt('탈삼진 (투수)', pit.slice().sort((a, b) => b.K - a.K).slice(0, 8).map((x, i) => `<tr class="click" data-act="player" data-a="${x.p.id}"><td class="l n">${i + 1}</td><td class="l">${esc(x.p.ko)}</td><td class="l">${teamTag(x.p.team in KO ? x.p.team : U())}</td><td class="n"><b>${x.K}</b></td></tr>`).join(''))}${lt(`RA9 (규정 ${ipTxt(R.qOuts)}, 낮을수록 좋음)`, pq.slice().sort((a, b) => a.ra9 - b.ra9).slice(0, 8).map((x, i) => `<tr class="click" data-act="player" data-a="${x.p.id}"><td class="l n">${i + 1}</td><td class="l">${esc(x.p.ko)}</td><td class="l">${teamTag(x.p.team in KO ? x.p.team : U())}</td><td class="n"><b>${x.ra9.toFixed(2)}</b></td></tr>`).join(''))}</div>`;
   }
 
   /* ---------------- 선수 기록(세부 성적) ---------------- */
-  const RZ = { B: ['PA', 'K', 'BB', 'HBP', 'HR', '1B', '2B', '3B', 'ROE', 'OUT', 'SF', 'RBI', 'SB', 'CS'], P: ['BF', 'K', 'BB', 'HBP', 'H', 'HR', 'outs', 'R'] };
-  const recCounters = (id, t, src) => { const out = {}; for (const k of RZ[t]) out[k] = 0; let any = false; for (const S of src === 'all' ? [L.S.stats, L.S.stats2] : [src === 'farm' ? L.S.stats2 : L.S.stats]) { const c = (t === 'B' ? S.bat : S.pit)[id]; if (c) { any = true; for (const k of RZ[t]) out[k] += c[k] || 0; } } return any ? out : null; };
+  const RZ = { B: ['PA', 'K', 'BB', 'HBP', 'HR', '1B', '2B', '3B', 'ROE', 'OUT', 'SF', 'RBI', 'SB', 'CS'], P: ['BF', 'K', 'BB', 'HBP', 'H', 'HR', 'outs', 'R', 'G', 'GS', 'W', 'L', 'SV', 'HLD'] };
+  const DECK = ['G', 'GS', 'W', 'L', 'SV', 'HLD'];   // 승패·세이브·홀드·등판: 집계가 온전하지 않은 시즌은 '-'(0으로 보이지 않게)
+  const recCounters = (id, t, src) => { const out = {}; for (const k of RZ[t]) out[k] = 0; let any = false; for (const S of src === 'all' ? [L.S.stats, L.S.stats2] : [src === 'farm' ? L.S.stats2 : L.S.stats]) { const c = (t === 'B' ? S.bat : S.pit)[id]; if (c) { any = true; for (const k of RZ[t]) out[k] += c[k] || 0; } } if (any && t === 'P' && !L.decComplete()) out.noDec = true; return any ? out : null; };
   const recDerive = (c, t) => {
     if (t === 'B') { const ab = c.PA - c.BB - c.HBP - c.SF, h = c['1B'] + c['2B'] + c['3B'] + c.HR, tb = c['1B'] + 2 * c['2B'] + 3 * c['3B'] + 4 * c.HR, od = ab + c.BB + c.HBP + c.SF, obp = od ? (h + c.BB + c.HBP) / od : null, slg = ab ? tb / ab : null, avg = ab ? h / ab : null;
       return { PA: c.PA, AB: ab, H: h, '2B': c['2B'], '3B': c['3B'], HR: c.HR, RBI: c.RBI, BB: c.BB, HBP: c.HBP, K: c.K, SB: c.SB, CS: c.CS, AVG: avg, OBP: obp, SLG: slg, OPS: obp === null || slg === null ? null : obp + slg, ISO: slg === null ? null : slg - avg, 'K%': c.PA ? c.K / c.PA : null, 'BB%': c.PA ? c.BB / c.PA : null }; }
-    const ip = c.outs / 3, d = x => ip ? x / ip : null;
-    return { IP: ip, BF: c.BF, H: c.H, HR: c.HR, BB: c.BB, HBP: c.HBP, K: c.K, R: c.R, RA9: d(c.R * 9), WHIP: d(c.H + c.BB), 'K/9': d(c.K * 9), 'BB/9': d(c.BB * 9), 'HR/9': d(c.HR * 9), 'K/BB': c.BB ? c.K / c.BB : ip ? c.K : null, 'K%': c.BF ? c.K / c.BF : null, 'BB%': c.BF ? c.BB / c.BF : null };
+    const ip = c.outs / 3, d = x => ip ? x / ip : null, dk = k => (c.noDec || c[k] === undefined || c[k] === null) ? null : c[k];
+    return { G: dk('G'), W: dk('W'), L: dk('L'), SV: dk('SV'), HLD: dk('HLD'), IP: ip, BF: c.BF, H: c.H, HR: c.HR, BB: c.BB, HBP: c.HBP, K: c.K, R: c.R, RA9: d(c.R * 9), WHIP: d(c.H + c.BB), 'K/9': d(c.K * 9), 'BB/9': d(c.BB * 9), 'HR/9': d(c.HR * 9), 'K/BB': c.BB ? c.K / c.BB : ip ? c.K : null, 'K%': c.BF ? c.K / c.BF : null, 'BB%': c.BF ? c.BB / c.BF : null };
   };
   const recGames = () => Math.max(1, ...L.standings().map(x => x.w + x.l + x.d));
   function recRows(t, o) {   // o: { src:'main'|'farm'|'all', team, q, all(기록 없는 선수도) }
@@ -9849,14 +9886,14 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
   function recRowsPast(t, year, o) {   // 지난 시즌 리그 기록(상위 타자·투수 70명씩 저장분)
     const LRr = (L.S.leagueRows || {})[year]; if (!LRr) return { rows: [], g: 144 }; const out = [], names = L.careerCols()[t === 'B' ? 'B' : 'P'], g = 144;
     for (const r of LRr[t === 'B' ? 'B' : 'P']) {
-      const [id, ko, team, pos, age] = r, c = Object.fromEntries(RZ[t].map(k => [k, 0])); names.forEach((k, i) => { c[k] = r[5 + i] || 0; });
+      const [id, ko, team, pos, age] = r, c = Object.fromEntries(RZ[t].map(k => [k, 0])); names.forEach((k, i) => { c[k] = r[5 + i] || 0; }); if (t !== 'B' && r.length < 5 + names.length) c.noDec = true;
       if (o.team && team !== o.team) continue; if (o.q && (t === 'B' ? c.PA < Math.ceil(3.1 * g) : c.outs < 3 * g)) continue;
       out.push(Object.assign({ p: { id, ko, team, pos: t === 'B' ? pos : undefined, role: t === 'P' ? pos : undefined, age }, has: true, past: true }, recDerive(c, t)));
     }
     return { rows: out, g };
   }
   const REC_B = [['PA', '타석'], ['AB', '타수'], ['H', '안타'], ['2B', '2루타'], ['3B', '3루타'], ['HR', '홈런'], ['RBI', '타점'], ['BB', '볼넷'], ['HBP', '사구'], ['K', '삼진'], ['SB', '도루'], ['CS', '도실'], ['AVG', '타율'], ['OBP', '출루율'], ['SLG', '장타율'], ['OPS', 'OPS'], ['ISO', 'ISO'], ['K%', '삼진%'], ['BB%', '볼넷%']];
-  const REC_P = [['IP', '이닝'], ['BF', '상대타자'], ['H', '피안타'], ['HR', '피홈런'], ['BB', '볼넷'], ['HBP', '사구'], ['K', '탈삼진'], ['R', '실점'], ['RA9', 'RA9'], ['WHIP', 'WHIP'], ['K/9', 'K/9'], ['BB/9', 'BB/9'], ['HR/9', 'HR/9'], ['K/BB', 'K/BB'], ['K%', '삼진%'], ['BB%', '볼넷%']];
+  const REC_P = [['G', '경기'], ['W', '승'], ['L', '패'], ['SV', '세이브'], ['HLD', '홀드'], ['IP', '이닝'], ['BF', '상대타자'], ['H', '피안타'], ['HR', '피홈런'], ['BB', '볼넷'], ['HBP', '사구'], ['K', '탈삼진'], ['R', '실점'], ['RA9', 'RA9'], ['WHIP', 'WHIP'], ['K/9', 'K/9'], ['BB/9', 'BB/9'], ['HR/9', 'HR/9'], ['K/BB', 'K/BB'], ['K%', '삼진%'], ['BB%', '볼넷%']];
   const REC_LOW = new Set(['RA9', 'WHIP', 'BB/9', 'HR/9', 'BB%', 'CS']);   // 낮을수록 좋은 지표(첫 정렬 방향)
   const recFmt = (k, v) => v === null || v === undefined ? '-' : ['AVG', 'OBP', 'SLG', 'OPS', 'ISO'].includes(k) ? pct3(v) : k === 'K%' || k === 'BB%' ? (v * 100).toFixed(1) + '%' : k === 'IP' ? Math.floor(v + 1e-9) + (Math.round((v % 1) * 3) ? '.' + Math.round((v % 1) * 3) : '') : ['RA9', 'WHIP', 'K/9', 'BB/9', 'HR/9', 'K/BB'].includes(k) ? v.toFixed(2) : v;
   function recTable(t, rows, R, o) {   // o: { limit, my, total }
@@ -9866,7 +9903,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     const th = `<thead><tr><th class="l n">#</th><th class="l">선수</th><th class="l">${o.my ? '구분' : '팀'}</th>${cols.map(([key, lab]) => `<th class="n ${key === k ? 'sorted' : ''}" data-act="recSort" data-a="${t}|${key}" title="${lab} 순 정렬" style="cursor:pointer">${lab}${key === k ? (d < 0 ? ' ▼' : ' ▲') : ''}</th>`).join('')}</tr></thead>`;
     const lvl = p => p.active ? '1군' : L.isInj(p) ? '부상' : '2군';
     const body = shown.map((x, i) => `<tr class="${L.S.players[x.p.id] ? 'click ' : ''}${x.p.team === me ? 'me' : ''} ${o.my && !x.has ? 'dim' : ''}" ${L.S.players[x.p.id] ? `data-act="player" data-a="${x.p.id}"` : ''}><td class="l n">${i + 1}</td><td class="l"><b>${esc(x.p.ko)}</b><span class="muted small"> ${t === 'B' ? posName[x.p.pos] || x.p.pos : x.p.role === 'SP' ? '선발' : '구원'}·${x.p.age}</span></td><td class="l">${o.my ? lvl(x.p) : x.p.team in KO ? esc(KO[x.p.team]) : '<span class="muted">' + esc(x.p.team) + '</span>'}</td>${cols.map(([key]) => `<td class="n ${key === k ? 'sorted' : ''}">${x.has || !o.my ? recFmt(key, x[key]) : '-'}</td>`).join('')}</tr>`).join('');
-    let tot = ''; if (o.total) { const sum = Object.fromEntries(RZ[t].map(c => [c, 0])); let any = false; for (const x of rows) { const c = recCounters(x.p.id, t, o.src); if (c) { any = true; for (const c2 of RZ[t]) sum[c2] += c[c2]; } } if (any) { const dv = recDerive(sum, t); tot = `<tr class="tot"><td></td><td class="l"><b>팀 합계</b></td><td></td>${cols.map(([key]) => `<td class="n"><b>${recFmt(key, dv[key])}</b></td>`).join('')}</tr>`; } }
+    let tot = ''; if (o.total) { const sum = Object.fromEntries(RZ[t].map(c => [c, 0])); let any = false; for (const x of rows) { const c = recCounters(x.p.id, t, o.src); if (c) { any = true; for (const c2 of RZ[t]) sum[c2] += c[c2]; if (c.noDec) sum.noDec = true; } } if (any) { const dv = recDerive(sum, t); tot = `<tr class="tot"><td></td><td class="l"><b>팀 합계</b></td><td></td>${cols.map(([key]) => `<td class="n"><b>${recFmt(key, dv[key])}</b></td>`).join('')}</tr>`; } }
     return `<div class="tablewrap" style="max-height:${o.my ? 62 : 70}vh;overflow:auto;margin-top:8px"><table class="rec">${th}<tbody>${body || `<tr><td class="muted" colspan="${cols.length + 3}">조건에 맞는 기록이 아직 없습니다.</td></tr>`}${tot}</tbody></table></div>`;
   }
   function screenRecords() {

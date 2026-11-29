@@ -459,6 +459,39 @@ def load_search(players):
     return st
 RS=load_search(players)
 
+# KBO 1군 수비 기록(2016~2026 정규시즌, Record/Player/Defense — 선수 ID·포지션별 경기 수): 퓨처스 전용 선수의 세부 포지션 추정값(posEst)을 실제 1군 출장 포지션으로 바꾼다.
+#  주 포지션 = 퓨처스 등록 구분(포수/내야/외야) 안에서 최근 가중(0.8^경과 연수) 출장 경기가 가장 많은 위치. 1군에서 뛴 다른 위치에도 출장 경기 수만큼 경험치(gs) 부여.
+#  1군 수비 기록이 없는 선수는 기존 추정값 유지(퓨처스 수비 기록은 KBO 홈페이지에 공개되지 않음)
+DEFPOS={'포수':'C','1루수':'1B','2루수':'2B','3루수':'3B','유격수':'SS','좌익수':'LF','중견수':'CF','우익수':'RF'}
+def load_defense(players):
+    import csv
+    f=D+'game/data/kbo_defense_2016_2026.csv'
+    if not os.path.exists(f): return {}
+    by={}
+    for r in csv.DictReader(l for l in open(f,encoding='utf-8-sig') if not l.startswith('#')):
+        q=DEFPOS.get(r['포지션'])
+        if q: by.setdefault(r['KBO_playerId'],[]).append((int(r['연도']),q,int(r['G'])))
+    GRP={'C':['C'],'1B':['1B','2B','3B','SS'],'2B':['1B','2B','3B','SS'],'3B':['1B','2B','3B','SS'],'SS':['1B','2B','3B','SS'],'LF':['LF','CF','RF'],'CF':['LF','CF','RF'],'RF':['LF','CF','RF']}
+    st={'ok':0,'changed':0,'none':0,'outgrp':[]}
+    for p in players:
+        if not p.get('posEst') or p['type']!='B': continue
+        rec=by.get(p.get('kid'))
+        if not rec: st['none']+=1; continue
+        grp=GRP[p['pos']]; w={}; g={}
+        for y,q,n in rec: w[q]=w.get(q,0)+n*0.8**(2026-y); g[q]=g.get(q,0)+n
+        cand={q:v for q,v in w.items() if q in grp}
+        if not cand: st['outgrp'].append((p['team'],p['ko'],p['pos'],sorted(g.items(),key=lambda x:-x[1]))); continue   # 1군에서는 다른 구분 위치만 뛰었으면 퓨처스 등록 구분을 따른다(추정값 유지)
+        main=max(cand,key=lambda q:(cand[q],g[q]))
+        if main!=p['pos']: st['changed']+=1
+        old=p['pos']; p['pos']=main
+        gs={q:8 for q in grp}   # 같은 구분의 다른 위치 기본 경험치 8(기존 가정 유지 ⚠)
+        for q,n in g.items(): gs[q]=max(gs.get(q,0),min(50,n))
+        gs[main]=50; p['gs']=gs
+        if main!=old or main not in p['fr']: p['fr']={main:{'range':50,'err_reg':F['lg']['err'][main]}}
+        p.pop('posEst',None); p['posSrc']='KBO 1군 수비 기록'; st['ok']+=1
+    return st
+RD=load_defense(players)
+
 # KBO 1군 정규시즌 연도별 기록(2026까지, 선수 상세 '통산기록' — 정규시즌 선택): p.real = {k, y:[[연도, 팀, ...]]}
 CB_REAL=['G','PA','AB','R','H','2B','3B','HR','RBI','SB','BB','HBP','SO']; CP_REAL=['G','W','L','SV','HLD','IP','H','HR','BB','SO','R','ER']; CB_RATE=['AVG','OBP','SLG']; CP_RATE=['ERA']   # 비율은 KBO 공식 값 그대로(희생플라이 등이 없어 직접 계산하면 어긋남)
 def load_career(players):
@@ -895,6 +928,7 @@ print('연봉 반영',SALOK,'명 | 동명이인 등으로 건너뜀',len(SALSKIP
 print('1군 명단(생년월일·투타): 매칭',R1['ok'],'| 나이 정정',R1['agefix'],'| 1군 등록',R1['reg1'],'| 모호',R1['amb'],'| 미매칭',R1['miss'])
 print('KBO 등록 현황(등번호·투타·생년월일·체격): 매칭',RG.get('ok'),'| 등번호',RG.get('no'),'| 투타',RG.get('hand'),'| 생년월일 새로',RG.get('newbirth'),'(나이 정정',RG.get('agefix'),') | 구단 다름',RG.get('moved'),'| 모호',RG.get('amb'),'| 미매칭 행',RG.get('miss'),'| 구단 다름 목록',RG.get('movedL'),'| 의심 제외',RG.get('suspect'))
 print('KBO 선수 조회 보충: 매칭',RS.get('ok'),'| 등번호',RS.get('no'),'| 번호 없음(#)',RS.get('nonum'),'| 생년월일',RS.get('birth'),'| 투타',RS.get('hand'),'| 모호',RS.get('amb'))
+print('KBO 1군 수비 기록(세부 포지션): 반영',RD.get('ok'),'| 포지션 변경',RD.get('changed'),'| 1군 기록 없음(추정 유지)',RD.get('none'),'| 다른 구분만 출장(추정 유지)',RD.get('outgrp'))
 print('KBO 통산 기록(정규시즌, ~2026): 선수',RC.get('ok'),'| 시즌 행',RC.get('seasons'),'| 통산 합계 불일치',RC.get('mismatch')[:8] if RC.get('mismatch') else 0)
 print('외국인 연차 초기화:',RF['n'],'명 | 2년차 이상',len(RF['long']),sorted(RF['long'],key=lambda x:-x[2])[:8])
 

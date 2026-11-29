@@ -254,11 +254,43 @@
     let PLAYER = {}, PITCH = {};   // 선수별 누적 (난수와 무관)
     const track = (b, e) => { const c = PLAYER[b.id] || (PLAYER[b.id] = { PA: 0, K: 0, BB: 0, HBP: 0, HR: 0, '1B': 0, '2B': 0, '3B': 0, ROE: 0, OUT: 0, SF: 0, RBI: 0, SB: 0, CS: 0 }); c.PA++; c[e]++; return c; };
     const trackRun = (b, k) => { const c = PLAYER[b.id] || (PLAYER[b.id] = { PA: 0, K: 0, BB: 0, HBP: 0, HR: 0, '1B': 0, '2B': 0, '3B': 0, ROE: 0, OUT: 0, SF: 0, RBI: 0, SB: 0, CS: 0 }); c[k]++; };
-    const trackP = (p, e, outs, runs) => {
+    const trackP = (p, e, outs, runs, ss, h) => {
       const c = PITCH[p.id] || (PITCH[p.id] = { BF: 0, K: 0, BB: 0, HBP: 0, H: 0, HR: 0, outs: 0, R: 0 });
       if (e) { c.BF++; if (e === 'K') c.K++; else if (e === 'BB') c.BB++; else if (e === 'HBP') c.HBP++; else if (e === 'HR') { c.H++; c.HR++; } else if (e === '1B' || e === '2B' || e === '3B') c.H++; }
       c.outs += outs; c.R += runs;
+      if (ss && h) noteDec(ss, h, p, outs, runs);
     };
+    /* 승·패·세이브·홀드(난수와 무관 — 경기 결과는 바뀌지 않는다). 등판 순서·등판 때 점수 차·잡은 아웃·리드가 바뀐 순간을 기록하고 경기 끝에 정한다.
+       ⚠ 단순화: 실점은 (기존과 같이) 그 순간 마운드의 투수에게 매기므로 패전·홀드 판정도 이를 따른다(승계 주자 책임 미반영). 세이브 = 이긴 팀 마지막 투수(승리 투수 아님)가
+       3점 차 이내 리드에서 나와 1이닝 이상 또는 리드 상태로 3이닝 이상. 홀드 = 3점 차 이내 리드에서 나와 아웃 1개 이상 잡고 리드를 지킨 채 내려간 구원(마무리·승리 투수 제외).
+       선발승은 5이닝(15아웃) 이상, 못 채우면 이긴 팀 구원 중 가장 많은 아웃을 잡은 투수 */
+    const decOf = ss => ss.dec || (ss.dec = { apps: [], w: null, l: null });
+    function noteDec(ss, h, p, outs, runs) {
+      const D = decOf(ss), allowed = (ss.runs || 0) + h.runs, scored = ss.opp ? (ss.opp.runs || 0) : 0, before = scored - (allowed - runs), after = scored - allowed;
+      let a = D.apps[D.apps.length - 1];
+      if (!a || a.id !== p.id) { if (a) a.exit = before; a = { id: p.id, lead: before, outs: 0 }; D.apps.push(a); }
+      a.outs += outs;
+      if (runs > 0 && ss.opp) { const O = decOf(ss.opp), opPor = O.apps.length ? O.apps[O.apps.length - 1].id : (ss.opp.sp && ss.opp.sp.id);
+        if (before >= 0 && after < 0) { O.w = opPor; D.l = p.id; D.w = null; O.l = null; }   // 공격 팀이 리드를 잡음: 그 팀 직전 투수가 승리 후보, 맞은 투수가 패전 후보
+        else if (before > 0 && after === 0) { D.w = null; O.l = null; } }   // 동점: 지키던 팀의 승리 후보·상대 패전 후보 소멸
+    }
+    function decideGame(SH, SA, rh, ra) {
+      const out = { W: null, L: null, SV: null, HLD: [] };
+      for (const ss of [SH, SA]) { const D = decOf(ss); D.apps.forEach((a, i) => { const c = PITCH[a.id] || (PITCH[a.id] = { BF: 0, K: 0, BB: 0, HBP: 0, H: 0, HR: 0, outs: 0, R: 0 }); c.G = (c.G || 0) + 1; if (i === 0) c.GS = (c.GS || 0) + 1; }); }
+      if (rh === ra) return out;
+      const win = rh > ra ? SH : SA, lose = win === SH ? SA : SH, DW = decOf(win), DL = decOf(lose), A = DW.apps;
+      if (!A.length) return out;
+      let w = DW.w || A[0].id; const st = A[0];
+      if (w === st.id && st.outs < 15 && A.length > 1) w = A.slice(1).reduce((m, x) => (x.outs > m.outs ? x : m)).id;
+      const l = DL.l || (DL.apps[0] && DL.apps[0].id);
+      const fin = A[A.length - 1];
+      const sv = fin.id !== w && fin.lead > 0 && ((fin.lead <= 3 && fin.outs >= 3) || fin.outs >= 9) ? fin.id : null;
+      const hold = [];
+      for (const ss of [SH, SA]) { const ap = decOf(ss).apps; ap.forEach((a, i) => { if (i === 0 || i === ap.length - 1 || a.id === w || a.id === l) return; if (a.lead >= 1 && a.lead <= 3 && a.outs >= 1 && (a.exit || 0) > 0) hold.push(a.id); }); }
+      const inc = (id, k) => { if (!id) return; const c = PITCH[id]; c[k] = (c[k] || 0) + 1; };
+      inc(w, 'W'); inc(l, 'L'); inc(sv, 'SV'); hold.forEach(id => inc(id, 'HLD'));
+      out.W = w; out.L = l; out.SV = sv; out.HLD = hold; return out;
+    }
 
     /* 한 타석의 결과를 주자·아웃·득점에 반영. 반환: 'END'(이닝 종료) | 'CONT'(병살: 득점 한도 검사 생략) | null */
     function applyEvent(h, e, b, rng, stats, tc) {
@@ -311,7 +343,7 @@
         const runner = bases[0];
         if (rng.random() < comb(runner.p.sbp - (h.holdPen || 0), 1 - dm[2], 1 - CSLG)) { bases[1] = runner; bases[0] = null; stats.SB++; trackRun(runner, 'SB'); if (h.log) h.log.push({ k: 'SB', b: runner }); }
         else { bases[0] = null; h.outs++; stats.CS++; trackRun(runner, 'CS'); if (h.log) h.log.push({ k: 'CS', b: runner }); }
-        if (h.outs >= 3) { h.idx--; trackP(p, null, h.outs - o0, h.runs - r0); return true; }
+        if (h.outs >= 3) { h.idx--; trackP(p, null, h.outs - o0, h.runs - r0, ss, h); return true; }
       }
       if (bases[0] || bases[1] || bases[2]) {
         const x = rng.random(), c1 = ENV.wp, c2 = c1 + (ENV.pb || 0), c3 = c2 + (ENV.bk || 0), c4 = c3 + (ENV.ea || 0);
@@ -328,7 +360,7 @@
       const tc = track(b, e), rb = h.runs, oa = h.outs;
       const sig = applyEvent(h, e, b, rng, stats, tc);
       if (e !== 'ROE' && sig !== 'CONT') tc.RBI += h.runs - rb;
-      trackP(p, e, h.outs - o0, h.runs - r0);
+      trackP(p, e, h.outs - o0, h.runs - r0, ss, h);
       if (h.log) h.log.push({ k: 'PA', b, p, e, runs: h.runs - rb, outs: h.outs, dout: h.outs - oa });
       if (sig === 'END') return true;
       if (sig === 'CONT') return false;
@@ -347,7 +379,7 @@
       o = o || {}; const maxInn = o.maxInn || 11, post = !!o.post;
       CURPF = PFS[home];
       const [LH, AH] = lineup(home, gh, rng, post), [LA, AA] = lineup(away, ga, rng, post);
-      const SHh = new StaffState(staff(home, gh), rng, o.spH), SAa = new StaffState(staff(away, ga), rng, o.spA);
+      const SHh = new StaffState(staff(home, gh), rng, o.spH), SAa = new StaffState(staff(away, ga), rng, o.spA); SHh.opp = SAa; SAa.opp = SHh;
       const dmH = defMods(home, AH), dmA = defMods(away, AA);
       let rh = 0, ra = 0, ih = 0, ia = 0; const inns = [];
       for (let inn = 1; inn <= maxInn; inn++) {
@@ -360,7 +392,8 @@
         if (inn >= 9 && rh !== ra) break;
       }
       const pk = PARKNAME[home]; (PARKR[pk] = PARKR[pk] || [0, 0]); PARKR[pk][0] += rh + ra; PARKR[pk][1] += 1;
-      return [rh, ra, { inns, spH: SHh.sp.name, spA: SAa.sp.name }];
+      const dec = decideGame(SHh, SAa, rh, ra);
+      return [rh, ra, { inns, spH: SHh.sp.name, spA: SAa.sp.name, dec }];
     }
 
     /* ---------------- 타석 단위 경기 (감독 모드) ----------------
@@ -372,7 +405,7 @@
         this.home = o.home; this.away = o.away; this.rng = o.rng; this.maxInn = o.maxInn || 11; this.hook = o.hook || {}; this.penal = o.penal || {};
         this.L = { home: o.lineups.home.L.slice(), away: o.lineups.away.L.slice() };
         this.assign = { home: o.lineups.home.assign.map(x => x.slice()), away: o.lineups.away.assign.map(x => x.slice()) };
-        this.staff = { home: o.staff.home, away: o.staff.away };
+        this.staff = { home: o.staff.home, away: o.staff.away }; this.staff.home.opp = this.staff.away; this.staff.away.opp = this.staff.home; this.staff.home.dec = null; this.staff.away.dec = null;
         this.idx = { home: 0, away: 0 }; this.score = { home: 0, away: 0 }; this.inns = []; this.inning = 1; this.top = true;
         this.finished = false; this.stats = newStats(); this.log = []; this.curInn = null; this.subs = { home: [], away: [] };
         this.fatigue = !!o.fatigue; this.bf = {}; this.visits = { home: 0, away: 0 }; this.calm = { home: 0, away: 0 };
@@ -423,11 +456,11 @@
         if (this.top) this.curInn = [r, null]; else { this.curInn[1] = r; this.inns.push(this.curInn); }
         if (this.hook[fld]) this.hook[fld](this, ss); else ss.endInning();
         if (this.top) {
-          if (this.inning >= 9 && this.score.home > this.score.away) { this.inns.push(this.curInn); this.finished = true; return; }
+          if (this.inning >= 9 && this.score.home > this.score.away) { this.inns.push(this.curInn); this.finished = true; this.dec = decideGame(this.staff.home, this.staff.away, this.score.home, this.score.away); return; }
           this.top = false;
         } else {
-          if (this.inning >= 9 && this.score.home !== this.score.away) { this.finished = true; return; }
-          if (this.inning >= this.maxInn) { this.finished = true; return; }
+          if (this.inning >= 9 && this.score.home !== this.score.away) { this.finished = true; this.dec = decideGame(this.staff.home, this.staff.away, this.score.home, this.score.away); return; }
+          if (this.inning >= this.maxInn) { this.finished = true; this.dec = decideGame(this.staff.home, this.staff.away, this.score.home, this.score.away); return; }
           this.inning++; this.top = true;
         }
         this._startHalf();
@@ -483,10 +516,11 @@
       pickoff(base) {
         this._pre(); const h = this.h, bs = h.bases, b = base === undefined ? (bs[0] ? 0 : (bs[1] ? 1 : 2)) : base, runner = bs[b]; if (!runner) return [];
         h.pk = (h.pk || 0) + 1; const pit = this.staff[this.fldSide].cur; this.bf[pit.id] = (this.bf[pit.id] || 0) + 0.5;
-        if (h.pk >= 3) { for (let i = 2; i >= 0; i--) if (bs[i] && i < 2 && !bs[i + 1]) { bs[i + 1] = bs[i]; bs[i] = null; } else if (bs[i] && i === 2) { h.runs++; bs[2] = null; }   // 3번째 견제는 보크: 주자 전원 진루
+        if (h.pk >= 3) { const rb0 = h.runs; for (let i = 2; i >= 0; i--) if (bs[i] && i < 2 && !bs[i + 1]) { bs[i + 1] = bs[i]; bs[i] = null; } else if (bs[i] && i === 2) { h.runs++; bs[2] = null; }   // 3번째 견제는 보크: 주자 전원 진루
+          if (h.runs > rb0) trackP(pit, null, 0, h.runs - rb0, this.staff[this.fldSide], h);   // 보크 득점도 마운드 투수 실점
           h.log.push({ k: 'PO', b: runner, balk: true }); return this._after(h.limit !== null && h.runs > h.limit); }
         const speed = Math.min(1, runner.p.sba / 0.15), pOut = (0.03 + 0.08 * (1 - speed)) * Math.pow(0.6, h.pk - 1), x = this.rng.random();
-        if (x < pOut) { bs[b] = null; h.outs++; this.stats.CS++; trackRun(runner, 'CS'); trackP(this.staff[this.fldSide].cur, null, 1, 0); h.log.push({ k: 'PO', b: runner, out: true }); }
+        if (x < pOut) { bs[b] = null; h.outs++; this.stats.CS++; trackRun(runner, 'CS'); trackP(this.staff[this.fldSide].cur, null, 1, 0, this.staff[this.fldSide], h); h.log.push({ k: 'PO', b: runner, out: true }); }
         else if (x > 0.985 && b < 2 && !bs[b + 1]) { bs[b + 1] = runner; bs[b] = null; h.log.push({ k: 'PO', b: runner, err: true }); }
         else h.log.push({ k: 'PO', b: runner });
         return this._after(false);
@@ -494,7 +528,7 @@
       ibb() {
         this._pre(); CURPF = PFS[this.home]; const h = this.h, b = this.batter, ss = this.staff[this.fldSide], r0 = h.runs; h.idx++;
         this.stats.PA++; this.stats.BB++; const tc = track(b, 'BB'); applyEvent(h, 'BB', b, this.rng, this.stats, tc); tc.RBI += h.runs - r0;
-        trackP(ss.cur, 'BB', 0, h.runs - r0); h.log.push({ k: 'PA', b, p: ss.cur, e: 'IBB', runs: h.runs - r0, outs: h.outs });
+        trackP(ss.cur, 'BB', 0, h.runs - r0, ss, h); h.log.push({ k: 'PA', b, p: ss.cur, e: 'IBB', runs: h.runs - r0, outs: h.outs });
         return this._after(h.limit !== null && h.runs > h.limit);
       }
       steal() {   // 선두 주자 도루 시도
@@ -504,7 +538,7 @@
         const runner = bs[from], pen = from === 1 ? 0.12 : 0;
         const ok = this.rng.random() < Math.max(0.05, comb(runner.p.sbp - (this.tact[this.fldSide].hold ? 0.10 : 0), 1 - dm[2], 1 - CSLG) - pen);
         if (ok) { bs[from + 1] = runner; bs[from] = null; this.stats.SB++; trackRun(runner, 'SB'); h.log.push({ k: 'SB', b: runner }); }
-        else { bs[from] = null; h.outs++; this.stats.CS++; trackRun(runner, 'CS'); trackP(ss.cur, null, 1, 0); h.log.push({ k: 'CS', b: runner }); }
+        else { bs[from] = null; h.outs++; this.stats.CS++; trackRun(runner, 'CS'); trackP(ss.cur, null, 1, 0, ss, h); h.log.push({ k: 'CS', b: runner }); }
         return this._after(false);
       }
       bunt() {    // 희생번트(주자 있고 2사 미만)
@@ -518,7 +552,7 @@
         else if (x < 0.92) { res = 'FC'; const lead = bs[2] ? 2 : (bs[1] ? 1 : 0); bs[lead] = null; h.outs++; if (bs[0]) { if (bs[1]) { if (bs[2]) h.runs++; bs[2] = bs[1]; } bs[1] = bs[0]; } bs[0] = b; } // 야수선택: 선두 주자 아웃, 타자는 1루 — 1루 주자는 타자에게 밀려(강제) 진루하고 뒤 주자도 연쇄로 밀린다(주자가 사라지지 않게)
         else { res = '1B'; const e = '1B'; this.stats['1B']++; const tc = track(b, e); applyEvent(h, e, b, this.rng, this.stats, tc); tc.RBI += h.runs - r0; }
         if (res !== '1B') { const c = PLAYER[b.id] || (PLAYER[b.id] = { PA: 0, K: 0, BB: 0, HBP: 0, HR: 0, '1B': 0, '2B': 0, '3B': 0, ROE: 0, OUT: 0, SF: 0, RBI: 0, SB: 0, CS: 0 }); c.PA++; if (res === 'SH') c.SF++; else c.OUT++; }
-        trackP(ss.cur, res === '1B' ? '1B' : null, h.outs - o0, h.runs - r0);
+        trackP(ss.cur, res === '1B' ? '1B' : null, h.outs - o0, h.runs - r0, ss, h);
         h.log.push({ k: 'PA', b, p: ss.cur, e: res === 'SH' ? '번트' : (res === '1B' ? '번트안타' : (res === 'FC' ? '번트(선택)' : '번트실패')), runs: h.runs - r0, outs: h.outs });
         return this._after(h.limit !== null && h.runs > h.limit);
       }
