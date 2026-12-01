@@ -3,7 +3,7 @@
  *  원칙 ① 단장은 감독이 화면에서 보는 정보로만 판단한다(국내 선수 OVR·WAR, 가상 외국인은 스카우트 추정 fEst, 드래프트는 빅보드) — 숨은 실제 능력을 보지 않는다.
  *       ② 기존 절차(resign·signFA·draftAutoRest)를 그대로 호출한다 — 예산·경쟁균형세·외국인 상한·FA 경쟁 입찰 규칙이 똑같이 적용된다.
  *       ③ 모든 결정은 이유와 함께 단장 보고서(S.gm.log)에 남긴다. 위임하지 않으면(기본) 아무것도 바뀌지 않는다.
- *  기준값(⚠ 게임 설정): 재계약 기준선 = 우리 국내 선수 상위 26번째 OVR(윈나우 −2, 36세 이상 +3, 리빌딩은 31세 이상 +4·26세 이하 −4, 그 밖 24세 이하 −3), 외국인 유지 = 다른 구단 외국인 평균 OVR −2(윈나우 −3), FA 목표 수 윈나우 3·균형 2·리빌딩 1 */
+ *  기준값(⚠ 게임 설정): 재계약 기준선 = 우리 국내 선수 상위 26번째 OVR(윈나우 −2, 36세 이상 +3, 리빌딩은 31세 이상 +4·26세 이하 −4, 그 밖 24세 이하 −3), 외국인 유지 = 다른 구단 외국인 평균 OVR −2(윈나우 −3), FA 목표 수 윈나우 5·균형 3·리빌딩 2(예산 안, FA 개장·마감 두 번) + 연봉 하한 미달 보강 */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) factory(require('./league.js'));
   else factory(root.KBOLeague);
@@ -49,11 +49,14 @@
     return n;
   };
   /* ③ FA 영입: 성향별 목표(즉시 전력/균형/젊은 선수)를 여유자금·상한 안에서 기본 제시안으로 — 경쟁 입찰 규칙 그대로 */
-  proto._gmFA = function () {
-    const S = this.S, t = S.userTeam, st = this.gm().style, maxN = st === 'win' ? 3 : st === 'bal' ? 2 : 1, cut = top26(this, t);
+  proto._gmFA = function (second) {
+    const S = this.S, t = S.userTeam, st = this.gm().style, maxN = st === 'win' ? 5 : st === 'bal' ? 3 : 2, cut = top26(this, t);   /* 예산이 허락하는 만큼 성향별 상한까지(2차: FA 마감 때 남은 선수) */
     const pool = this.faList().filter(p => !p.foreign && this.ovr(p) >= cut + (st === 'rebuild' ? 0 : 2) && (st !== 'rebuild' || p.age <= 29) && (st !== 'bal' || p.age <= 33)).sort((a, b) => (this.war(b) - (st === 'rebuild' ? 0.08 * b.age : 0)) - (this.war(a) - (st === 'rebuild' ? 0.08 * a.age : 0)));
     let n = 0; for (const p of pool) { if (n >= maxN) break; const e = this.signFA(p.id); if (!e) { const pend = S.faMkt && S.faMkt.pend && S.faMkt.pend[p.id]; this._gmLog('fa', pend ? `${p.ko}(${p.age}세·OVR ${this.ovr(p)}) 제안 — 경쟁 입찰 중` : `${p.ko}(${p.age}세·OVR ${this.ovr(p)}) FA 영입`); n++; } else if (/예산|상한|한도/.test(e)) { this._gmLog('fa', `${p.ko} 영입 보류: ${e}`); } }
-    if (!n) this._gmLog('fa', `영입 목표 없음(성향 ${STYLES[st]} 기준 · 기준선 OVR ${cut + (st === 'rebuild' ? 0 : 2)} 이상 국내 FA 없음 또는 예산 부족)`); return n;
+    if (!n && !second) this._gmLog('fa', `영입 목표 없음(성향 ${STYLES[st]} 기준 · 기준선 OVR ${cut + (st === 'rebuild' ? 0 : 2)} 이상 국내 FA 없음 또는 예산 부족)`);
+    // 경쟁균형세 하한 미달이면 하한까지 보강(AI 구단과 같은 규칙 — 미달 기금 납부 방지)
+    { const fl = this.cbtFloor ? this.cbtFloor() : null; for (let k = 0; fl !== null && k < 6 && this.cbtPay(t) < fl * 1.03; k++) { const q = this.faList().filter(x => !x.foreign && !(x.faInfo && x.faInfo.grade && x.faInfo.from !== t && this._faCount(t) >= this.faExtLimit())).sort((a, b) => this.war(b) - this.war(a))[0]; if (!q || this.signFA(q.id)) break; n++; this._gmLog('fa', `${q.ko}(OVR ${this.ovr(q)}) 영입 — 연봉 하한(${fl.toFixed(1)}억) 미달 보강`); } }
+    return n;
   };
   /* ⑤ 로스터 정리: 최소 인원(타자 24·투수 26) 보강, 한도 초과는 위약금이 적고 시장 가치가 낮은 선수부터 감독 방출과 같은 절차로(보상 후보·24세 이하 유망주 제외) */
   proto._gmRoster = function () {
@@ -67,7 +70,7 @@
   wrap('startOffseason', function () { if (this.gmOn('resign') || this.gmOn('foreign')) this._gmResign(); });
   wrap('buildDraft', function () { if (this.gmOn('draft') && this.S.off && this.S.off.draft) { this.draftAutoRest(); this._gmLog('draft', '드래프트: 빅보드(스카우트 추정) 순으로 자동 지명'); } });
   wrap('openFAMarket', function () { if (this.gmOn('foreign')) this._gmForeignFill(); if (this.gmOn('fa')) this._gmFA(); });
-  { const o = proto.closeFA; proto.closeFA = function () { const S = this.S, wasOpen = S.faMkt && !S.faMkt.closed; if (wasOpen && this.gmOn('foreign')) try { this._gmForeignFill(); } catch (e) { /* 진행 우선 */ } const r = o.apply(this, arguments); if (this.gmOn('roster')) try { this._gmRoster(); } catch (e) { /* 진행 우선 */ } return r; }; }
+  { const o = proto.closeFA; proto.closeFA = function () { const S = this.S, wasOpen = S.faMkt && !S.faMkt.closed; if (wasOpen && this.gmOn('foreign')) try { this._gmForeignFill(); } catch (e) { /* 진행 우선 */ } if (wasOpen && this.gmOn('fa')) try { this._gmFA(true); } catch (e) { /* 진행 우선 */ } const r = o.apply(this, arguments); if (this.gmOn('roster')) try { this._gmRoster(); } catch (e) { /* 진행 우선 */ } return r; }; }
   /* ⑥ 1군 엔트리(개막 재편): AI 구단과 같은 기준(autoActive — 최적 라인업 9명 + 포수 2 + 벤치 5, 선발 5, 나머지 구원)으로 1군을 다시 짠다.
    *  2026-12-01 장기 진단: 위임해도 사용자 구단이 무너진 주원인 — 영입 선수가 2군에 남아 개막 1군에서 전력 상위 26명 중 6~7명이 빠져 있었음(AI는 매 시즌 재편) */
   proto._gmActive = function () {
