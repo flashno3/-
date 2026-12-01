@@ -49,10 +49,12 @@
     return n;
   };
   /* ③ FA 영입: 성향별 목표(즉시 전력/균형/젊은 선수)를 여유자금·상한 안에서 기본 제시안으로 — 경쟁 입찰 규칙 그대로 */
+  const PAY_K = { win: 1.25, bal: 1.1, rebuild: 0.95 };   /* ⚠ 2026-12-01 장기 측정: 상한 없이 영입하면 사용자 구단 연봉이 리그 평균의 1.3~1.5배로 불어 영업손실·신뢰도 하락 — 성향별 목표를 둔다(게임 설정) */
   proto._gmFA = function (second) {
     const S = this.S, t = S.userTeam, st = this.gm().style, maxN = st === 'win' ? 5 : st === 'bal' ? 3 : 2, cut = top26(this, t);   /* 예산이 허락하는 만큼 성향별 상한까지(2차: FA 마감 때 남은 선수) */
     const pool = this.faList().filter(p => !p.foreign && this.ovr(p) >= cut + (st === 'rebuild' ? 0 : 2) && (st !== 'rebuild' || p.age <= 29) && (st !== 'bal' || p.age <= 33)).sort((a, b) => (this.war(b) - (st === 'rebuild' ? 0.08 * b.age : 0)) - (this.war(a) - (st === 'rebuild' ? 0.08 * a.age : 0)));
-    let n = 0; for (const p of pool) { if (n >= maxN) break; const e = this.signFA(p.id); if (!e) { const pend = S.faMkt && S.faMkt.pend && S.faMkt.pend[p.id]; this._gmLog('fa', pend ? `${p.ko}(${p.age}세·OVR ${this.ovr(p)}) 제안 — 경쟁 입찰 중` : `${p.ko}(${p.age}세·OVR ${this.ovr(p)}) FA 영입`); n++; } else if (/예산|상한|한도/.test(e)) { this._gmLog('fa', `${p.ko} 영입 보류: ${e}`); } }
+    const TEAMS_ = Object.keys(S.teams), lgPay = TEAMS_.reduce((a, x) => a + this.payroll(x), 0) / TEAMS_.length, payCap = lgPay * PAY_K[st];   /* 성향별 연봉 총액 목표: 리그 평균 × (윈나우 1.25·균형 1.1·리빌딩 0.95) */
+    let n = 0; for (const p of pool) { if (n >= maxN) break; if (this.payroll(t) + this.askSalary(p) > payCap) { this._gmLog('fa', `${p.ko}(OVR ${this.ovr(p)}) 영입 보류: 연봉 총액이 목표(리그 평균 ${lgPay.toFixed(0)}억 × ${PAY_K[st]} = ${payCap.toFixed(0)}억)를 넘음`); continue; } const e = this.signFA(p.id); if (!e) { const pend = S.faMkt && S.faMkt.pend && S.faMkt.pend[p.id]; this._gmLog('fa', pend ? `${p.ko}(${p.age}세·OVR ${this.ovr(p)}) 제안 — 경쟁 입찰 중` : `${p.ko}(${p.age}세·OVR ${this.ovr(p)}) FA 영입`); n++; } else if (/예산|상한|한도/.test(e)) { this._gmLog('fa', `${p.ko} 영입 보류: ${e}`); } }
     if (!n && !second) this._gmLog('fa', `영입 목표 없음(성향 ${STYLES[st]} 기준 · 기준선 OVR ${cut + (st === 'rebuild' ? 0 : 2)} 이상 국내 FA 없음 또는 예산 부족)`);
     // 경쟁균형세 하한 미달이면 하한까지 보강(AI 구단과 같은 규칙 — 미달 기금 납부 방지)
     { const fl = this.cbtFloor ? this.cbtFloor() : null; for (let k = 0; fl !== null && k < 6 && this.cbtPay(t) < fl * 1.03; k++) { const q = this.faList().filter(x => !x.foreign && !(x.faInfo && x.faInfo.grade && x.faInfo.from !== t && this._faCount(t) >= this.faExtLimit())).sort((a, b) => this.war(b) - this.war(a))[0]; if (!q || this.signFA(q.id)) break; n++; this._gmLog('fa', `${q.ko}(OVR ${this.ovr(q)}) 영입 — 연봉 하한(${fl.toFixed(1)}억) 미달 보강`); } }
