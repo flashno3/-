@@ -679,3 +679,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
 .invr { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface2, var(--bg)); display: grid; gap: 2px; }
 .invr .v { font-family: var(--font-display); font-weight: 800; font-size: 18px; }
 .invimp { margin-top: 4px; padding: 6px 8px; border-left: 3px solid var(--warn, #d97706); background: var(--surface2, var(--bg)); border-radius: 0 6px 6px 0; }
+
+/* 단장 위임 */
+.gmcard .chips button[aria-pressed=true] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.gmrep .dfull { max-height: 320px; overflow: auto; }

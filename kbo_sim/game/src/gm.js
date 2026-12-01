@@ -1,0 +1,79 @@
+/* 단장 위임(장기 2단계): 감독이 원하는 분야만 단장(구단 프런트)에게 맡긴다 — 반복 업무 피로와 '덜 챙기면 무너지는' 악순환을 줄인다.
+ *  분야: 재계약(resign) · 외국인·아시아쿼터(foreign) · FA 영입(fa) · 드래프트(draft) · 로스터 정리(roster). 성향: 윈나우(win) · 균형(bal) · 리빌딩(rebuild).
+ *  원칙 ① 단장은 감독이 화면에서 보는 정보로만 판단한다(국내 선수 OVR·WAR, 가상 외국인은 스카우트 추정 fEst, 드래프트는 빅보드) — 숨은 실제 능력을 보지 않는다.
+ *       ② 기존 절차(resign·signFA·draftAutoRest)를 그대로 호출한다 — 예산·경쟁균형세·외국인 상한·FA 경쟁 입찰 규칙이 똑같이 적용된다.
+ *       ③ 모든 결정은 이유와 함께 단장 보고서(S.gm.log)에 남긴다. 위임하지 않으면(기본) 아무것도 바뀌지 않는다.
+ *  기준값(⚠ 게임 설정): 재계약 기준선 = 우리 국내 선수 상위 26번째 OVR(윈나우 −2, 36세 이상 +3, 리빌딩은 31세 이상 +4·26세 이하 −4, 그 밖 24세 이하 −3), 외국인 유지 = 다른 구단 외국인 평균 OVR −2(윈나우 −3), FA 목표 수 윈나우 3·균형 2·리빌딩 1 */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) factory(require('./league.js'));
+  else factory(root.KBOLeague);
+})(typeof self !== 'undefined' ? self : this, function (LG) {
+  'use strict';
+  const { proto, ROSTER_MAX, KO0 } = LG.OFFC;
+  const AREAS = { resign: '재계약', foreign: '외국인·아시아쿼터', fa: 'FA 영입', draft: '드래프트', roster: '로스터 정리' }, STYLES = { win: '윈나우', bal: '균형', rebuild: '리빌딩' };
+  proto.gmAreas = function () { return AREAS; }; proto.gmStyles = function () { return STYLES; };
+  proto.gm = function () { const S = this.S; return S.gm || { on: {}, style: 'bal', log: [] }; };
+  proto._gmObj = function () { const S = this.S; return S.gm || (S.gm = { on: {}, style: 'bal', log: [] }); };
+  proto.gmOn = function (k) { const g = this.S.gm; return !!(g && g.on && g.on[k]); };
+  proto.setGm = function (k, v) { const g = this._gmObj(); if (k === 'style') { if (!STYLES[v]) return '알 수 없는 성향입니다.'; g.style = v; return null; } if (!AREAS[k]) return '알 수 없는 분야입니다.'; g.on[k] = !!v; return null; };
+  proto._gmLog = function (area, text) { const S = this.S, g = this._gmObj(), y = S.phase === 'offseason' ? S.year + 1 : S.year; let e = g.log[0]; if (!e || e.y !== y) { e = { y, items: [] }; g.log.unshift(e); if (g.log.length > 6) g.log.length = 6; } e.items.push({ area, text }); if (e.items.length > 60) e.items.shift(); };
+  proto.gmReport = function (y) { const g = this.gm(); return y === undefined ? (g.log[0] || null) : (g.log.find(e => e.y === y) || null); };
+  const top26 = (L, t) => { const a = L.players(t).filter(p => !p.foreign).map(p => L.ovr(p)).sort((x, y) => y - x); return a[Math.min(25, a.length - 1)] || 40; };
+  const lgForeignAvg = (L, t) => { const a = []; for (const u of Object.keys(L.S.teams)) if (u !== t) for (const p of L.foreignOf(u)) a.push(L.ovr(p)); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : 55; };
+  const vis = (L, p) => { const e = L.fEst ? L.fEst(p) : { exact: true, o: L.ovr(p) }; return e.o; };   // 감독에게 보이는 능력(가상 외국인은 스카우트 추정)
+
+  /* ① 재계약: 오프시즌 시작 직후 만료 명단에서 결정(외국인은 외국인 분야가 켜져 있으면 그쪽 기준) */
+  proto._gmResign = function () {
+    const S = this.S, off = S.off, t = S.userTeam; if (!off || !off.rep) return; const st = this.gm().style, cut = top26(this, t) - (st === 'win' ? 2 : 0), fAvg = lgForeignAvg(this, t);
+    for (const id of off.rep.expiring.slice()) {
+      const p = S.players[id]; if (!p) continue; const o = this.ovr(p);
+      if (p.foreign) { if (!this.gmOn('foreign')) continue; const need = fAvg - (st === 'win' ? 3 : 2), ask = this.askSalary(p), cap = this.foreignCap ? this.foreignCap(p, t) : ask;
+        if (o >= need && ask <= cap + 1e-9 && p.age <= 35) { const e = this.resign(id); this._gmLog('foreign', e ? `${p.ko} 재계약 실패: ${e}` : `${p.ko} 재계약(OVR ${o} ≥ 기준 ${need.toFixed(0)})`); }
+        else this._gmLog('foreign', `${p.ko} 재계약 안 함(OVR ${o}${o < need ? ` < 다른 구단 외국인 평균 기준 ${need.toFixed(0)}` : ''}${ask > cap + 1e-9 ? ' · 연봉 상한 초과' : ''}${p.age > 35 ? ' · 36세 이상' : ''}) → 시장에서 교체`); continue; }
+      if (!this.gmOn('resign')) continue;
+      let need = cut + (p.age >= 36 ? 3 : 0); if (st === 'rebuild') need += p.age >= 31 ? 4 : p.age <= 26 ? -4 : 0; else if (p.age <= 24) need -= 3;   /* 36세 이상은 기준선 +3 */
+      const ask = this.resignAsk(p), inc = Math.max(0, ask - this.cbtVal(p)), capOk = !this.cbtCap || this.cbtPay(t, true) + inc <= this.cbtCap() * 0.98 || o >= cut + 8;
+      if (o >= need && capOk) { const e = this.resign(id); this._gmLog('resign', e ? `${p.ko} 재계약 실패: ${e}` : `${p.ko}(${p.age}세·OVR ${o}) 재계약 ${ask}억`); }
+      else this._gmLog('resign', `${p.ko}(${p.age}세·OVR ${o}) 재계약 안 함 — ${o < need ? `기준선 ${need.toFixed(0)} 미만` : '경쟁균형세 상한'}${this.faEligible(p) ? ' (FA 시장으로)' : ''}`);
+    }
+  };
+  /* ② 외국인·아시아쿼터 빈자리 채우기: 스카우트 추정치가 높은 후보부터, 외국인 규정·상한·예산 안에서(기존 signFA) */
+  proto._gmForeignFill = function () {
+    const S = this.S, t = S.userTeam; let n = 0;
+    for (const aq of [false, true]) for (let k = 0; k < 4; k++) {
+      const have = this.foreignOf(t).filter(x => !!x.aq === aq).length; if (have >= (aq ? 1 : 3)) break;
+      const pool = this.faList().filter(x => x.foreign && !x.deep && !!x.aq === aq && this.foreignOK(t, x) && (!this.foreignSignable || this.foreignSignable(x, t))).sort((a, b) => vis(this, b) - vis(this, a));
+      let done = false; for (const c of pool.slice(0, 6)) { const e = this.signFA(c.id); if (!e) { const est = this.fEst ? this.fEst(c) : null; this._gmLog('foreign', `${aq ? '아시아쿼터' : '외국인'} ${c.ko} 영입(${est && !est.exact ? `추정 OVR ${Math.round(est.o)}±${est.sd}` : `OVR ${this.ovr(c)}`})`); n++; done = true; break; } }
+      if (!done) { this._gmLog('foreign', `${aq ? '아시아쿼터' : '외국인'} 빈자리 채우지 못함(조건에 맞는 후보·예산 부족)`); break; }
+    }
+    return n;
+  };
+  /* ③ FA 영입: 성향별 목표(즉시 전력/균형/젊은 선수)를 여유자금·상한 안에서 기본 제시안으로 — 경쟁 입찰 규칙 그대로 */
+  proto._gmFA = function () {
+    const S = this.S, t = S.userTeam, st = this.gm().style, maxN = st === 'win' ? 3 : st === 'bal' ? 2 : 1, cut = top26(this, t);
+    const pool = this.faList().filter(p => !p.foreign && this.ovr(p) >= cut + (st === 'rebuild' ? 0 : 2) && (st !== 'rebuild' || p.age <= 29) && (st !== 'bal' || p.age <= 33)).sort((a, b) => (this.war(b) - (st === 'rebuild' ? 0.08 * b.age : 0)) - (this.war(a) - (st === 'rebuild' ? 0.08 * a.age : 0)));
+    let n = 0; for (const p of pool) { if (n >= maxN) break; const e = this.signFA(p.id); if (!e) { const pend = S.faMkt && S.faMkt.pend && S.faMkt.pend[p.id]; this._gmLog('fa', pend ? `${p.ko}(${p.age}세·OVR ${this.ovr(p)}) 제안 — 경쟁 입찰 중` : `${p.ko}(${p.age}세·OVR ${this.ovr(p)}) FA 영입`); n++; } else if (/예산|상한|한도/.test(e)) { this._gmLog('fa', `${p.ko} 영입 보류: ${e}`); } }
+    if (!n) this._gmLog('fa', `영입 목표 없음(성향 ${STYLES[st]} 기준 · 기준선 OVR ${cut + (st === 'rebuild' ? 0 : 2)} 이상 국내 FA 없음 또는 예산 부족)`); return n;
+  };
+  /* ⑤ 로스터 정리: 최소 인원(타자 24·투수 26) 보강, 한도 초과는 위약금이 적고 시장 가치가 낮은 선수부터 감독 방출과 같은 절차로(보상 후보·24세 이하 유망주 제외) */
+  proto._gmRoster = function () {
+    const S = this.S, t = S.userTeam; let add = 0, cut = 0;
+    for (const kind of ['B', 'P']) while (this.players(t).filter(p => p.type === kind).length < (kind === 'B' ? 24 : 26)) { const p = this.faList().filter(x => x.type === kind && !x.foreign && !(x.faInfo && x.faInfo.grade && x.faInfo.from !== t)).sort((a, b) => this.askSalary(a) - this.askSalary(b) || this.war(b) - this.war(a))[0]; if (!p || this.signFA(p.id, { years: 1, salary: this.askSalary(p), bonus: 0 })) break; add++; this._gmLog('roster', `${p.ko} 영입(최소 인원 보강)`); }
+    while (S.teams[t].ids.length > ROSTER_MAX) { const w = this.players(t).filter(x => !x.compHold && !(x.age <= 24 && !x.foreign)).sort((a, b) => (this.releaseCost(a.id).total - this.releaseCost(b.id).total) * 2 + this.marketValue(a) - this.marketValue(b))[0]; if (!w) break; const c = this.releaseCost(w.id), r = this.releasePlayer(w.id); if (!r || r.ok === false) break; cut++; this._gmLog('roster', `${w.ko}(${w.age}세·OVR ${this.ovr(w)}) 방출(보유 한도 ${ROSTER_MAX}명 · 위약금 ${c.total}억)`); }   /* 감독 방출과 같은 절차(위약금·신뢰도) */
+    if (this.repairSettings) this.repairSettings(t); return { add, cut };
+  };
+  /* 시점 연결: 오프시즌 시작 → 재계약·외국인 유지 판단 / 드래프트 생성 → 자동 지명 / FA 시장 개장 → 외국인 빈자리·FA / FA 마감 → 로스터 정리 */
+  const wrap = (name, after) => { const o = proto[name]; if (!o) return; proto[name] = function () { const r = o.apply(this, arguments); try { after.call(this, r); } catch (e) { /* 단장 처리 실패는 게임 진행에 영향 없음 */ } return r; }; };
+  wrap('startOffseason', function () { if (this.gmOn('resign') || this.gmOn('foreign')) this._gmResign(); });
+  wrap('buildDraft', function () { if (this.gmOn('draft') && this.S.off && this.S.off.draft) { this.draftAutoRest(); this._gmLog('draft', '드래프트: 빅보드(스카우트 추정) 순으로 자동 지명'); } });
+  wrap('openFAMarket', function () { if (this.gmOn('foreign')) this._gmForeignFill(); if (this.gmOn('fa')) this._gmFA(); });
+  { const o = proto.closeFA; proto.closeFA = function () { const S = this.S, wasOpen = S.faMkt && !S.faMkt.closed; if (wasOpen && this.gmOn('foreign')) try { this._gmForeignFill(); } catch (e) { /* 진행 우선 */ } const r = o.apply(this, arguments); if (this.gmOn('roster')) try { this._gmRoster(); } catch (e) { /* 진행 우선 */ } return r; }; }
+  /* 지금 맡기기(화면 버튼): 현재 단계에서 할 수 있는 위임 업무를 바로 처리 */
+  proto.gmRunNow = function () {
+    const S = this.S, done = [];
+    if (S.phase === 'offseason' && S.off && S.off.rep && S.off.rep.expiring.length && (this.gmOn('resign') || this.gmOn('foreign'))) { this._gmResign(); done.push('재계약'); }
+    if (S.faMkt && !S.faMkt.closed) { if (this.gmOn('foreign')) { this._gmForeignFill(); done.push('외국인'); } if (this.gmOn('fa')) { this._gmFA(); done.push('FA'); } }
+    if (this.gmOn('roster') && (!S.faMkt || S.faMkt.closed)) { this._gmRoster(); done.push('로스터'); }
+    this.invalidate(); return done;
+  };
+});
