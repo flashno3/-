@@ -85,6 +85,7 @@
     return { ok: true, per, req, tm, y, sal, bon };
   };
   proto._aiDeal = function (t, p) {   // AI 구단의 영입 조건(선호 기간, 요구액 그대로, 계약금 35%) — 여유자금·상한 안이면 계약
+    if (this._noReturn && this._noReturn(p, t)) return null;   // 보류선수 명단에서 제외한 선수는 그 오프시즌에 원소속 복귀 불가
     const tm = this.faTerms(p, t), o = this.faDefaultOffer(p, t, tm.pref), per = (o.bonus + o.salary * o.years) / o.years;
     if (this.cbtPay(t, this.S.phase === 'offseason') + per * (this.S.calib.cbtK || 1) > this.cbtCap() * 0.97) return null;
     const cost = o.salary + o.bonus / o.years + this.faCompCost(p, t), room = this.faRoom(t), star = this.faStar(p, t);   // 외부 FA 영입 시 보상금도 예산에 반영

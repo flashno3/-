@@ -609,7 +609,7 @@ def load_fa(players):
     for r in csv.DictReader(open(f,encoding='utf-8-sig')):
         status=r['상태'];name=re.sub(r'\(.*\)','',r['선수명']);hint=(re.findall(r'\((.*)\)',r['선수명']) or [''])[0]
         ty='P' if r['포지션']=='투수' else 'B'
-        if status=='대체됨': continue
+        if status in ('대체됨','공식불일치'): continue   # 공식불일치: KBO 공식 공시(보류선수 명단 등)와 맞지 않는 뉴스 기반 계약
         c=[p for p in players if p['ko']==name and p['team']==TM4[r['2026소속']] and p['type']==ty]
         if len(c)>1 and name=='김태훈': c=[p for p in c if p.get('birth','').startswith('1992')]
         if len(c)>1 and hint=='우완': c=[p for p in c if p.get('throws')!='L' and p['age']>=33]
@@ -636,6 +636,38 @@ def load_fa(players):
         p['ct']=ct;st['ok']+=1
     return st
 FAC=load_fa(players)
+# KBO 2027년 보류선수 명단(2026-11-30 공시): ① 제외 명단 선수 → resv27='out'(게임 시작 때 자유계약, 2027 오프시즌 원소속 복귀 불가)
+#  ② 보류 명단의 구단과 게임 구단이 다르고 게임에 그 이름이 한 명뿐이면 공시 구단으로 이동(동명이인이 있으면 이동하지 않고 보고)
+#  ③ 보류 명단에 있으나 게임에 없는 선수 → 2025 능력치(ratings_prev25, 20이닝·60타석 이상)가 있으면 추가, 없으면 보고
+def load_reserve27(players):
+    import csv,re
+    fr=D+'game/data/kbo_reserve_2027.csv'; fx=D+'game/data/kbo_reserve_excluded_2027.csv'; st={'out':[],'out_miss':[],'move':[],'move_amb':[],'add':[],'add_miss':[],'resv':0}
+    if not os.path.exists(fr) or not os.path.exists(fx): return st
+    R=list(csv.DictReader(l for l in open(fr,encoding='utf-8') if not l.startswith('#'))); X=list(csv.DictReader(l for l in open(fx,encoding='utf-8') if not l.startswith('#')))
+    dom={}
+    for p in players: dom.setdefault(p['ko'],[]).append(p)
+    TY=lambda pos:'P' if pos=='투수' else 'B'
+    for x in X:
+        c=[p for p in dom.get(x['성명'],[]) if p['team']==x['구단'] and p['type']==TY(x['위치'])]
+        if len(c)==1: c[0]['resv27']='out'; st['out'].append((x['성명'],x['구단']))
+        else: st['out_miss'].append((x['성명'],x['구단'],len(c)))
+    PR=J('ratings_prev25.json') if os.path.exists(D+'ratings_prev25.json') else {'pitchers':[],'batters':[]}
+    for r in R:
+        t,nm,ty=r['구단'],r['성명'],TY(r['위치']); m=re.match(r'(\d{4})\.\s*(\d+)\.\s*(\d+)',r['비고'] or ''); bd='%s-%02d-%02d'%(m.group(1),int(m.group(2)),int(m.group(3))) if m else None
+        c=[p for p in dom.get(nm,[]) if p['team']==t]
+        if bd: c=[p for p in c if (p.get('birth') or '').startswith(bd)] or c
+        if c: st['resv']+=1; continue
+        allc=[p for p in dom.get(nm,[]) if p['type']==ty and not p.get('foreign')]
+        if len(allc)==1 and sum(1 for y in R if y['성명']==nm)==1 and not any(y['성명']==nm and y['구단']==allc[0]['team'] for y in R) and allc[0]['team'] in ('Eagles','Twins','Landers','Bears','Heroes','Wiz','Dinos','Giants','Lions','Tigers'):
+            p=allc[0]; st['move'].append((nm,p['team'],t)); p['resvMove']=p['team']; p['team']=t; st['resv']+=1; continue
+        if allc: st['move_amb'].append((nm,t,len(allc))); continue
+        k='pitchers' if ty=='P' else 'batters'; cand=[x for x in PR.get(k,[]) if kor(x['name'])==nm and x['team']==t and (x.get('IP',0)>=20 if ty=='P' else x.get('PA',0)>=60)]
+        if len(cand)==1 and ty=='P':
+            x=cand[0]; age=int(x['age'])+2
+            players.append({'id':'P%d'%(len(players)+1),'type':'P','name':x['name'],'ko':nm,'team':t,'age':age,'p':x['p'],'GS':x['GS'],'G':x['G'],'IP':x['IP'],'ipgs':x['ip_per_start'],'role':x['role'],'stamina':x['r'].get('stamina',40),'prev':2025,'resvAdd':True})
+            st['add'].append((nm,t,round(x['IP'],1)))
+        else: st['add_miss'].append((nm,t,r['위치']))
+    return st
 # KBO 2027 FA 자격 유보선수 9명(2026-11 공시): 비FA 다년·옵션 등으로 자격은 충족했으나 계약 기간이 남아 FA 신청 불가(계약 만료 시점까지 자격 유지)
 HOLD=[('고영표','Wiz'),('나성범','Tigers'),('김광현','Landers'),('김재환','Landers'),('박세웅','Giants'),('박건우','Dinos'),('박민우','Dinos'),('노시환','Eagles'),('김재현','Heroes')]
 for ko,tm in HOLD:
@@ -965,6 +997,7 @@ RENAMED={('Giants','나종덕','67539'):('나균안','Gyun-an Na 나균안')}
 for p in players:
     k=(p['team'],p['ko'],p.get('kid'))
     if k in RENAMED: p['ko'],p['name']=RENAMED[k]
+RSV=load_reserve27(players)   # 모든 자료 매칭(등록·통산·수비 등은 이름+구단 기준)과 개명 반영이 끝난 뒤에 구단 이동·추가를 적용
 out={'alltime':ALLTIME,'awards':AWARDS,'schoolHome':SCHOOLHOME,'coaches':COACHES,'finance':FINANCE,'faclass2027':FACLASS,'foreign2027':FOREIGN27,'draft2027':DRAFT,'teams':TEAMS,'players':players,'league_bat':R['league_bat'],'team_def':R['team_def'],'pf':PK['pf_by_team'],
  'fielding':{'lg':F['lg'],'team_avg_range':F['team_avg_range']},
  'scale':{'B':scale(regB,['k','bb','hr','babip','xbh','sba'],lambda r:r['PA']),'P':scale(regP,['k','bb','hr','babip'],lambda r:r['TBF'])}}
@@ -999,6 +1032,7 @@ print('외국인 연차 초기화:',RF['n'],'명 | 2년차 이상',len(RF['long'
 
 print('2027 드래프트 지명',len(DRAFT),'명')
 
+print('2027 보류선수 명단: 보류 매칭',RSV['resv'],'| 제외(자유계약)',len(RSV['out']),'| 제외 중 게임에 없음',RSV['out_miss'],'| 구단 이동',RSV['move'],'| 동명이인 미이동',RSV['move_amb'],'| 추가',RSV['add'],'| 능력치 근거 없어 미추가',RSV['add_miss'])
 print('FA 계약 반영',FAC['ok'],'| 시장 진출',FAC['fa'],'| 매칭 실패',FAC['skip'])
 
 print('개명 병합(이전이름→현재이름·팀)',len(RENAMED),RENAMED)

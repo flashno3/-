@@ -79,7 +79,19 @@
       }
       if (p.foreign) p.contract.years = 1;
     }
+    if (this._initReserve27) this._initReserve27();   // 보류선수 명단 제외 → 자유계약(외국인 이동 전에)
     this._initForeign();
+  };
+  /* KBO 2027년 보류선수 명단(2026-11-30 공시) 반영: 제외 명단 선수(데이터 resv27='out')는 게임 시작 때 자유계약 선수로 시장에 나가고,
+   *  그 오프시즌(2027 개막 전) 동안 원소속 구단은 다시 영입할 수 없다(구단이 보류하지 않기로 한 결정을 존중). 외국인은 _initForeign 이 시장으로 보낸다. */
+  proto._noReturn = function (p, t) { const n = p && p.noReturn; return !!(n && n.t === t && this.S.year <= n.y); };
+  proto._initReserve27 = function () {
+    const S = this.S, out = [];
+    for (const id in S.players) { const p = S.players[id]; if (p.resv27 !== 'out' || !(p.team in S.teams)) continue; const t = p.team; p.noReturn = { t, y: S.year };
+      if (p.foreign) continue;
+      S.teams[t].ids = S.teams[t].ids.filter(x => x !== id); p.team = 'FA'; p.active = false; p.faInfo = { from: t, grade: null, prev: p.contract.salary, released: true }; (S.fa = S.fa || []).push(id); out.push(p); }
+    if (out.length) news(this, `KBO 2027년 보류선수 명단(11월 30일 공시): 보류 제외 국내 선수 ${out.length}명이 자유계약 신분으로 시장에 나왔습니다 — ${out.slice(0, 6).map(p => p.ko).join('·')}${out.length > 6 ? ' 외' : ''}`);
+    return out.length;
   };
   /* 외국인 슬롯: 팀당 일반 3명(같은 포지션 3명 불가) + 아시아쿼터 1명. 넘치는 선수는 시장(자유계약)으로 */
   proto.foreignOf = function (t) { return this.players(t).filter(p => p.foreign); };
@@ -137,7 +149,7 @@
     const S = this.S;
     for (const aq of initial ? [false] : [false, true]) for (let k = 0; k < 4; k++) {   // 최초 상태에서는 아시아쿼터 슬롯을 비워 시장 경쟁(FA 협상 기간)에 맡긴다
       const have = this.foreignOf(t).filter(x => !!x.aq === aq).length; if (have >= (aq ? 1 : 3)) break;
-      const pool = this.faList().filter(x => x.foreign && !x.deep && !!x.aq === aq && this.foreignOK(t, x) && this.foreignSignable(x, t)).sort((a, b) => ((b.faInfo && b.faInfo.from === t) ? 1000 : 0) + this.war(b) - (((a.faInfo && a.faInfo.from === t) ? 1000 : 0) + this.war(a)));
+      const pool = this.faList().filter(x => x.foreign && !x.deep && !!x.aq === aq && !this._noReturn(x, t) && this.foreignOK(t, x) && this.foreignSignable(x, t)).sort((a, b) => ((b.faInfo && b.faInfo.from === t) ? 1000 : 0) + this.war(b) - (((a.faInfo && a.faInfo.from === t) ? 1000 : 0) + this.war(a)));
       let cand = pool[0];
       if (!cand) { const tp = aq ? (r.random() < 0.7 ? 'P' : 'B') : (this.foreignOf(t).filter(x => !x.aq && x.type === 'P').length >= 2 ? 'B' : (this.foreignOf(t).filter(x => !x.aq && x.type === 'B').length >= 1 ? 'P' : (r.random() < 0.75 ? 'P' : 'B'))); cand = this.makeForeign(r, tp, aq); cand.team = 'FA'; (S.fa = S.fa || []).push(cand.id); }
       if (!this.foreignOK(t, cand)) break;
@@ -290,6 +302,7 @@
   proto.signFA = function (id, offer) {
     const S = this.S, p = S.players[id], t = S.userTeam; if (!p || p.team !== 'FA') return '이미 계약된 선수입니다.';
     if (S.teams[t].ids.length >= ROSTER_MAX) return `보유 선수 ${ROSTER_MAX}명 제한입니다.`;
+    if (this._noReturn(p, t)) return `${p.ko}은(는) 우리 구단이 ${p.noReturn.y}년 보류선수 명단에서 제외한 선수라 이번 오프시즌에는 다시 영입할 수 없습니다.`;
     const info = p.faInfo, graded = info && info.grade, ext = graded && info.from !== t;
     if (ext && this._faCount(t) >= this.faExtLimit()) return `외부 FA는 올해 FA 권리 행사자 수에 따라 ${this.faExtLimit()}명까지만 영입할 수 있습니다(규약 제173조).`;
     if (p.foreign) {
@@ -343,13 +356,13 @@
       // 핵심 포지션(포수·유격수·중견수·2루수·3루수)에 주포지션 선수가 2명 미만이면 보강
       for (const pos of ['C', 'SS', 'CF', '2B', '3B']) {
         while (this.hitters(t).filter(x => x.pos === pos).length < 2) {
-          const fa = this.faList().filter(x => x.type === 'B' && x.pos === pos && !x.foreign && !(x.faInfo && x.faInfo.grade && x.faInfo.from !== t)).sort((a, b) => this.war(b) - this.war(a))[0], np = fa || this.makeRookie(r, 'B', pos);
+          const fa = this.faList().filter(x => x.type === 'B' && x.pos === pos && !x.foreign && !this._noReturn(x, t) && !(x.faInfo && x.faInfo.grade && x.faInfo.from !== t)).sort((a, b) => this.war(b) - this.war(a))[0], np = fa || this.makeRookie(r, 'B', pos);
           if (fa) S.fa = S.fa.filter(x => x !== fa.id); np.team = t; np.contract = { salary: Math.max(this.minSal(), Math.min(this.askSalary(np), 0.8)), years: 1 }; S.teams[t].ids.push(np.id);
         }
       }
       // 최소 인원 보장
       for (const kind of ['B', 'P']) while (need(kind) < (kind === 'B' ? 24 : 26)) {
-        const p = this.faList().filter(x => x.type === kind && !x.foreign && !(x.faInfo && x.faInfo.grade && x.faInfo.from !== t)).sort((a, b) => this.war(b) - this.war(a))[0] || this.makeRookie(r, kind);
+        const p = this.faList().filter(x => x.type === kind && !x.foreign && !this._noReturn(x, t) && !(x.faInfo && x.faInfo.grade && x.faInfo.from !== t)).sort((a, b) => this.war(b) - this.war(a))[0] || this.makeRookie(r, kind);
         if (p.team === 'FA') S.fa = S.fa.filter(x => x !== p.id); p.team = t; p.contract = { salary: Math.max(this.minSal(), Math.min(this.askSalary(p), 0.6)), years: 1 }; S.teams[t].ids.push(p.id);
       }
       while (S.teams[t].ids.length > ROSTER_MAX) { const w = this.players(t).filter(x => !x.compHold).sort((a, b) => this.marketValue(a) - this.marketValue(b))[0]; if (!w) break; this._retireOrRelease(t, w.id); }   // 보상 후보로 제시된 선수는 결정 전까지 방출 대상에서 제외
