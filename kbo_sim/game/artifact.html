@@ -3796,16 +3796,17 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     // 목표 평가 → 신뢰도 반영
     const gs = this.goalStatus(), f = S.fin.teams[t], res = []; let d = 0;
     if (gs) {
-      const r = gs.rank; const rd = r.goal - r.cur; let dr = rd >= 2 ? 5 : rd >= 0 ? 3 : rd <= -3 ? -3 : 0; res.push({ k: 'rank', label: `순위 목표 ${r.goal}위 이내`, got: `${r.cur}위`, ok: rd >= 0, d: dr }); d += dr;
+      const r = gs.rank; const rd = r.goal - r.cur; let dr = rd >= 2 ? 5 : rd >= 0 ? 3 : rd <= -3 ? -3 : 0; const rbOn = this.rebuildOn && this.rebuildOn(); if (rbOn) dr = 0; res.push({ k: 'rank', label: rbOn ? `순위 평가 유예(리빌딩 계약)` : `순위 목표 ${r.goal}위 이내`, got: `${r.cur}위`, ok: rbOn ? null : rd >= 0, d: dr }); d += dr;
       const pr = this._lastOp !== undefined ? this._lastOp : gs.profit.cur; const okp = pr >= gs.profit.goal; res.push({ k: 'profit', label: `손익 ${gs.profit.goal.toFixed(1)}억 이상`, got: `${pr >= 0 ? '+' : ''}${pr.toFixed(1)}억`, ok: okp, d: 0 });
       const dy = gs.youth.ok ? 2 : 0; res.push({ k: 'youth', label: `25세 이하 ${gs.youth.goal}명 이상 출전(100타석·50이닝)`, got: `${gs.youth.cur}명`, ok: gs.youth.ok, d: dy }); d += dy;
+      if (this._rbEval) d += this._rbEval(res);   // 리빌딩 계약: 육성 평가·연봉 조건·최종 평가(rebuild.js)
       f.trust = clamp(Math.round((f.trust + d) * 10) / 10, 0, 100);
     }
     (S.awardsHist = S.awardsHist || []).push({ year: S.year, awards: aw }); for (const m of mine.slice(0, 3)) if (S.players[m.id]) this._bondShift(S.players[m.id], 1, '시즌 활약');
     if (this._awardCeremony) this._awardCeremony(aw);   // 내 구단 수상자가 있으면 시상식 이벤트
     if (this._seasonMoments) this._seasonMoments(aw);   // 우승 1면·시즌 카드(moments.js)
     S.report = { year: S.year, rank: me.rank, w: me.w, l: me.l, d: me.d, champion: S.post ? S.post.champion : null, awards: aw, mine, goals: res, goalTrust: d, trust: f.trust };
-    if (res.length) news(this, `시즌 목표 평가: ${res.map(x => `${x.label} ${x.ok ? '달성' : '미달'}`).join(' · ')} → 이사회 신뢰도 ${d >= 0 ? '+' : ''}${d} (현재 ${f.trust})`);
+    if (res.length) news(this, `시즌 목표 평가: ${res.map(x => `${x.label}${x.ok === null || x.ok === undefined ? '' : x.ok ? ' 달성' : ' 미달'}`).join(' · ')} → 이사회 신뢰도 ${d >= 0 ? '+' : ''}${d} (현재 ${f.trust})`);
     if (f.trust <= 12) { S.fired = { year: S.year, trust: f.trust, done: false }; news(this, `이사회가 감독 해임을 결정했습니다 (신뢰도 ${f.trust}).`); }
     else if (this._mgrOffers) this._mgrOffers();   // 다른 구단의 감독 제의(drama.js)
   };
@@ -4251,6 +4252,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
       const rr = S.rec[t], wp = rr[0] / Math.max(1, rr[0] + rr[1]), div = ps ? (ps.alloc[t] || 0) : 0, champ = ps && ps.champion === t, bonus = champ ? div * PARENT_BONUS : 0, prize = champ ? (div + bonus) * PLAYER_BONUS : 0;
       const op = v.op + div + bonus - prize, rank = st.find(x => x.team === t).rank, inPS = S.post && S.post.seeds.includes(t);
       let d = champ ? 12 : (ps && ps.runnerUp === t) ? 6 : inPS ? 3 : rank > 7 ? -6 : -3;
+      if (t === S.userTeam && d < 0 && this.rebuildOn && this.rebuildOn()) { if (this._rbNote) this._rbNote('fin', d); d = -1; }   // 리빌딩 계약 기간: 하위권 순위 감점을 −1로(rebuild.js)
       d += op >= 0 ? 2 : (-op > f.lastRev * LOSS * (0.5 + f.trust / 100) ? -6 : -1);
       const trust = clamp(Math.round(f.trust + d), 0, 100);
       row.teams[t] = { gate: Math.round(v.gate * 10) / 10, par: f.parAds, other: v.other, bc: v.bc, rev: Math.round((v.rev + div + bonus) * 10) / 10, ps: Math.round(div * 10) / 10, bonus: Math.round(bonus * 10) / 10, prize: Math.round(prize * 10) / 10, pay: Math.round(v.pay * 10) / 10, opex: f.opex, cbt: Math.round(v.cbt * 100) / 100, op: Math.round(op * 10) / 10, att: v.att, trust, dTrust: trust - f.trust, rank };
@@ -9606,6 +9608,80 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
       return { y: c.y, n: Math.max(0, S.year - c.y - (S.phase === 'offseason' ? 0 : 1)), tag: c.tag, drafted: c.ids.length, alive: ps.filter(p => !p.retired && p.team in S.teams).length, tot: r1(tot), regNow: Math.max(0, ...Object.values(c.reg || {}), 0), top: top.map(p => ({ id: p.id, name: p.ko, team: p.team, pick: p.dr.pick, rd: p.dr.rd, nick: p.nick || null, v: r1(careerVal(p)) })), mine: ps.filter(p => p.dr.t === S.userTeam).map(p => ({ id: p.id, name: p.ko, team: p.team, pick: p.dr.pick, rd: p.dr.rd, nick: p.nick || null, v: r1(careerVal(p)) })) }; });
   };
 });
+
+/* 리빌딩 계약(장기 D): 성적 부진 → 신뢰도 하락 → 예산 감소의 악순환을 끊고 '재건'에 목표를 준다.
+ *  오프시즌에 이사회와 2~3년 계약을 맺으면, 그 기간 시즌 종료 평가가 바뀐다.
+ *   - 성적 평가 유예: 재정 정산의 하위권 순위 감점(−3/−6)을 −1로, 시즌 목표의 순위 평가는 0(off_finance.js·off_goals.js 연결점)
+ *   - 육성 평가: 25세 이하 국내 선수 1군 출전 인원(100타석·150아웃)과 '젊은 주전'(25세 이하, 시즌 가치 1.5 이상) 인원
+ *   - 조건: 시즌 종료 연봉 총액(상위 40명 기준과 같은 payroll)이 리그 평균 이하. 두 번 어기면 계약 파기
+ *   - 팬: 계약 기간 관중 −2%(팬의 인내, ⚠ 가정)
+ *   - 최종 평가(마지막 시즌 종료): 전력 순위(1군 상위 26명 WAR 합) 3계단 이상 상승 또는 젊은 주전 3명 이상이면 성공(신뢰도 +8, 다음 시즌 보강 예산 +10억), 아니면 실패(신뢰도 −8)
+ *  이사회 동의 조건: 전력 순위 6위 이하이거나 신뢰도 50 이하(상위권 팀의 리빌딩은 받아들이지 않음). 계약이 끝난 뒤 3년 동안 다시 맺을 수 없다.
+ *  기준값은 모두 ⚠ 게임 설정(tests_rebuild 와 시뮬레이션 분포로 확인). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) factory(require('./league.js'));
+  else factory(root.KBOLeague);
+})(typeof self !== 'undefined' ? self : this, function (LG) {
+  'use strict';
+  const { proto, clamp, news, KO0 } = LG.OFFC;
+  const K = { playT: 9, regT: 2, play: 2, reg: 2, payViol: -4, ok: 8, ng: -8, bonus: 10, att: 0.98, cool: 3, okRank: 3, okReg: 3 };   /* 2026-12-01 측정: 25세 이하 1군 출전 구단별 4~15명(중간 약 8), 젊은 주전 0~6명(중간 1) */
+  proto.rbTerms = function () { return Object.assign({}, K); };
+  proto.rebuild = function () { return this.S.rb || null; };
+  proto.rebuildOn = function (y) { const r = this.S.rb, yy = y === undefined ? this.S.year : y; return !!(r && r.st === 'on' && yy >= r.from && yy <= r.to); };
+  const youthPlay = (L, t) => { const S = L.S; return L.players(t).filter(p => !p.foreign && p.age <= 25 && (p.type === 'B' ? ((S.stats.bat[p.id] || {}).PA || 0) >= 100 : ((S.stats.pit[p.id] || {}).outs || 0) >= 150)); };
+  const youthReg = (L, t, y) => L.players(t).filter(p => !p.foreign && p.age <= 25 && ((p.lwy || {})[y] || 0) >= 1.5);
+  const lgPayAvg = L => { const ts = Object.keys(L.S.teams); return ts.reduce((a, t) => a + L.payroll(t), 0) / ts.length; };
+  /* 제안 가능 여부(오프시즌, 계약 없음, 쿨다운) + 이사회 동의 여부 */
+  proto.rbCheck = function () {
+    const S = this.S, t = S.userTeam, f = S.fin && S.fin.teams[t], r = S.rb;
+    if (S.phase !== 'offseason') return { can: false, why: '리빌딩 계약은 오프시즌에만 맺을 수 있습니다.' };
+    if (r && r.st === 'on') return { can: false, why: `이미 리빌딩 계약 중입니다(${r.from}~${r.to}).` };
+    if (r && r.endY && S.year < r.endY + K.cool) return { can: false, why: `지난 리빌딩 계약이 끝난 뒤 ${K.cool}년이 지나야 다시 맺을 수 있습니다(${r.endY + K.cool}년 오프시즌부터).` };
+    const rk = this._decTeamRank ? this._decTeamRank() : 10, tr = f ? f.trust : 50, agree = rk >= 6 || tr <= 50;
+    return { can: true, agree, rank: rk, trust: tr, why: agree ? `이사회 동의 가능(전력 ${rk}위 · 신뢰도 ${Math.round(tr)})` : `전력이 리그 ${rk}위라 이사회가 리빌딩에 동의하지 않습니다(전력 6위 이하 또는 신뢰도 50 이하일 때 가능).` };
+  };
+  proto.signRebuild = function (years) {
+    const S = this.S, c = this.rbCheck(); if (!c.can) return c.why; if (!c.agree) return c.why; if (years !== 2 && years !== 3) return '기간은 2년 또는 3년입니다.';
+    const from = S.year + 1;
+    S.rb = { st: 'on', from, to: from + years - 1, y: years, signedY: S.year, start: { rank: c.rank, trust: c.trust }, viol: 0, log: [], endY: null };
+    news(this, `리빌딩 계약: 이사회와 ${from}~${from + years - 1}시즌 ${years}년 재건 계약 — 순위 평가 유예, 육성·연봉 조건으로 평가받습니다.`);
+    if (this.lgNews) this.lgNews('감독', `${KO0[S.userTeam] || S.userTeam}, ${years}년 리빌딩 선언`, `${KO0[S.userTeam] || S.userTeam}가 이사회와 ${from}~${from + years - 1}시즌 재건 계약을 맺었습니다. 당장의 순위보다 젊은 선수 육성에 무게를 둡니다.`, { teams: [S.userTeam], imp: 2 });
+    return null;
+  };
+  proto.endRebuild = function () {   // 감독이 중도 종료: 신뢰도 −3
+    const S = this.S, r = S.rb, f = S.fin.teams[S.userTeam]; if (!r || r.st !== 'on') return '진행 중인 리빌딩 계약이 없습니다.';
+    r.st = 'quit'; r.endY = S.year; f.trust = clamp(Math.round((f.trust - 3) * 10) / 10, 0, 100); r.log.push({ y: S.year, t: '감독이 계약을 중도 종료했습니다(신뢰도 −3)' }); news(this, '리빌딩 계약을 중도 종료했습니다(이사회 신뢰도 −3).'); return null;
+  };
+  proto._rbNote = function (k, d) { const r = this.S.rb; if (r) (r.soft = r.soft || {})[this.S.year] = d; };
+  /* 시즌 종료 평가(off_goals._seasonReport 안): 결과 행을 res 에 더하고 신뢰도 변화량을 돌려준다 */
+  proto._rbEval = function (res) {
+    const S = this.S, r = S.rb, t = S.userTeam, y = S.year; if (!this.rebuildOn(y)) return 0; let d = 0;
+    const np = youthPlay(this, t).length, nr = youthReg(this, t, y).length, pay = this.payroll(t), avg = lgPayAvg(this);
+    const dp = np >= K.playT ? K.play : 0, dg = nr >= K.regT ? K.reg : 0, okPay = pay <= avg, dv = okPay ? 0 : K.payViol;
+    res.push({ k: 'rb_play', label: `리빌딩: 25세 이하 ${K.playT}명 이상 1군 출전`, got: `${np}명`, ok: np >= K.playT, d: dp });
+    res.push({ k: 'rb_reg', label: `리빌딩: 젊은 주전(25세 이하·시즌 가치 1.5+) ${K.regT}명 이상`, got: `${nr}명`, ok: nr >= K.regT, d: dg });
+    res.push({ k: 'rb_pay', label: `리빌딩: 연봉 총액 리그 평균 이하`, got: `${pay.toFixed(1)}억 / 평균 ${avg.toFixed(1)}억`, ok: okPay, d: dv });
+    d += dp + dg + dv; if (!okPay) r.viol++;
+    r.log.push({ y, t: `${y - r.from + 1}년차 평가: 젊은 선수 출전 ${np}명 · 젊은 주전 ${nr}명 · 연봉 ${okPay ? '조건 충족' : '조건 위반'}${r.soft && r.soft[y] ? ` · 순위 감점 ${r.soft[y]} → −1 완화` : ''}` });
+    if (r.viol >= 2) { r.st = 'broken'; r.endY = y; d += -5; res.push({ k: 'rb_end', label: '리빌딩 계약 파기(연봉 조건 2회 위반)', got: '파기', ok: false, d: -5 }); r.log.push({ y, t: '연봉 조건을 두 번 어겨 계약이 파기됐습니다(신뢰도 −5)' }); news(this, '리빌딩 계약 파기: 연봉 조건 2회 위반'); return d; }
+    if (y === r.to) {   // 최종 평가
+      const rk = this._decTeamRank ? this._decTeamRank() : r.start.rank, up = r.start.rank - rk, ok = up >= K.okRank || nr >= K.okReg, f = S.fin.teams[t];
+      r.st = ok ? 'done' : 'failed'; r.endY = y; r.final = { rank0: r.start.rank, rank1: rk, reg: nr, ok };
+      const dd = ok ? K.ok : K.ng; d += dd; if (ok) f.boardExtra = Math.round(((f.boardExtra || 0) + K.bonus) * 10) / 10;
+      res.push({ k: 'rb_final', label: `리빌딩 최종 평가: 전력 ${K.okRank}계단 상승 또는 젊은 주전 ${K.okReg}명`, got: `전력 ${r.start.rank}위 → ${rk}위 · 젊은 주전 ${nr}명`, ok, d: dd });
+      const txt = ok ? `리빌딩 성공 — 전력 ${r.start.rank}위 → ${rk}위, 젊은 주전 ${nr}명. 이사회가 다음 시즌 보강 예산 ${K.bonus}억을 늘립니다.` : `리빌딩 실패 — 전력 ${r.start.rank}위 → ${rk}위, 젊은 주전 ${nr}명. 이사회의 실망이 큽니다.`;
+      r.log.push({ y, t: txt }); news(this, txt); if (this.lgNews) this.lgNews('감독', `${KO0[t] || t} 리빌딩 ${ok ? '성공' : '실패'} 평가`, txt, { teams: [t], imp: 2 });
+    }
+    return d;
+  };
+  /* 계약 기간 개막: 팬의 인내(관중 −2%) */
+  { const o = proto.newSeasonSetup; proto.newSeasonSetup = function () { const r = o.apply(this, arguments); try { if (this.rebuildOn()) { const f = this.S.fin && this.S.fin.teams[this.S.userTeam]; if (f) f.attMult = (f.attMult || 1) * K.att; } } catch (e) { /* 진행 우선 */ } return r; }; }
+  /* 화면용 상태 */
+  proto.rbStatus = function () {
+    const S = this.S, r = S.rb, t = S.userTeam; if (!r) return null; const on = r.st === 'on';
+    return Object.assign({}, r, { on, yearN: on ? Math.max(1, Math.min(r.y, S.year - r.from + 1)) : null, live: on && S.phase !== 'offseason' ? { play: youthPlay(this, t).length, pay: this.payroll(t), avg: lgPayAvg(this) } : null });
+  };
+});
 </script>
 <script>(function () {
   'use strict';
@@ -11050,6 +11126,19 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     return `<div class="card"><h2>최근 소식 처리</h2><ul class="news">${done.map(e => `<li><span class="d">${L.dateStr(e.day)}</span><span><b>${esc(e.title)}</b> — ${esc(e.result || '')}${e.auto ? ' (자동)' : ''}</span></li>`).join('')}</ul></div>`;
   }
   /* ---------------- 시즌 목표 · 가을야구 확률 · 해임 · 결산 리포트 ---------------- */
+  /* 리빌딩 계약(장기 D): 오프시즌 체결·진행 상황·평가 기록 */
+  function rbCard() {
+    if (!L.rbCheck) return ''; const st = L.rbStatus(), K = L.rbTerms(), c = L.rbCheck(), S = L.S;
+    const terms = `<ul class="small" style="margin:6px 0 0 18px;padding:0"><li>성적 평가 유예: 하위권 순위 감점(−3·−6) → −1, 시즌 목표의 순위 평가 없음</li><li>육성 평가(매 시즌): 25세 이하 국내 선수 ${K.playT}명 이상 1군 출전(100타석·150아웃) +${K.play} · 젊은 주전(25세 이하·시즌 가치 1.5 이상) ${K.regT}명 이상 +${K.reg}</li><li>조건: 시즌 종료 연봉 총액 리그 평균 이하(위반 ${K.payViol}, 두 번 위반하면 계약 파기 −5)</li><li>팬의 인내: 계약 기간 관중 −2%</li><li>최종 평가: 전력 순위 ${K.okRank}계단 이상 상승 또는 젊은 주전 ${K.okReg}명 이상 → 성공(신뢰도 +${K.ok}, 다음 시즌 보강 예산 +${K.bonus}억), 아니면 실패(${K.ng})</li></ul>`;
+    const log = st && st.log && st.log.length ? `<div style="margin-top:6px">${st.log.slice(-5).map(x => `<div class="small">${x.y} · ${esc(x.t)}</div>`).join('')}</div>` : '';
+    if (st && st.on) return `<div class="card"><div class="row"><h2 style="margin:0">리빌딩 계약</h2><span class="ha">${st.from}~${st.to} · ${st.yearN}/${st.y}년차</span><span class="sp"></span>${S.phase === 'offseason' ? `<button class="sm" data-act="rbEnd">${ui.rbEndAsk ? '정말 종료(신뢰도 −3)' : '중도 종료(신뢰도 −3)'}</button>` : ''}</div>
+      ${st.live ? `<div class="small" style="margin-top:4px">올 시즌 현재: 25세 이하 1군 출전 ${st.live.play}명(목표 ${K.playT}) · 연봉 ${st.live.pay.toFixed(1)}억 / 리그 평균 ${st.live.avg.toFixed(1)}억${st.viol ? ` · 연봉 위반 ${st.viol}회` : ''}</div>` : ''}${terms}${log}</div>`;
+    if (S.phase !== 'offseason') return st && st.log && st.log.length ? `<div class="card"><h2>리빌딩 계약 기록</h2>${log}</div>` : '';
+    return `<div class="card"><div class="row"><h2 style="margin:0">리빌딩 계약</h2><span class="sp"></span><span class="small ${c.can && c.agree ? 'pos' : 'muted'}">${esc(c.why)}</span></div>
+      <p class="small muted">이사회와 2~3년 재건 계약을 맺으면 그 기간에는 순위 대신 육성으로 평가받습니다.</p>${terms}
+      ${c.can && c.agree ? `<div class="row" style="gap:6px;margin-top:8px"><button class="sm" data-act="rbSign" data-a="2">2년 계약</button><button class="sm" data-act="rbSign" data-a="3">3년 계약</button></div>` : ''}${log}
+      ${moreTip('이사회 동의 조건: 전력 순위(1군 상위 26명 WAR 합) 6위 이하 또는 신뢰도 50 이하. 계약이 끝난 뒤 3년 동안은 다시 맺을 수 없습니다. 기준값은 모두 게임 설정입니다(ASSUMPTIONS ⚠). 단장에게 위임 중이면 성향을 ‘리빌딩’으로 두는 것이 계약 조건(연봉·젊은 선수 기용)과 잘 맞습니다.')}</div>`;
+  }
   function goalCard() {
     const S = L.S, gs = S.phase === 'offseason' ? null : L.goalStatus(); if (!gs) return '';
     const f = S.fin.teams[U()], reg = S.phase === 'regular' || S.phase === 'preseason', odds = reg && gs.played >= 10 ? L.playoffOdds(400) : null, o = odds ? odds[U()] : null;
@@ -11072,7 +11161,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     const R = L.S.report; if (!R || R.year !== L.S.year) return '';
     const awRow = a => `<tr class="click" data-act="player" data-a="${a.id}"><td class="l"><b>${a.label.replace('골든글러브 ', '')}</b></td><td class="l">${esc(a.name)} ${teamTag(a.team in KO ? a.team : U())}</td><td class="l small">${esc(a.txt)}</td></tr>`, aw = R.awards.filter(a => !a.label.startsWith('골든글러브')).map(awRow).join(''), gg = R.awards.filter(a => a.label.startsWith('골든글러브')).map(awRow).join('');
     const mine = R.mine.map(m => `<tr class="click" data-act="player" data-a="${m.id}"><td class="l"><b>${esc(m.name)}</b></td><td class="l small">${esc(m.txt)}</td></tr>`).join('');
-    const gl = R.goals.map(g => `<tr><td class="l">${esc(g.label)}</td><td class="n"><b>${esc(g.got)}</b> ${g.ok ? '<span class="chip in">달성</span>' : '<span class="chip warn">미달</span>'}${g.d ? ` <span class="${g.d >= 0 ? 'pos' : 'neg'}">${g.d > 0 ? '+' : ''}${g.d}</span>` : ''}</td></tr>`).join('');
+    const gl = R.goals.map(g => `<tr><td class="l">${esc(g.label)}</td><td class="n"><b>${esc(g.got)}</b> ${g.ok === null || g.ok === undefined ? '<span class="chip">유예·평가</span>' : g.ok ? '<span class="chip in">달성</span>' : '<span class="chip warn">미달</span>'}${g.d ? ` <span class="${g.d >= 0 ? 'pos' : 'neg'}">${g.d > 0 ? '+' : ''}${g.d}</span>` : ''}</td></tr>`).join('');
     return `<div class="card"><h2>${R.year} 시즌 리포트</h2><div class="small muted">${KO[U()]} ${R.rank}위 (${R.w}승 ${R.l}패 ${R.d}무)${R.champion ? ' · 우승 ' + (KO[R.champion] || '') : ''} · 이사회 신뢰도 ${f1(R.trust)} (${R.goalTrust >= 0 ? '+' : ''}${R.goalTrust})</div>
       <div class="grid"><div><h3 style="margin:8px 0 4px">시즌 목표 결과</h3><div class="tablewrap"><table><tbody>${gl}</tbody></table></div><h3 style="margin:10px 0 4px">우리 팀 활약</h3><div class="tablewrap"><table><tbody>${mine}</tbody></table></div></div>
       <div><h3 style="margin:8px 0 4px">시상</h3><div class="tablewrap"><table><tbody>${aw}</tbody></table></div>${gg ? `<details open style="margin-top:8px"><summary><b>골든글러브</b> (포지션별)</summary><div class="tablewrap"><table><tbody>${gg}</tbody></table></div></details>` : ''}</div></div></div>`;
@@ -12145,7 +12234,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     if (ui.clutch && !ui.live) { document.body.classList.remove('modal-open'); root.innerHTML = screenClutch() + toastHtml(); window.scrollTo(0, 0); return; }   // 승부처 개입(clutch.js)
     if (ui.live) { document.body.classList.remove('modal-open'); root.innerHTML = screenLive() + toastHtml(); window.scrollTo(0, scroll); return; }   // 경기 화면에서는 이전 화면의 스크롤 잠금이 남지 않게 푼다
     if ((ui.screen === 'lineup' || ui.screen === 'pitching') && pref('seen_lineup', '') !== '1') setPref('seen_lineup', '1');   // 첫 게임 안내: 라인업 확인 단계
-    const S = ui.screen, f = { records: screenRecords, invest: () => foldCards(screenInvest(), /실제 KBO 시설 투자 현황|리그 관중 추이|규칙 가정값/, 'inv_ref', '참고 자료·가정 보기'), desk: screenDesk, home: () => (setTimeout(celebrate, 60), '') + guideCard() + newsTicker() + heroCard() + officeHub() + screenHome(decCard() + deskFold()), roster: () => screenRoster(), lineup: () => changeBar() + screenLineup(), pitching: () => changeBar() + screenPitching(), schedule: screenSchedule, standings: () => awardRaceCard() + screenStandings() + awardsCard(), teams: () => rivalCard() + screenTeams(), story: () => screenStory() + screenAlbum(), album: () => screenStory() + screenAlbum(), intl: screenIntl, news: screenNews, mood: () => foldCards(screenMood(), /^라커룸 분위기|^선수단 분위기|^동료 관계|^감독 커리어/, 'mood_more', '라커룸·선수단 세부'), train: screenTrain, scout: screenScout, finance: () => foldCards(cbtCard() + screenFinance(), /재정이 게임에 미치는 영향|비용 구조|재정 자료|재정 성장 가정/, 'fin_ref', '자료·가정 보기'), coach: screenCoach, market: () => (faOpen() && ui.market === 'fa' ? gmCard(true) : '') + screenMarket(), offseason: () => gmCard() + screenOffseason(), save: screenSave }[S] || screenHome;
+    const S = ui.screen, f = { records: screenRecords, invest: () => foldCards(screenInvest(), /실제 KBO 시설 투자 현황|리그 관중 추이|규칙 가정값/, 'inv_ref', '참고 자료·가정 보기'), desk: screenDesk, home: () => (setTimeout(celebrate, 60), '') + guideCard() + newsTicker() + heroCard() + officeHub() + screenHome(decCard() + deskFold()), roster: () => screenRoster(), lineup: () => changeBar() + screenLineup(), pitching: () => changeBar() + screenPitching(), schedule: screenSchedule, standings: () => awardRaceCard() + screenStandings() + awardsCard(), teams: () => rivalCard() + screenTeams(), story: () => screenStory() + screenAlbum(), album: () => screenStory() + screenAlbum(), intl: screenIntl, news: screenNews, mood: () => foldCards(screenMood(), /^라커룸 분위기|^선수단 분위기|^동료 관계|^감독 커리어/, 'mood_more', '라커룸·선수단 세부'), train: screenTrain, scout: screenScout, finance: () => foldCards(cbtCard() + screenFinance(), /재정이 게임에 미치는 영향|비용 구조|재정 자료|재정 성장 가정/, 'fin_ref', '자료·가정 보기'), coach: screenCoach, market: () => (faOpen() && ui.market === 'fa' ? gmCard(true) : '') + screenMarket(), offseason: () => gmCard() + rbCard() + screenOffseason(), save: screenSave }[S] || screenHome;
     document.body.classList.toggle('modal-open', !!ui.modal);
     { const c = L.compOpen().find(x => !(ui.compSeen || (ui.compSeen = {}))[x.id]); if (c && !ui.live && !ui.negOpen) { ui.compSeen[c.id] = true; ui.comp = c.id; } }   // 새 FA 보상 선택은 처음 생길 때 바로 창을 띄운다
     const keep = snapInner(root);   // 체크박스·버튼으로 다시 그려도 안쪽 스크롤 상자와 펼침 상태를 유지한다
@@ -12231,6 +12320,8 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     go(a) { if (a === 'farm') { ui.rf.f = 'res'; ui.rmore = {}; a = 'roster'; } ui.sel = null; ui.last = ui.last || {}; const gg = GROUPS.find(x => x[2].includes(a)); if (gg) ui.last[gg[0]] = a; ui.screen = a; ui.modal = null; render(); window.scrollTo(0, 0); },
     reelGo(a) { const w = document.querySelector('.reelw'); if (w) w.scrollBy({ left: (+a) * w.clientWidth * 0.9, behavior: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
     gmToggle(a) { L.setGm(a, !L.gmOn(a)); autosave(); render(); },
+    rbSign(a) { const e = L.signRebuild(+a); if (e) return toast(e); toast(`${a}년 리빌딩 계약을 맺었습니다.`); autosave(); render(); },
+    rbEnd() { if (!ui.rbEndAsk) { ui.rbEndAsk = true; render(); return toast('한 번 더 누르면 계약을 중도 종료합니다(이사회 신뢰도 −3).'); } ui.rbEndAsk = false; const e = L.endRebuild(); if (e) return toast(e); autosave(); render(); },
     gmRun() { const d = L.gmRunNow(); toast(d.length ? `단장이 처리했습니다: ${d.join('·')} — 단장 보고서를 확인하세요` : '지금 단계에서 맡길 업무가 없습니다.'); autosave(); render(); },
     adv(a) { ui.lastStop = ''; if (L.S.faMkt && !L.S.faMkt.closed) { toast('FA 협상 기간입니다. 이적시장 > FA 시장에서 날짜를 진행하거나 FA를 마감하세요.'); ui.screen = 'market'; ui.market = 'fa'; render(); return; } if (compGate()) return; const live = ui.liveMode && (L.S.phase === 'preseason' || L.S.phase === 'regular'), before = snapshot(); L.clutchUI = !live; const r = L.advance(+a, live, true); L.clutchUI = false; if (r.status === 'clutch') { openClutch(r, before); return; } if (r.status === 'userGame') { afterAdvance(r); return; } if (r.status === 'seasonEnd') toast('정규시즌이 끝났습니다.'); if (r.status === 'event') toast('새 소식이 도착했습니다. 대시보드에서 결정하세요.'); openResultSheet(before); autosave(); render(); },
     advMoment() { if (L.S.faMkt && !L.S.faMkt.closed) { toast('FA 협상 기간입니다. 이적시장 > FA 시장에서 날짜를 진행하거나 FA를 마감하세요.'); ui.screen = 'market'; ui.market = 'fa'; render(); return; } if (compGate()) return; const live = ui.liveMode && (L.S.phase === 'preseason' || L.S.phase === 'regular'), before = snapshot(); L.clutchUI = !live; const r = L.advanceMoment(live, ui.hl); L.clutchUI = false; if (r.status === 'clutch') { openClutch(r, before); return; } if (r.status === 'highlight') { ui.lastStop = r.reason; openLiveCtx(r.ctx, `하이라이트 — ${r.ctx.live.inning}회 ${r.ctx.live.top ? '초' : '말'} ${KO[r.ctx.live.away]} ${r.ctx.live.score.away} : ${r.ctx.live.score.home} ${KO[r.ctx.live.home]} 접전, 여기서부터 직접 지휘합니다`); return; } if (r.status === 'userGame') { ui.lastStop = r.reason || ''; if (r.reason) toast('멈춤: ' + r.reason); afterAdvance(r); return; } ui.lastStop = r.status === 'moment' ? r.reason : (r.status === 'seasonEnd' ? '정규시즌 종료' : ''); if (r.status === 'moment') toast('멈춤: ' + r.reason); if (r.status === 'seasonEnd') toast('정규시즌이 끝났습니다.'); openResultSheet(before); autosave(); render(); },

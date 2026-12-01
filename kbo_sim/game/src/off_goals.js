@@ -75,16 +75,17 @@
     // 목표 평가 → 신뢰도 반영
     const gs = this.goalStatus(), f = S.fin.teams[t], res = []; let d = 0;
     if (gs) {
-      const r = gs.rank; const rd = r.goal - r.cur; let dr = rd >= 2 ? 5 : rd >= 0 ? 3 : rd <= -3 ? -3 : 0; res.push({ k: 'rank', label: `순위 목표 ${r.goal}위 이내`, got: `${r.cur}위`, ok: rd >= 0, d: dr }); d += dr;
+      const r = gs.rank; const rd = r.goal - r.cur; let dr = rd >= 2 ? 5 : rd >= 0 ? 3 : rd <= -3 ? -3 : 0; const rbOn = this.rebuildOn && this.rebuildOn(); if (rbOn) dr = 0; res.push({ k: 'rank', label: rbOn ? `순위 평가 유예(리빌딩 계약)` : `순위 목표 ${r.goal}위 이내`, got: `${r.cur}위`, ok: rbOn ? null : rd >= 0, d: dr }); d += dr;
       const pr = this._lastOp !== undefined ? this._lastOp : gs.profit.cur; const okp = pr >= gs.profit.goal; res.push({ k: 'profit', label: `손익 ${gs.profit.goal.toFixed(1)}억 이상`, got: `${pr >= 0 ? '+' : ''}${pr.toFixed(1)}억`, ok: okp, d: 0 });
       const dy = gs.youth.ok ? 2 : 0; res.push({ k: 'youth', label: `25세 이하 ${gs.youth.goal}명 이상 출전(100타석·50이닝)`, got: `${gs.youth.cur}명`, ok: gs.youth.ok, d: dy }); d += dy;
+      if (this._rbEval) d += this._rbEval(res);   // 리빌딩 계약: 육성 평가·연봉 조건·최종 평가(rebuild.js)
       f.trust = clamp(Math.round((f.trust + d) * 10) / 10, 0, 100);
     }
     (S.awardsHist = S.awardsHist || []).push({ year: S.year, awards: aw }); for (const m of mine.slice(0, 3)) if (S.players[m.id]) this._bondShift(S.players[m.id], 1, '시즌 활약');
     if (this._awardCeremony) this._awardCeremony(aw);   // 내 구단 수상자가 있으면 시상식 이벤트
     if (this._seasonMoments) this._seasonMoments(aw);   // 우승 1면·시즌 카드(moments.js)
     S.report = { year: S.year, rank: me.rank, w: me.w, l: me.l, d: me.d, champion: S.post ? S.post.champion : null, awards: aw, mine, goals: res, goalTrust: d, trust: f.trust };
-    if (res.length) news(this, `시즌 목표 평가: ${res.map(x => `${x.label} ${x.ok ? '달성' : '미달'}`).join(' · ')} → 이사회 신뢰도 ${d >= 0 ? '+' : ''}${d} (현재 ${f.trust})`);
+    if (res.length) news(this, `시즌 목표 평가: ${res.map(x => `${x.label}${x.ok === null || x.ok === undefined ? '' : x.ok ? ' 달성' : ' 미달'}`).join(' · ')} → 이사회 신뢰도 ${d >= 0 ? '+' : ''}${d} (현재 ${f.trust})`);
     if (f.trust <= 12) { S.fired = { year: S.year, trust: f.trust, done: false }; news(this, `이사회가 감독 해임을 결정했습니다 (신뢰도 ${f.trust}).`); }
     else if (this._mgrOffers) this._mgrOffers();   // 다른 구단의 감독 제의(drama.js)
   };
