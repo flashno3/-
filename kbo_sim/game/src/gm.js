@@ -43,8 +43,8 @@
     for (const aq of [false, true]) for (let k = 0; k < 4; k++) {
       const have = this.foreignOf(t).filter(x => !!x.aq === aq).length; if (have >= (aq ? 1 : 3)) break;
       const pool = this.faList().filter(x => x.foreign && !x.deep && !!x.aq === aq && this.foreignOK(t, x) && (!this.foreignSignable || this.foreignSignable(x, t))).sort((a, b) => vis(this, b) - vis(this, a));
-      let done = false; for (const c of pool.slice(0, 6)) { const e = this.signFA(c.id); if (!e) { const est = this.fEst ? this.fEst(c) : null; this._gmLog('foreign', `${aq ? '아시아쿼터' : '외국인'} ${c.ko} 영입(${est && !est.exact ? `추정 OVR ${Math.round(est.o)}±${est.sd}` : `OVR ${this.ovr(c)}`})`); n++; done = true; break; } }
-      if (!done) { this._gmLog('foreign', `${aq ? '아시아쿼터' : '외국인'} 빈자리 채우지 못함(조건에 맞는 후보·예산 부족)`); break; }
+      let done = false, why = ''; for (const c of pool.slice(0, 6)) { const e = this.signFA(c.id); if (e) why = e; if (!e) { const est = this.fEst ? this.fEst(c) : null; this._gmLog('foreign', `${aq ? '아시아쿼터' : '외국인'} ${c.ko} 영입(${est && !est.exact ? `추정 OVR ${Math.round(est.o)}±${est.sd}` : `OVR ${this.ovr(c)}`})`); n++; done = true; break; } }
+      if (!done) { this._gmLog('foreign', `${aq ? '아시아쿼터' : '외국인'} 빈자리 채우지 못함(${why || (pool.length ? '조건에 맞는 후보·예산 부족' : '시장에 후보 없음')})`); break; }
     }
     return n;
   };
@@ -59,18 +59,19 @@
     return n;
   };
   /* ⑤ 로스터 정리: 최소 인원(타자 24·투수 26) 보강, 한도 초과는 위약금이 적고 시장 가치가 낮은 선수부터 감독 방출과 같은 절차로(보상 후보·24세 이하 유망주 제외) */
-  proto._gmRoster = function () {
-    const S = this.S, t = S.userTeam; let add = 0, cut = 0;
+  const GM_ROOM = 12;   /* ⚠ 시즌 종료 후 드래프트(11라운드)·외국인 교체 자리를 남기려고 FA 마감 뒤 보유 인원을 한도-12(118명)로 맞춘다 — AI 구단 평균 보유 인원(약 120명)과 비슷 */
+  proto._gmRoster = function (cap) {
+    const S = this.S, t = S.userTeam, lim = Math.min(ROSTER_MAX, cap || ROSTER_MAX); let add = 0, cut = 0;
     for (const kind of ['B', 'P']) while (this.players(t).filter(p => p.type === kind).length < (kind === 'B' ? 24 : 26)) { const p = this.faList().filter(x => x.type === kind && !x.foreign && !(x.faInfo && x.faInfo.grade && x.faInfo.from !== t)).sort((a, b) => this.askSalary(a) - this.askSalary(b) || this.war(b) - this.war(a))[0]; if (!p || this.signFA(p.id, { years: 1, salary: this.askSalary(p), bonus: 0 })) break; add++; this._gmLog('roster', `${p.ko} 영입(최소 인원 보강)`); }
-    while (S.teams[t].ids.length > ROSTER_MAX) { const w = this.players(t).filter(x => !x.compHold && !(x.age <= 24 && !x.foreign)).sort((a, b) => (this.releaseCost(a.id).total - this.releaseCost(b.id).total) * 2 + this.marketValue(a) - this.marketValue(b))[0]; if (!w) break; const c = this.releaseCost(w.id), r = this.releasePlayer(w.id); if (!r || r.ok === false) break; cut++; this._gmLog('roster', `${w.ko}(${w.age}세·OVR ${this.ovr(w)}) 방출(보유 한도 ${ROSTER_MAX}명 · 위약금 ${c.total}억)`); }   /* 감독 방출과 같은 절차(위약금·신뢰도) */
+    while (S.teams[t].ids.length > lim) { const soft = S.teams[t].ids.length <= ROSTER_MAX; const w = this.players(t).filter(x => !x.compHold && !(x.age <= 24 && !x.foreign) && (!soft || this.releaseCost(x.id).trust === 0))   /* 자리 확보(한도 이하)는 신뢰도 손실 없는 방출만, 한도 초과일 때만 위약금 큰 선수도 */.sort((a, b) => (this.releaseCost(a.id).total - this.releaseCost(b.id).total) * 2 + this.marketValue(a) - this.marketValue(b))[0]; if (!w) break; const c = this.releaseCost(w.id), r = this.releasePlayer(w.id); if (!r || r.ok === false) break; cut++; this._gmLog('roster', `${w.ko}(${w.age}세·OVR ${this.ovr(w)}) 방출(${lim < ROSTER_MAX ? `영입·드래프트 자리 확보 — 목표 ${lim}명` : `보유 한도 ${ROSTER_MAX}명`} · 위약금 ${c.total}억)`); }   /* 감독 방출과 같은 절차(위약금·신뢰도) */
     if (this.repairSettings) this.repairSettings(t); return { add, cut };
   };
   /* 시점 연결: 오프시즌 시작 → 재계약·외국인 유지 판단 / 드래프트 생성 → 자동 지명 / FA 시장 개장 → 외국인 빈자리·FA / FA 마감 → 로스터 정리 */
   const wrap = (name, after) => { const o = proto[name]; if (!o) return; proto[name] = function () { const r = o.apply(this, arguments); try { after.call(this, r); } catch (e) { /* 단장 처리 실패는 게임 진행에 영향 없음 */ } return r; }; };
   wrap('startOffseason', function () { if (this.gmOn('resign') || this.gmOn('foreign')) this._gmResign(); });
   wrap('buildDraft', function () { if (this.gmOn('draft') && this.S.off && this.S.off.draft) { this.draftAutoRest(); this._gmLog('draft', '드래프트: 빅보드(스카우트 추정) 순으로 자동 지명'); } });
-  wrap('openFAMarket', function () { if (this.gmOn('foreign')) this._gmForeignFill(); if (this.gmOn('fa')) this._gmFA(); });
-  { const o = proto.closeFA; proto.closeFA = function () { const S = this.S, wasOpen = S.faMkt && !S.faMkt.closed; if (wasOpen && this.gmOn('foreign')) try { this._gmForeignFill(); } catch (e) { /* 진행 우선 */ } if (wasOpen && this.gmOn('fa')) try { this._gmFA(true); } catch (e) { /* 진행 우선 */ } const r = o.apply(this, arguments); if (this.gmOn('roster')) try { this._gmRoster(); } catch (e) { /* 진행 우선 */ } return r; }; }
+  wrap('openFAMarket', function () { if (this.gmOn('roster')) this._gmRoster(ROSTER_MAX - 8); if (this.gmOn('foreign')) this._gmForeignFill(); if (this.gmOn('fa')) this._gmFA(); });
+  { const o = proto.closeFA; proto.closeFA = function () { const S = this.S, wasOpen = S.faMkt && !S.faMkt.closed; if (wasOpen && this.gmOn('foreign')) try { this._gmForeignFill(); } catch (e) { /* 진행 우선 */ } if (wasOpen && this.gmOn('fa')) try { this._gmFA(true); } catch (e) { /* 진행 우선 */ } const r = o.apply(this, arguments); if (this.gmOn('roster')) try { this._gmRoster(ROSTER_MAX - GM_ROOM); } catch (e) { /* 진행 우선 */ } return r; }; }
   /* ⑥ 1군 엔트리(개막 재편): AI 구단과 같은 기준(autoActive — 최적 라인업 9명 + 포수 2 + 벤치 5, 선발 5, 나머지 구원)으로 1군을 다시 짠다.
    *  2026-12-01 장기 진단: 위임해도 사용자 구단이 무너진 주원인 — 영입 선수가 2군에 남아 개막 1군에서 전력 상위 26명 중 6~7명이 빠져 있었음(AI는 매 시즌 재편) */
   proto._gmActive = function () {
