@@ -884,7 +884,8 @@
   function screenRecords() {
     const R = ui.rec = Object.assign({ v: 'lg', t: 'B', farm: false, team: '', q: true, n: 50, src: 'all', s: { B: { k: 'OPS', d: -1 }, P: { k: 'RA9', d: 1 } } }, ui.rec || {});
     const btn = (act, a, on, t) => `<button class="sm" aria-pressed="${on}" data-act="${act}" data-a="${a}">${t}</button>`, note = `<p class="small muted" style="margin-top:8px">열 머리를 누르면 그 지표로 정렬합니다(같은 열을 다시 누르면 방향 반전). 이 게임의 경기 엔진이 추적하는 항목만 보여 줍니다 — 자책점·승패·세이브·경기 수 같은 항목은 아직 집계하지 않습니다. 정규시즌 기록이며 포스트시즌은 포함되지 않습니다.</p>`;
-    const seg = `<div class="tabs" role="tablist" style="margin:0 0 8px">${[['my', '내 선수 기록'], ['lg', '리그 전체']].map(([k, t]) => `<button role="tab" aria-selected="${R.v === k}" data-act="recSet" data-a="v|${k}">${t}</button>`).join('')}</div>`;
+    const seg = `<div class="tabs" role="tablist" style="margin:0 0 8px">${[['my', '내 선수 기록'], ['lg', '리그 전체']].concat(L.atReady && L.atReady() ? [['at', '역대 통산']] : []).map(([k, t]) => `<button role="tab" aria-selected="${R.v === k}" data-act="recSet" data-a="v|${k}">${t}</button>`).join('')}</div>`;
+    if (R.v === 'at' && L.atReady && L.atReady()) return seg + alltimeHtml(R);
     if (R.v === 'my') {
       const o = { src: R.src, team: U(), q: false, all: true }, B = recRows('B', o), P2 = recRows('P', o);
       const srcBtns = [['all', '1군+2군'], ['main', '1군만'], ['farm', '2군만']].map(([k, t]) => btn('recSet', 'src|' + k, R.src === k, t)).join('');
@@ -895,6 +896,22 @@
     const src = R.farm ? 'farm' : 'main', { rows, g } = R.year ? recRowsPast(R.t, R.year, { team: R.team, q: R.q }) : recRows(R.t, { src, team: R.team, q: R.q && !R.farm });
     const ctl = `<div class="row" style="gap:6px;flex-wrap:wrap">${btn('recSet', 't|B', R.t === 'B', '타자')}${btn('recSet', 't|P', R.t === 'P', '투수')}<span class="sp"></span>${years.length ? `<label class="small muted">시즌 <select data-sel="recyear"><option value="">올해(${L.S.year})</option>${years.map(y => `<option value="${y}" ${R.year === y ? 'selected' : ''}>${y}</option>`).join('')}</select></label>` : ''}${R.year ? '' : btn('recSet', 'farm|0', !R.farm, '1군') + btn('recSet', 'farm|1', R.farm, '2군')}<label class="small muted">구단 <select data-sel="recteam"><option value="">전체</option>${TEAMS.map(t => `<option value="${t}" ${R.team === t ? 'selected' : ''}>${KO[t]}</option>`).join('')}</select></label>${R.farm && !R.year ? '' : btn('recSet', 'q|' + (R.q ? 0 : 1), R.q, R.t === 'B' ? `규정타석(${Math.ceil(3.1 * g)})` : `규정이닝(${g})`)}</div>`;
     return `${seg}<div class="card"><div class="row"><h2 style="margin:0">선수 기록</h2><span class="sp"></span><span class="small muted">${R.year || L.S.year} ${R.year ? '1군 정규시즌(상위 70명 저장분)' : R.farm ? '2군(퓨처스)' : '1군 정규시즌'} · ${rows.length}명${rows.length > R.n ? ' 중 상위 ' + R.n + '명' : ''}</span></div>${ctl}${recTable(R.t, rows, R, { limit: R.n })}${rows.length > R.n ? `<div class="row" style="margin-top:8px"><button class="sm" data-act="recMore">더 보기 (+50)</button></div>` : ''}${note}</div>`;
+  }
+
+  /* 역대 통산(장기 A): KBO 공식 통산 순위(2026 종료, 검증된 기준선 이상 전원) + 게임 진행 기록 · 기록 도전 */
+  function alltimeHtml(R) {
+    const cats = L.atCats(), c = cats.some(x => x.c === R.atc) ? R.atc : 'HR', B = L.alltimeBoard(c), me = U(), nf = v => v.toLocaleString();
+    const tabs = `<div class="row" style="gap:6px;flex-wrap:wrap">${cats.map(x => `<button class="sm" aria-pressed="${x.c === c}" data-act="recSet" data-a="atc|${x.c}">${x.lab}</button>`).join('')}</div>`;
+    const st = x => x.active ? `<span class="ha">현역</span> ${x.team === 'MIL' ? '군 복무' : KO[x.team] ? esc(KO[x.team]) : x.team === 'FA' ? 'FA' : ''}` : x.ly ? `<span class="muted">은퇴 · ${x.ly} ${esc(KO[x.team] || x.team || '')}</span>` : '<span class="muted">은퇴</span>';
+    const rows = B.list.map((x, i) => { const gap = i > 0 && x.active ? B.list.slice(0, i).filter(y => y.v > x.v).pop() : null;
+      return `<tr class="${x.active && x.team === me ? 'me ' : ''}${x.active ? 'click' : ''}"${x.active ? ` data-act="player" data-a="${x.id}"` : ''}><td>${x.rank}</td><td class="l">${esc(x.name)}${x.real ? '' : ' <span class="small muted">(가상)</span>'}</td><td><b>${nf(x.v)}</b></td><td class="l small">${st(x)}</td><td class="small muted">${gap ? `${esc(gap.name)}까지 ${nf(gap.v - x.v + 1)}` : ''}</td></tr>`; }).join('');
+    const ch = L.atChase({ mine: true }).slice(0, 8), chL = L.atChase().filter(x => x.team !== me).slice(0, 6);
+    const chRow = x => `<tr class="click${x.team === me ? ' me' : ''}" data-act="player" data-a="${x.id}"><td class="l">${esc(x.name)} <span class="small muted">${esc(KO[x.team] || x.team)}</span></td><td class="l">${x.kind === 'ms' ? `통산 ${nf(x.goal)}${x.lab}${x.nth ? ` <span class="small muted">(역대 ${x.nth}번째)</span>` : ''}` : `${x.lab} 역대 ${x.trank}위 ${esc(x.target)} 추월`}</td><td>${nf(x.v)}</td><td><b>${nf(x.left)}</b></td></tr>`;
+    const chT = (a, h) => a.length ? `<h3 style="margin:12px 0 4px">${h}</h3><div class="tablewrap"><table><thead><tr><th class="l">선수</th><th class="l">목표</th><th>현재</th><th>남음</th></tr></thead><tbody>${a.map(chRow).join('')}</tbody></table></div>` : '';
+    return `<div class="card"><div class="row"><h2 style="margin:0">KBO 역대 통산 ${B.lab}</h2><span class="sp"></span><span class="small muted">${L.S.year} · ${nf(B.cut)} 이상 ${B.list.length}명</span></div>${tabs}
+      <div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>순위</th><th class="l">선수</th><th>통산</th><th class="l">상태</th><th>윗 순위까지</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${moreTip('출처: KBO 공식 기록실 선수 통산기록(정규시즌), 2026 시즌 종료 기준. 항목별 기준선(' + cats.map(x => x.lab + ' ' + nf((L.alltimeBoard(x.c) || {}).cut || 0)).join('·') + ') 이상은 KBO 주간 예상 달성 기록(2024~2026)의 ‘역대 N번째’와 대조해 빠진 선수가 없음을 확인한 전원입니다. 2027년부터는 게임 진행 기록(1군 정규시즌)이 더해집니다. ‘역대 N번째’ 소식은 기준선 이상 이정표에만 붙습니다. 득점은 경기 엔진이 선수별로 세지 않아 제외했습니다.')}</div>
+      <div class="card"><h2>기록 도전</h2><p class="small muted">다음 통산 이정표 또는 바로 위 역대 순위까지 남은 수(비율이 작은 순).</p>${chT(ch, KO[me] + ' 선수') || '<p class="small muted">우리 팀에는 가까운 기록 도전이 없습니다.</p>'}${chT(chL, '다른 구단')}</div>`;
   }
 
   /* ---------------- 이적시장 ---------------- */
@@ -2569,7 +2586,7 @@
     negExit() { const n = L.S.neg; negSync(); if (n && n.kind === 'meeting' && n.state === 'open' && n.round === 0) { L.S.neg = null; } else if (n && (n.state !== 'open' || n.kind === 'meeting')) L.negClose(); ui.negOpen = false; negBackTo(); autosave(); },
     negDone() { negSync(); L.negClose(); ui.negOpen = false; ui.negIn = null; negBackTo(); autosave(); },
     integrityRun() { ui.integ = L.integrity(); render(); },
-    recSet(a) { const [k, v] = a.split('|'), R = ui.rec; if (k === 't') R.t = v; else if (k === 'v') R.v = v; else if (k === 'src') R.src = v; else if (k === 'farm') R.farm = v === '1'; else if (k === 'q') R.q = v === '1'; R.n = 50; render(); const w = document.querySelector('table.rec'); if (w && w.parentElement) { w.parentElement.scrollTop = 0; w.parentElement.scrollLeft = 0; } },
+    recSet(a) { const [k, v] = a.split('|'), R = ui.rec; if (k === 't') R.t = v; else if (k === 'v') R.v = v; else if (k === 'atc') R.atc = v; else if (k === 'src') R.src = v; else if (k === 'farm') R.farm = v === '1'; else if (k === 'q') R.q = v === '1'; R.n = 50; render(); const w = document.querySelector('table.rec'); if (w && w.parentElement) { w.parentElement.scrollTop = 0; w.parentElement.scrollLeft = 0; } },
     recSort(a) { const [t, k] = a.split('|'), st = ui.rec.s[t]; if (st.k === k) st.d = -st.d; else { st.k = k; st.d = REC_LOW.has(k) ? 1 : -1; } render(); }, recMore() { ui.rec.n += 50; render(); },
     newsCat(a) { ui.newsCat = a || ''; ui.newsN = 30; render(); }, newsMine() { ui.newsMine = !ui.newsMine; ui.newsN = 30; render(); }, newsMore() { ui.newsN = (ui.newsN || 30) + 30; render(); },
     storyTab(a) { ui.storyTab = a; render(); }, storyMin(a) { ui.storyMin = +a; render(); },

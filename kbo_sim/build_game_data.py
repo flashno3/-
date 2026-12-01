@@ -947,11 +947,25 @@ def load_awards():   # 실제 KBO MVP·신인왕·골든글러브 2020~2025(사�
     return [dict(y=int(r['연도']),k=r['구분'],pos=r['포지션'],name=r['선수'],team=r['팀'],note=r['비고']) for r in csv.DictReader(open(f,encoding='utf-8-sig'))] if os.path.exists(f) else []
 AWARDS=load_awards()
 # 개명 선수 표기: 원천 기록(영문 기록 사이트)이 개명 전 이름을 쓰는 경우, 모든 이름 매칭이 끝난 뒤 현재 KBO 등록명으로 바꾼다(KBO ID로 본인 확인)
+# KBO 역대 통산 순위(검증된 기준선 이상 전원, 2026 종료 기준): game/data/kbo_alltime_2026.csv — 수집·검증은 game/tools/alltime/
+def load_alltime():
+    import csv
+    fp=D+'game/data/kbo_alltime_2026.csv'
+    if not os.path.exists(fp): return None
+    out={}
+    for r in csv.DictReader(l for l in open(fp,encoding='utf-8') if not l.startswith('#')):
+        c=out.setdefault(r['항목'],{'cut':int(r['기준선']),'list':[]})
+        c['list'].append([r['KBO_playerId'],r['선수명'],int(r['통산']),r['은퇴']=='Y',r['마지막팀'],int(r['마지막연도']) if r['마지막연도'].isdigit() else None])
+    for k,c in out.items():
+        assert all(x[2]>=c['cut'] for x in c['list']), k
+        assert [x[2] for x in c['list']]==sorted([x[2] for x in c['list']],reverse=True), k
+    return out
+ALLTIME=load_alltime()
 RENAMED={('Giants','나종덕','67539'):('나균안','Gyun-an Na 나균안')}
 for p in players:
     k=(p['team'],p['ko'],p.get('kid'))
     if k in RENAMED: p['ko'],p['name']=RENAMED[k]
-out={'awards':AWARDS,'schoolHome':SCHOOLHOME,'coaches':COACHES,'finance':FINANCE,'faclass2027':FACLASS,'foreign2027':FOREIGN27,'draft2027':DRAFT,'teams':TEAMS,'players':players,'league_bat':R['league_bat'],'team_def':R['team_def'],'pf':PK['pf_by_team'],
+out={'alltime':ALLTIME,'awards':AWARDS,'schoolHome':SCHOOLHOME,'coaches':COACHES,'finance':FINANCE,'faclass2027':FACLASS,'foreign2027':FOREIGN27,'draft2027':DRAFT,'teams':TEAMS,'players':players,'league_bat':R['league_bat'],'team_def':R['team_def'],'pf':PK['pf_by_team'],
  'fielding':{'lg':F['lg'],'team_avg_range':F['team_avg_range']},
  'scale':{'B':scale(regB,['k','bb','hr','babip','xbh','sba'],lambda r:r['PA']),'P':scale(regP,['k','bb','hr','babip'],lambda r:r['TBF'])}}
 os.makedirs(D+'game/src',exist_ok=True)
