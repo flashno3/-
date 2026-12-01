@@ -72,6 +72,12 @@
   wrap('buildDraft', function () { if (this.gmOn('draft') && this.S.off && this.S.off.draft) { this.draftAutoRest(); this._gmLog('draft', '드래프트: 빅보드(스카우트 추정) 순으로 자동 지명'); } });
   wrap('openFAMarket', function () { if (this.gmOn('roster')) this._gmRoster(ROSTER_MAX - 8); if (this.gmOn('foreign')) this._gmForeignFill(); if (this.gmOn('fa')) this._gmFA(); });
   { const o = proto.closeFA; proto.closeFA = function () { const S = this.S, wasOpen = S.faMkt && !S.faMkt.closed; if (wasOpen && this.gmOn('foreign')) try { this._gmForeignFill(); } catch (e) { /* 진행 우선 */ } if (wasOpen && this.gmOn('fa')) try { this._gmFA(true); } catch (e) { /* 진행 우선 */ } const r = o.apply(this, arguments); if (this.gmOn('roster')) try { this._gmRoster(ROSTER_MAX - GM_ROOM); } catch (e) { /* 진행 우선 */ } return r; }; }
+  /* ⑥-2 시즌 중 1군 관리(1군 엔트리 위임 시): AI 구단은 부상 복귀·전역·9월 확대 엔트리 때 1군을 다시 짠다 — 사용자 구단도 같은 시점에
+   *  부상 처리 방식은 '대체+복귀'로 동작(복귀 선수가 1군 최저보다 나으면 올림), 확대·축소·전역 때 autoActive 재편 */
+  { const o = proto.injAuto; proto.injAuto = function () { return this.gmOn && this.gmOn('active') ? 'full' : o.apply(this, arguments); }; }
+  for (const name of ['_applyActiveMax', 'returnMilitary']) { const o = proto[name]; if (!o) continue; proto[name] = function () { const S = this.S, t = S.userTeam, amx = S.amx, before = this.gmOn('active') ? new Set(this.players(t).filter(p => p.active).map(p => p.id)) : null; const r = o.apply(this, arguments);
+    if (before && S.phase !== 'offseason' && (name === 'returnMilitary' ? r && r.some(p => p.team === t) : S.amx !== amx)) try { this.autoActive(t); if (this.repairSettings) this.repairSettings(t); const up = this.players(t).filter(p => p.active && !before.has(p.id)); if (up.length) this._gmLog('active', `${name === 'returnMilitary' ? '전역 선수 복귀' : S.amx > amx ? '9월 확대 엔트리' : '엔트리 한도 복귀'} — 1군 재편: 올림 ${up.map(p => `${p.ko}(${this.ovr(p)})`).join(', ')}`); this.invalidate(); } catch (e) { /* 진행 우선 */ }
+    return r; }; }
   /* ⑥ 1군 엔트리(개막 재편): AI 구단과 같은 기준(autoActive — 최적 라인업 9명 + 포수 2 + 벤치 5, 선발 5, 나머지 구원)으로 1군을 다시 짠다.
    *  2026-12-01 장기 진단: 위임해도 사용자 구단이 무너진 주원인 — 영입 선수가 2군에 남아 개막 1군에서 전력 상위 26명 중 6~7명이 빠져 있었음(AI는 매 시즌 재편) */
   proto._gmActive = function () {
