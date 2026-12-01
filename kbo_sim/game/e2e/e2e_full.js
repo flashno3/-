@@ -164,6 +164,7 @@ async function run(vp,label,team){
   // 역대 통산(KBO 공식 통산 순위 + 게임 진행): 항목 전환·표·기록 도전
   await nav('리그','선수 기록');if(await click('button[data-act="recSet"][data-a="v|at"]')){await pg.waitForTimeout(150);for(const c of ['H','HR','SV','SO']){await click(`button[data-act="recSet"][data-a="atc|${c}"]`);await pg.waitForTimeout(100);const at=await pg.evaluate(()=>({h:(document.querySelector('.card h2')||{}).innerText||'',n:document.querySelectorAll('.card table')[0]?document.querySelectorAll('.card table')[0].rows.length-1:0,t:document.body.innerText}));ok(/KBO 역대 통산/.test(at.h)&&at.n>=10&&/기록 도전/.test(at.t),`${label}: 역대 통산 ${c} 표 ${at.n}행`);await sweep('역대 통산 '+c)}await click('button[data-act="recSet"][data-a="v|lg"]');}
   else ok(false,`${label}: 역대 통산 탭 없음`);
+  if(await click('button[data-act="recSet"][data-a="v|cls"]')){await pg.waitForTimeout(150);const ct=await pg.evaluate(()=>document.body.innerText);ok(/드래프트 세대/.test(ct),`${label}: 드래프트 세대 화면`);await sweep('드래프트 세대');await click('button[data-act="recSet"][data-a="v|lg"]');}else ok(false,`${label}: 드래프트 세대 탭 없음`);
   // 8) 저장 → 새로고침 → 이어하기
   await nav('설정');await click('button[data-act="saveNow"]');await pg.reload();await pg.waitForTimeout(500);ok(!!(await click('button[data-act="continue"]')),`${label}: 이어하기 버튼`);await pg.waitForTimeout(500);await sweep('이어하기 후');
   ok(errs.length===0,`${label}: 콘솔·페이지 오류 ${errs.slice(0,3).join(' | ')}`);
