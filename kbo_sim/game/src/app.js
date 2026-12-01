@@ -315,7 +315,7 @@
     return `${screenPhaseBanner()}${act}${extra || ''}<div class="dash"><div class="dcol">${pv}${nxt}${allStarCard()}${newsCard(news)}</div><div class="dcol">${kp}${goalCard()}${injCard()}<div class="card"><div class="row"><h2 style="margin:0">순위</h2><span class="sp"></span><button class="sm" data-act="go" data-a="standings">전체 순위·기록</button></div><div class="tablewrap"><table><tbody>${rows}</tbody></table></div></div></div></div>`;
   }
   /* 리그 뉴스(47단계): 리그 전체 주요 사건을 기사 형식으로 — 분류 필터·우리 구단 관련·주요 기사 */
-  const NEWS_CAT = ['경기', '순위', '기록', '수상 레이스', '라이벌', '트레이드', 'FA', '부상', '감독', '연승·연패', '파워랭킹', '포스트시즌', '국제대회'];
+  const NEWS_CAT = ['경기', '순위', '기록', '드래프트', '수상 레이스', '라이벌', '트레이드', 'FA', '부상', '감독', '연승·연패', '파워랭킹', '포스트시즌', '국제대회'];
   const newsWhen = x => x.ph === 'regular' || x.ph === 'preseason' ? `${x.y} ${L.dateStr(Math.min(x.d, 143))}` : x.ph === 'offseason' ? `${x.y} 오프시즌` : x.ph && x.ph.startsWith('post') ? `${x.y} 가을야구` : `${x.y}`;
   const newsLogos = x => (x.teams || []).filter(t => t in KO).slice(0, 2).map(t => logo(t, 22)).join('');
   /* 경기 기사: 스코어 줄 · 가상 코멘트 · 가상 팬 반응(기사 id로 고정 — 다시 그려도 같은 내용, 저장하지 않음) */
@@ -884,8 +884,9 @@
   function screenRecords() {
     const R = ui.rec = Object.assign({ v: 'lg', t: 'B', farm: false, team: '', q: true, n: 50, src: 'all', s: { B: { k: 'OPS', d: -1 }, P: { k: 'RA9', d: 1 } } }, ui.rec || {});
     const btn = (act, a, on, t) => `<button class="sm" aria-pressed="${on}" data-act="${act}" data-a="${a}">${t}</button>`, note = `<p class="small muted" style="margin-top:8px">열 머리를 누르면 그 지표로 정렬합니다(같은 열을 다시 누르면 방향 반전). 이 게임의 경기 엔진이 추적하는 항목만 보여 줍니다 — 자책점·승패·세이브·경기 수 같은 항목은 아직 집계하지 않습니다. 정규시즌 기록이며 포스트시즌은 포함되지 않습니다.</p>`;
-    const seg = `<div class="tabs" role="tablist" style="margin:0 0 8px">${[['my', '내 선수 기록'], ['lg', '리그 전체']].concat(L.atReady && L.atReady() ? [['at', '역대 통산']] : []).map(([k, t]) => `<button role="tab" aria-selected="${R.v === k}" data-act="recSet" data-a="v|${k}">${t}</button>`).join('')}</div>`;
+    const seg = `<div class="tabs" role="tablist" style="margin:0 0 8px">${[['my', '내 선수 기록'], ['lg', '리그 전체']].concat(L.atReady && L.atReady() ? [['at', '역대 통산']] : []).concat(L.classList ? [['cls', '드래프트 세대']] : []).map(([k, t]) => `<button role="tab" aria-selected="${R.v === k}" data-act="recSet" data-a="v|${k}">${t}</button>`).join('')}</div>`;
     if (R.v === 'at' && L.atReady && L.atReady()) return seg + alltimeHtml(R);
+    if (R.v === 'cls' && L.classList) return seg + classHtml();
     if (R.v === 'my') {
       const o = { src: R.src, team: U(), q: false, all: true }, B = recRows('B', o), P2 = recRows('P', o);
       const srcBtns = [['all', '1군+2군'], ['main', '1군만'], ['farm', '2군만']].map(([k, t]) => btn('recSet', 'src|' + k, R.src === k, t)).join('');
@@ -912,6 +913,19 @@
       <div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>순위</th><th class="l">선수</th><th>통산</th><th class="l">상태</th><th>윗 순위까지</th></tr></thead><tbody>${rows}</tbody></table></div>
       ${moreTip('출처: KBO 공식 기록실 선수 통산기록(정규시즌), 2026 시즌 종료 기준. 항목별 기준선(' + cats.map(x => x.lab + ' ' + nf((L.alltimeBoard(x.c) || {}).cut || 0)).join('·') + ') 이상은 KBO 주간 예상 달성 기록(2024~2026)의 ‘역대 N번째’와 대조해 빠진 선수가 없음을 확인한 전원입니다. 2027년부터는 게임 진행 기록(1군 정규시즌)이 더해집니다. ‘역대 N번째’ 소식은 기준선 이상 이정표에만 붙습니다. 득점은 경기 엔진이 선수별로 세지 않아 제외했습니다.')}</div>
       <div class="card"><h2>기록 도전</h2><p class="small muted">다음 통산 이정표 또는 바로 위 역대 순위까지 남은 수(비율이 작은 순).</p>${chT(ch, KO[me] + ' 선수') || '<p class="small muted">우리 팀에는 가까운 기록 도전이 없습니다.</p>'}${chT(chL, '다른 구단')}</div>`;
+  }
+
+  /* 드래프트 세대(장기 B): 게임 안 드래프트로 들어온 가상 선수들의 세대별 성과 */
+  function classHtml() {
+    const C = L.classList(), me = U(), log = (L.S.idLog || []).slice(-8).reverse();
+    const who = x => `<button class="linkbtn" data-act="player" data-a="${x.id}">${esc(x.name)}</button><span class="small muted"> ${x.rd}R ${x.pick}순위 · ${esc(KO[x.team] || (x.team === 'MIL' ? '군 복무' : '은퇴'))} · ${x.v}</span>${x.nick ? ` <span class="ha">‘${esc(x.nick)}’</span>` : ''}`;
+    const rows = C.map(c => `<div class="card" style="margin:8px 0"><div class="row"><b>${c.y + 1} 드래프트</b>${c.tag ? ` <span class="ha">${esc(c.tag)}</span>` : ''}<span class="sp"></span><span class="small muted">지명 ${c.drafted}명 · 현역 ${c.alive}명 · 누적 가치 ${c.tot}</span></div>
+      ${c.top.length ? `<div class="small" style="margin-top:4px">대표 선수: ${c.top.map(who).join(' · ')}</div>` : ''}${c.mine.length ? `<div class="small" style="margin-top:4px">우리 지명(${KO[me]}): ${c.mine.slice(0, 6).map(who).join(' · ')}${c.mine.length > 6 ? ` 외 ${c.mine.length - 6}명` : ''}</div>` : ''}</div>`).join('');
+    return `<div class="card"><div class="row"><h2 style="margin:0">드래프트 세대</h2><span class="sp"></span><span class="small muted">${C.length}개 세대</span></div>
+      <p class="small muted">게임 안 드래프트로 들어온 가상 선수들의 세대별 기록입니다. 지명 3·5·8년차에 같은 연차의 다른 세대와 누적 가치를 비교해 ‘황금 세대’·‘흉작 세대’를 가립니다.</p>
+      ${C.length ? rows : '<p class="small muted">아직 게임 안 드래프트가 열리지 않았습니다(첫 시즌이 끝난 뒤 오프시즌 드래프트부터 기록됩니다).</p>'}
+      ${log.length ? `<h3 style="margin:12px 0 4px">최근 드래프트 이야기</h3>${log.map(x => `<div class="small">${x.y} · ${esc(x.t)}</div>`).join('')}` : ''}
+      ${moreTip('대상은 게임이 만든 가상 선수뿐입니다(실제 KBO 선수와 실제 2027 지명 선수에게는 별명·세대 평가를 붙이지 않습니다). 누적 가치 = 시즌마다 쌓는 WAR 대용(영구결번 기준과 같은 값). 별명 기준(⚠ 게임 설정): 1년차 시즌 가치 2.4 이상 ‘괴물 신인’, 5라운드 이하 지명이 3.0 이상 ‘N라운드 신화’, 28세 이상 첫 3.0 이상 ‘늦깎이 신화’, 전체 1~3순위가 4년차까지 누적 3.0 미만이면 ‘무게’, 그 뒤 3.0 이상이면 ‘늦게 핀 1순위’. 세대 평가: 다른 세대 2개 이상과 비교해 최고이면서 중간값의 1.25배 이상 ‘황금 세대’, 최저이면서 0.7배 이하 ‘흉작 세대’.')}</div>`;
   }
 
   /* ---------------- 이적시장 ---------------- */
@@ -1294,10 +1308,16 @@
     const farmHtml = farmRows.length ? `<div class="card" style="margin:8px 0"><b>2군(퓨처스) 기록</b><div class="tablewrap"><table class="car"><thead><tr><th class="l">시즌</th><th class="l">팀</th>${isB ? '<th>타석</th><th>홈런</th><th>타율</th><th>OPS</th>' : '<th>이닝</th><th>탈삼진</th><th>RA9</th>'}</tr></thead><tbody>${farmRows.slice().reverse().map(x => { if (isB) { const d = dB(x.f); return `<tr><td class="l">${x.y}</td><td class="l">${KO[x.t] || x.t}</td><td>${d.PA}</td><td>${d.HR}</td><td>${p3(d.avg)}</td><td>${p3(d.ops)}</td></tr>`; } const d = dP(x.f); return `<tr><td class="l">${x.y}</td><td class="l">${KO[x.t] || x.t}</td><td>${ipS(d.outs)}</td><td>${d.K}</td><td>${d.ra9.toFixed(2)}</td></tr>`; }).join('')}</tbody></table></div></div>` : '';
     const wt = [...new Set(Object.keys(c.war.lg).concat(Object.keys(c.war.lw)))], warHtml = wt.length ? `<div class="small" style="margin-top:6px">구단별 WAR: ${wt.map(t => `<b>${KO[t] || t}</b> ${((c.war.lg[t] || 0) + (c.war.lw[t] || 0)).toFixed(1)}${c.war.lg[t] ? ` <span class="muted">(2004~2026 실제 ${c.war.lg[t].toFixed(1)}${c.war.lw[t] ? ' + 게임 내 ' + c.war.lw[t].toFixed(1) : ''})</span>` : c.war.lw[t] ? ' <span class="muted">(게임 내)</span>' : ''}`).join(' · ')}</div>` : '';
     const dh = o || {}, preHtml = !p.real && (dh.g || dh.pa || dh.ip) ? `<div class="small muted" style="margin-top:4px">게임 시작 전(~2026) KBO 통산: ${dh.g ? dh.g + '경기' : ''}${isB ? (dh.pa ? ' · ' + dh.pa + '타석' : '') : (dh.ip ? ' · ' + dh.ip + '이닝' : '')} — 연도별 기록은 없고 합계만 있습니다.</div>` : '';
+    const idn = L.identityOf ? L.identityOf(p) : null, idHtml = idn ? `<div class="card" style="margin:8px 0"><b>드래프트 이야기</b>
+      <div class="small">${idn.dr.y + 1} 드래프트 ${idn.dr.rd}라운드 전체 ${idn.dr.pick}순위 — ${esc(KO[idn.dr.t] || idn.dr.t)} 지명 · ${esc(idn.dr.sch || '출신 미상')}${idn.dr.univ ? '(대졸)' : ''} · 당시 기대: <b>${esc(idn.dr.exp)}</b></div>
+      ${idn.nick ? `<div class="small">게임 속 별명: <b>‘${esc(idn.nick)}’</b></div>` : ''}${idn.weight && !idn.nick ? `<div class="small muted">상위 지명의 무게 — 아직 기대에 못 미친 상태</div>` : ''}
+      ${idn.cls ? `<div class="small">${idn.dr.y + 1} 드래프트 세대${idn.cls.tag ? ` <b>‘${esc(idn.cls.tag)}’</b>` : ''} · 동기 ${idn.cls.n}명 중 통산 가치 ${idn.cls.rank}위(${idn.career})</div>` : ''}
+      ${idn.rival ? `<div class="small">1라운드 동기 라이벌: <button class="linkbtn" data-act="player" data-a="${idn.rival.id}">${esc(idn.rival.name)}</button> (${esc(idn.rival.sch || '-')} · ${esc(KO[idn.rival.team] || idn.rival.team)}) — 통산 가치 ${idn.career} vs ${idn.rival.career}</div>` : ''}
+      <div class="small muted">통산 가치 = 시즌마다 쌓는 WAR 대용(영구결번 기준과 같은 값). 출신 학교·별명은 게임이 만든 가상 정보입니다.</div></div>` : '';
     return `${o ? `<div class="small">${o.y ? o.y + '년 ' : ''}${esc(o.school || '')} ${o.univ ? '(대졸)' : o.school ? '(고졸)' : ''} ${o.kind ? '· ' + esc(o.kind) : ''}${o.pick ? ' ' + o.pick + '순위' : ''}${o.deb ? ' · 1군 데뷔 ' + esc(o.deb) : ''}</div>` : ''}
       ${growthChart(p)}
       ${realCard(p, gameRows)}${splitCard(p)}
-      <div class="card" style="margin:8px 0"><b>시즌 기록 (1군)</b>${rows ? `<div class="tablewrap"><table class="car"><thead><tr><th class="l">시즌</th><th class="l">팀</th>${head}</tr></thead><tbody>${rows}${totRow}</tbody></table></div>${warHtml}${preHtml}` : '<div class="small muted">이 게임에서 완료된 시즌 기록이 아직 없습니다(시즌이 끝날 때마다 쌓입니다).</div>'}${c.ovrHist.length ? `<div class="small muted" style="margin-top:4px">종합 능력치 추이: ${c.ovrHist.map(x => `${x.y} ${x.o}`).join(' → ')}</div>` : ''}</div>
+      ${idHtml}<div class="card" style="margin:8px 0"><b>시즌 기록 (1군)</b>${rows ? `<div class="tablewrap"><table class="car"><thead><tr><th class="l">시즌</th><th class="l">팀</th>${head}</tr></thead><tbody>${rows}${totRow}</tbody></table></div>${warHtml}${preHtml}` : '<div class="small muted">이 게임에서 완료된 시즌 기록이 아직 없습니다(시즌이 끝날 때마다 쌓입니다).</div>'}${c.ovrHist.length ? `<div class="small muted" style="margin-top:4px">종합 능력치 추이: ${c.ovrHist.map(x => `${x.y} ${x.o}`).join(' → ')}</div>` : ''}</div>
       ${farmHtml}
       ${c.asg.length ? `<div class="card" style="margin:8px 0"><b>올스타</b> <span class="small">${c.asg.length}회 — ${c.asg.join('·')}${c.asgMvp.length ? ` · 올스타전 MVP ${c.asgMvp.join('·')}` : ''}</span></div>` : ''}
       ${c.awards.length ? `<div class="card" style="margin:8px 0"><b>수상</b>${c.awards.map(x => `<div class="small">${x.y} · <b>${esc(x.label)}</b> ${esc(x.txt || '')}</div>`).join('')}</div>` : ''}
