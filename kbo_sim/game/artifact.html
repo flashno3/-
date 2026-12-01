@@ -9581,7 +9581,8 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     /* 고교 라이벌 비교(지명 3년차·5년차) */
     for (const id in S.players) { const p = S.players[id]; if (!p.rv || !p.dr || id > p.rv) continue; const q = S.players[p.rv]; if (!q || !q.dr) continue; const n = y - p.dr.y; if (n !== 3 && n !== 5) continue;
       const a = careerVal(p), b = careerVal(q); if (Math.max(a, b) < GOOD) continue;   /* 둘 다 1군에 자리 잡지 못했으면 생략 */
-      out.push({ k: 'rival', p, q, txt: `${p.dr.y + 1} 드래프트 1라운드 동기 라이벌 ${n}년차: ${p.ko}(${p.dr.sch || '-'}) ${r1(a)} vs ${q.ko}(${q.dr.sch || '-'}) ${r1(b)} — ${Math.abs(a - b) < 1 ? '팽팽' : (a > b ? p.ko : q.ko) + ' 우세'}` }); }
+      out.push({ k: 'rival', p, q, mx: Math.max(a, b), txt: `${p.dr.y + 1} 드래프트 1라운드 동기 라이벌 ${n}년차: ${p.ko}(${p.dr.sch || '-'}) ${r1(a)} vs ${q.ko}(${q.dr.sch || '-'}) ${r1(b)} — ${Math.abs(a - b) < 1 ? '팽팽' : (a > b ? p.ko : q.ko) + ' 우세'}` }); }
+    { const rv = out.filter(x => x.k === 'rival').sort((a, b) => b.mx - a.mx); for (const x of rv.slice(2)) out.splice(out.indexOf(x), 1); }   /* 라이벌 비교 소식은 시즌당 2건(가치가 큰 쌍) */
     for (const x of out) {
       const teams = x.k === 'class' ? [] : [x.p.team].concat(x.q ? [x.q.team] : []).filter(t => t in S.teams);
       this.lgNews('드래프트', x.txt, x.k === 'nick' ? '게임 속 별명은 게임 안 기록으로 붙였습니다.' : '', { teams, pid: x.p ? x.p.id : null, imp: x.k === 'class' ? 3 : 2 });
