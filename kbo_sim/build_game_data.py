@@ -664,7 +664,8 @@ def load_reserve27(players):
         k='pitchers' if ty=='P' else 'batters'; cand=[x for x in PR.get(k,[]) if kor(x['name'])==nm and x['team']==t and (x.get('IP',0)>=20 if ty=='P' else x.get('PA',0)>=60)]
         if len(cand)==1 and ty=='P':
             x=cand[0]; age=int(x['age'])+2
-            players.append({'id':'P%d'%(len(players)+1),'type':'P','name':x['name'],'ko':nm,'team':t,'age':age,'p':x['p'],'GS':x['GS'],'G':x['G'],'IP':x['IP'],'ipgs':x['ip_per_start'],'role':x['role'],'stamina':x['r'].get('stamina',40),'prev':2025,'resvAdd':True})
+            nid=1+max(int(re.sub(r'\D','',q['id']) or 0) for q in players)   # 기존 ID와 겹치지 않게(선수 수+1은 겹칠 수 있음)
+            players.append({'id':'P%d'%nid,'type':'P','name':x['name'],'ko':nm,'team':t,'age':age,'p':x['p'],'GS':x['GS'],'G':x['G'],'IP':x['IP'],'ipgs':x['ip_per_start'],'role':x['role'],'stamina':x['r'].get('stamina',40),'prev':2025,'resvAdd':True})
             st['add'].append((nm,t,round(x['IP'],1)))
         else: st['add_miss'].append((nm,t,r['위치']))
     return st
