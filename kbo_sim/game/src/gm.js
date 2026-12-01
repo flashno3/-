@@ -10,7 +10,7 @@
 })(typeof self !== 'undefined' ? self : this, function (LG) {
   'use strict';
   const { proto, ROSTER_MAX, KO0 } = LG.OFFC;
-  const AREAS = { resign: '재계약', foreign: '외국인·아시아쿼터', fa: 'FA 영입', draft: '드래프트', roster: '로스터 정리' }, STYLES = { win: '윈나우', bal: '균형', rebuild: '리빌딩' };
+  const AREAS = { resign: '재계약', foreign: '외국인·아시아쿼터', fa: 'FA 영입', draft: '드래프트', roster: '로스터 정리', active: '1군 엔트리(개막 재편)' }, STYLES = { win: '윈나우', bal: '균형', rebuild: '리빌딩' };
   proto.gmAreas = function () { return AREAS; }; proto.gmStyles = function () { return STYLES; };
   proto.gm = function () { const S = this.S; return S.gm || { on: {}, style: 'bal', log: [] }; };
   proto._gmObj = function () { const S = this.S; return S.gm || (S.gm = { on: {}, style: 'bal', log: [] }); };
@@ -68,12 +68,22 @@
   wrap('buildDraft', function () { if (this.gmOn('draft') && this.S.off && this.S.off.draft) { this.draftAutoRest(); this._gmLog('draft', '드래프트: 빅보드(스카우트 추정) 순으로 자동 지명'); } });
   wrap('openFAMarket', function () { if (this.gmOn('foreign')) this._gmForeignFill(); if (this.gmOn('fa')) this._gmFA(); });
   { const o = proto.closeFA; proto.closeFA = function () { const S = this.S, wasOpen = S.faMkt && !S.faMkt.closed; if (wasOpen && this.gmOn('foreign')) try { this._gmForeignFill(); } catch (e) { /* 진행 우선 */ } const r = o.apply(this, arguments); if (this.gmOn('roster')) try { this._gmRoster(); } catch (e) { /* 진행 우선 */ } return r; }; }
+  /* ⑥ 1군 엔트리(개막 재편): AI 구단과 같은 기준(autoActive — 최적 라인업 9명 + 포수 2 + 벤치 5, 선발 5, 나머지 구원)으로 1군을 다시 짠다.
+   *  2026-12-01 장기 진단: 위임해도 사용자 구단이 무너진 주원인 — 영입 선수가 2군에 남아 개막 1군에서 전력 상위 26명 중 6~7명이 빠져 있었음(AI는 매 시즌 재편) */
+  proto._gmActive = function () {
+    const S = this.S, t = S.userTeam, before = new Set(this.players(t).filter(p => p.active).map(p => p.id)); this.autoActive(t); if (this.repairSettings) this.repairSettings(t);
+    const up = this.players(t).filter(p => p.active && !before.has(p.id)), down = this.players(t).filter(p => !p.active && before.has(p.id));
+    if (up.length || down.length) this._gmLog('active', `개막 1군 재편: 올림 ${up.map(p => `${p.ko}(${this.ovr(p)})`).join(', ') || '없음'} · 내림 ${down.map(p => `${p.ko}(${this.ovr(p)})`).join(', ') || '없음'}`);
+    else this._gmLog('active', '개막 1군 재편: 바꿀 선수 없음'); this.invalidate(); return { up: up.length, down: down.length };
+  };
+  wrap('newSeasonSetup', function () { if (this.gmOn('active')) this._gmActive(); });
   /* 지금 맡기기(화면 버튼): 현재 단계에서 할 수 있는 위임 업무를 바로 처리 */
   proto.gmRunNow = function () {
     const S = this.S, done = [];
     if (S.phase === 'offseason' && S.off && S.off.rep && S.off.rep.expiring.length && (this.gmOn('resign') || this.gmOn('foreign'))) { this._gmResign(); done.push('재계약'); }
     if (S.faMkt && !S.faMkt.closed) { if (this.gmOn('foreign')) { this._gmForeignFill(); done.push('외국인'); } if (this.gmOn('fa')) { this._gmFA(); done.push('FA'); } }
     if (this.gmOn('roster') && (!S.faMkt || S.faMkt.closed)) { this._gmRoster(); done.push('로스터'); }
+    if (this.gmOn('active') && S.phase !== 'offseason') { this._gmActive(); done.push('1군 엔트리'); }
     this.invalidate(); return done;
   };
 });

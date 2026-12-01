@@ -10,7 +10,7 @@ const sig = L => Object.keys(L.S.teams).map(t => t + ':' + L.S.teams[t].ids.slic
   for (const L of [A, B]) { L.faAdvance(75); L.closeFA(); season(L); L.startOffseason(); L.resignAll(); L.finishContracts(); L.buildDraft(); L.draftAutoRest(); L.finishDraft(); L.openFAMarket(); L.closeFA(); L.startNewSeason(); }
   ok(sig(A) === sig(B) && !B.gmReport(), '위임 없음: 로스터 결과 동일·보고서 없음'); }
 // 2) 전부 위임
-{ const L = League.create(base, 'Wiz', 6), S = L.S; for (const k of ['resign', 'foreign', 'fa', 'draft', 'roster']) L.setGm(k, true);
+{ const L = League.create(base, 'Wiz', 6), S = L.S; for (const k of ['resign', 'foreign', 'fa', 'draft', 'roster', 'active']) L.setGm(k, true);
   L.faAdvance(75); L.closeFA(); season(L);
   L.startOffseason(); const rep = L.gmReport(), items = rep ? rep.items : [];
   ok(items.filter(x => x.area === 'resign' || x.area === 'foreign').length >= 1, '재계약·외국인 판단 기록 ' + items.length);
@@ -20,7 +20,8 @@ const sig = L => Object.keys(L.S.teams).map(t => t + ':' + L.S.teams[t].ids.slic
   const F = L.foreignOf('Wiz'); ok(F.filter(p => !p.aq).length === 3 && F.filter(p => p.aq).length === 1, `외국인 3 + 아시아쿼터 1 (${F.length})`);
   ok(S.teams.Wiz.ids.length <= 130 && L.players('Wiz').filter(p => p.type === 'B').length >= 24 && L.players('Wiz').filter(p => p.type === 'P').length >= 26, '로스터 한도·최소 인원');
   ok(L.gmReport().items.some(x => x.area === 'draft') && L.gmReport().items.some(x => x.area === 'foreign'), '보고서: 드래프트·외국인');
-  L.startNewSeason(); ok(L.S.year === 2028, '다음 시즌 진행'); }
+  L.startNewSeason(); ok(L.S.year === 2028, '다음 시즌 진행');
+  { const top = L.players('Wiz').filter(p => !L.isInj(p)).sort((a, b) => L.ovr(b) - L.ovr(a)).slice(0, 20); ok(top.filter(p => p.active).length >= 18, `개막 1군 재편: 전력 상위 20명 중 1군 ${top.filter(p => p.active).length}명`); ok(L.gmReport(2028).items.some(x => x.area === 'active'), '보고서: 1군 재편'); } }
 // 3) 감독이 보는 정보로 판단: 가상 외국인 후보의 추정치를 뒤집으면 단장은 추정치가 높은 쪽을 고른다(실제 능력 아님)
 { const L = League.create(base, 'Wiz', 7), S = L.S; L.setGm('foreign', true); L.faAdvance(75); L.closeFA();
   for (const p of L.foreignOf('Wiz').filter(x => !x.aq).slice(0, 1)) { S.teams.Wiz.ids = S.teams.Wiz.ids.filter(x => x !== p.id); p.team = 'FA'; S.fa.push(p.id); }

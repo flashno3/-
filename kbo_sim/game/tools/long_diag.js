@@ -6,7 +6,7 @@ const base = JSON.parse(fs.readFileSync(__dirname + '/../src/gamedata.json'));
 const [T, POL, N0, SD] = process.argv.slice(2), N = +N0 || 10; const L = League.create(base, T, +SD || 5), S = L.S;
 const real = new Set(Object.values(S.players).filter(p => p.kid).map(p => p.id)), rows = [];
 const top26 = t => { const a = L.players(t).filter(p => p.active).map(p => L.ovr(p)).sort((x, y) => y - x).slice(0, 26); return a.reduce((x, y) => x + y, 0) / Math.max(1, a.length); };
-if (POL === 'gm' || POL === 'gmwin') { for (const k of ['resign', 'foreign', 'fa', 'draft', 'roster']) L.setGm(k, true); L.setGm('style', POL === 'gmwin' ? 'win' : 'bal'); }   // 단장 위임 전부(균형/윈나우)
+if (POL === 'gm' || POL === 'gmwin') { for (const k of ['resign', 'foreign', 'fa', 'draft', 'roster', 'active']) L.setGm(k, true); L.setGm('style', POL === 'gmwin' ? 'win' : 'bal'); }   // 단장 위임 전부(균형/윈나우)
 L.faAdvance(75); L.closeFA();
 for (let y = 0; y < N; y++) {
   const pre = Object.fromEntries(Object.keys(S.teams).map(t => [t, +top26(t).toFixed(2)]));

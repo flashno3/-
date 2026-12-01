@@ -11,7 +11,7 @@ for (const r of runs.sort((a, b) => (a.T + a.POL + a.SD).localeCompare(b.T + b.P
   const sp = x => Math.max(...Object.values(x.ovr)) - Math.min(...Object.values(x.ovr));
   all.rho.push(...rho); all.champsDistinct.push(new Set(ch).size); all.maxStreak.push(mx); all.lgOvr0.push(R[0].lgOvr); all.lgOvr9.push(R[R.length - 1].lgOvr); all.spread0.push(sp(R[0])); all.spread9.push(sp(R[R.length - 1]));
   R.forEach((x, i) => (all.real[i] = all.real[i] || []).push(x.realShare));
-  console.log(`■ ${KO[r.T]} ${r.POL === 'managed' ? '최소 운영' : '방치'} (시드 ${r.SD}) — 순위 ${me.join('→')} · 내 전력 ${R[0].ovr[r.T]}→${R[R.length - 1].ovr[r.T]} · 신뢰도 ${R[0].trust}→${R[R.length - 1].trust} · 우승 ${ch.map(c => KO[c] || '-').join(',')}`);
+  console.log(`■ ${KO[r.T]} ${{ managed: '최소 운영', passive: '방치', gm: '단장 위임(균형)', gmwin: '단장 위임(윈나우)' }[r.POL] || r.POL} (시드 ${r.SD}) — 순위 ${me.join('→')} · 내 전력 ${R[0].ovr[r.T]}→${R[R.length - 1].ovr[r.T]} · 신뢰도 ${R[0].trust}→${R[R.length - 1].trust} · 우승 ${ch.map(c => KO[c] || '-').join(',')}`);
 }
 console.log(`\n리그: 평균 전력(구단 1군 상위 26명) ${mean(all.lgOvr0).toFixed(1)} → ${mean(all.lgOvr9).toFixed(1)} · 최강-최약 격차 ${mean(all.spread0).toFixed(1)} → ${mean(all.spread9).toFixed(1)}`);
 console.log(`순위 지속성(전년 순위와 순위 상관, 1=그대로 0=무관): 평균 ${mean(all.rho).toFixed(2)}`);

@@ -9296,7 +9296,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
 })(typeof self !== 'undefined' ? self : this, function (LG) {
   'use strict';
   const { proto, ROSTER_MAX, KO0 } = LG.OFFC;
-  const AREAS = { resign: '재계약', foreign: '외국인·아시아쿼터', fa: 'FA 영입', draft: '드래프트', roster: '로스터 정리' }, STYLES = { win: '윈나우', bal: '균형', rebuild: '리빌딩' };
+  const AREAS = { resign: '재계약', foreign: '외국인·아시아쿼터', fa: 'FA 영입', draft: '드래프트', roster: '로스터 정리', active: '1군 엔트리(개막 재편)' }, STYLES = { win: '윈나우', bal: '균형', rebuild: '리빌딩' };
   proto.gmAreas = function () { return AREAS; }; proto.gmStyles = function () { return STYLES; };
   proto.gm = function () { const S = this.S; return S.gm || { on: {}, style: 'bal', log: [] }; };
   proto._gmObj = function () { const S = this.S; return S.gm || (S.gm = { on: {}, style: 'bal', log: [] }); };
@@ -9354,12 +9354,22 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
   wrap('buildDraft', function () { if (this.gmOn('draft') && this.S.off && this.S.off.draft) { this.draftAutoRest(); this._gmLog('draft', '드래프트: 빅보드(스카우트 추정) 순으로 자동 지명'); } });
   wrap('openFAMarket', function () { if (this.gmOn('foreign')) this._gmForeignFill(); if (this.gmOn('fa')) this._gmFA(); });
   { const o = proto.closeFA; proto.closeFA = function () { const S = this.S, wasOpen = S.faMkt && !S.faMkt.closed; if (wasOpen && this.gmOn('foreign')) try { this._gmForeignFill(); } catch (e) { /* 진행 우선 */ } const r = o.apply(this, arguments); if (this.gmOn('roster')) try { this._gmRoster(); } catch (e) { /* 진행 우선 */ } return r; }; }
+  /* ⑥ 1군 엔트리(개막 재편): AI 구단과 같은 기준(autoActive — 최적 라인업 9명 + 포수 2 + 벤치 5, 선발 5, 나머지 구원)으로 1군을 다시 짠다.
+   *  2026-12-01 장기 진단: 위임해도 사용자 구단이 무너진 주원인 — 영입 선수가 2군에 남아 개막 1군에서 전력 상위 26명 중 6~7명이 빠져 있었음(AI는 매 시즌 재편) */
+  proto._gmActive = function () {
+    const S = this.S, t = S.userTeam, before = new Set(this.players(t).filter(p => p.active).map(p => p.id)); this.autoActive(t); if (this.repairSettings) this.repairSettings(t);
+    const up = this.players(t).filter(p => p.active && !before.has(p.id)), down = this.players(t).filter(p => !p.active && before.has(p.id));
+    if (up.length || down.length) this._gmLog('active', `개막 1군 재편: 올림 ${up.map(p => `${p.ko}(${this.ovr(p)})`).join(', ') || '없음'} · 내림 ${down.map(p => `${p.ko}(${this.ovr(p)})`).join(', ') || '없음'}`);
+    else this._gmLog('active', '개막 1군 재편: 바꿀 선수 없음'); this.invalidate(); return { up: up.length, down: down.length };
+  };
+  wrap('newSeasonSetup', function () { if (this.gmOn('active')) this._gmActive(); });
   /* 지금 맡기기(화면 버튼): 현재 단계에서 할 수 있는 위임 업무를 바로 처리 */
   proto.gmRunNow = function () {
     const S = this.S, done = [];
     if (S.phase === 'offseason' && S.off && S.off.rep && S.off.rep.expiring.length && (this.gmOn('resign') || this.gmOn('foreign'))) { this._gmResign(); done.push('재계약'); }
     if (S.faMkt && !S.faMkt.closed) { if (this.gmOn('foreign')) { this._gmForeignFill(); done.push('외국인'); } if (this.gmOn('fa')) { this._gmFA(); done.push('FA'); } }
     if (this.gmOn('roster') && (!S.faMkt || S.faMkt.closed)) { this._gmRoster(); done.push('로스터'); }
+    if (this.gmOn('active') && S.phase !== 'offseason') { this._gmActive(); done.push('1군 엔트리'); }
     this.invalidate(); return done;
   };
 });
@@ -11135,7 +11145,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
       <div class="small muted" style="margin:4px 0 8px">맡긴 분야는 단장이 감독이 보는 정보(OVR·WAR·스카우트 추정)로 판단해 기존 절차대로 처리합니다. 예산·상한 규칙은 똑같이 적용됩니다.</div>
       <div class="chips wrap">${chips}</div>
       <div class="row small" style="gap:8px;margin-top:8px;flex-wrap:wrap"><b>성향</b><select data-sel="gmstyle">${Object.entries(ST).map(([k, n]) => `<option value="${k}" ${g.style === k ? 'selected' : ''}>${n}</option>`).join('')}</select>${on.length ? '<button class="sm primary" data-act="gmRun">지금 맡기기</button>' : ''}</div>
-      ${moreTip('재계약: 우리 국내 선수 상위 26번째 OVR을 기준선으로(윈나우 −2, 36세 이상 +3, 리빌딩은 31세 이상 +4·26세 이하 −4), 경쟁균형세 상한 안에서. 외국인: 다른 구단 외국인 평균 OVR −2(윈나우 −3) 이상이면 유지, 아니면 시장에서 스카우트 추정치가 높은 후보로 교체·아시아쿼터 채움. FA: 윈나우 3명·균형 2명·리빌딩 1명(29세 이하)까지 기본 제시안으로 경쟁 입찰. 드래프트: 빅보드 순 자동 지명. 로스터: 최소 인원 보강, 한도 초과 시 위약금이 적은 선수부터 방출. 처리 시점: 오프시즌 시작·드래프트·FA 개장·FA 마감. ⚠ 기준값은 게임 설정입니다.')}
+      ${moreTip('재계약: 우리 국내 선수 상위 26번째 OVR을 기준선으로(윈나우 −2, 36세 이상 +3, 리빌딩은 31세 이상 +4·26세 이하 −4), 경쟁균형세 상한 안에서. 외국인: 다른 구단 외국인 평균 OVR −2(윈나우 −3) 이상이면 유지, 아니면 시장에서 스카우트 추정치가 높은 후보로 교체·아시아쿼터 채움. FA: 윈나우 3명·균형 2명·리빌딩 1명(29세 이하)까지 기본 제시안으로 경쟁 입찰. 드래프트: 빅보드 순 자동 지명. 로스터: 최소 인원 보강, 한도 초과 시 위약금이 적은 선수부터 방출. 1군 엔트리: 개막 때 AI 구단과 같은 기준(최적 라인업·포수 2·벤치·선발 5·구원)으로 1군 재편 — 영입 선수는 2군으로 들어오므로 켜 두지 않으면 직접 올려야 합니다. 처리 시점: 오프시즌 시작·드래프트·FA 개장·FA 마감·개막. ⚠ 기준값은 게임 설정입니다.')}
       ${byArea.length ? `<details class="dmore gmrep" ${compact ? '' : 'open'}><summary>단장 보고서 · ${rep.y} 시즌 준비 (${rep.items.length}건)</summary><div class="dfull">${byArea.map(([k, it]) => `<div class="small" style="margin:4px 0"><b>${A[k]}</b>${it.map(x => `<div>· ${esc(x.text)}</div>`).join('')}</div>`).join('')}</div></details>` : ''}</div>`;
   }
   function prefCard() {
