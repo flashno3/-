@@ -10704,7 +10704,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     return `<div class="card"><div class="row"><h2 style="margin:0">예산 약정과 집행</h2><span class="sp"></span><span class="chip ${b.ok ? 'in' : 'warn'}">${b.ok ? '약정 안' : '약정 초과 예상'}</span></div>
       <div class="tablewrap" style="margin-top:6px"><table><tbody>
         <tr><td class="l">자체 수입(입장·중계 분배·MD 등·행사)</td><td>${f1(b.self)}억</td></tr>
-        <tr><td class="l">모기업·계열사 광고·후원 약정${b.parKnown ? '' : ' <span class="small muted">(감사보고서 비중 미확인 구단: 30% 가정)</span>'}</td><td>${f1(b.par)}억</td></tr>
+        <tr><td class="l">모기업·계열사 광고·후원 약정${b.parKnown ? '' : ' <span class="small muted">(감사보고서 비중 미확인 구단: 30% 가정)</span>'}${f.parsrc ? `<div class="small muted">근거: ${esc(f.parsrc)}</div>` : ''}</td><td>${f1(b.par)}억</td></tr>
         <tr><td class="l">이사회 승인 적자 한도(신뢰도 반영)</td><td>${f1(b.allow)}억</td></tr>${b.extra ? `<tr><td class="l">추가 승인 예산</td><td>${f1(b.extra)}억</td></tr>` : ''}
         <tr class="tot"><td class="l">약정 예산(지출 한도)</td><td><b>${f1(b.env)}억</b></td></tr>
         <tr><td class="l">예상 지출(선수단·운영비·행사·기금)</td><td>${f1(b.spend)}억</td></tr>
