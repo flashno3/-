@@ -4,7 +4,7 @@ const base = JSON.parse(fs.readFileSync(__dirname + '/src/gamedata.json')); let 
 const P = base.players;
 const dup = {}; for (const p of P) { if (!p.no || p.team === 'MIL') continue; const k = p.team + ':' + p.no; (dup[k] = dup[k] || []).push(p.ko); }
 ok(Object.values(dup).every(v => v.length === 1), '같은 구단 등번호 중복 없음 ' + JSON.stringify(Object.entries(dup).filter(x => x[1].length > 1)));
-ok(P.filter(p => p.no !== undefined).every(p => typeof p.no === 'string' && /^\d{1,3}$/.test(p.no)), '등번호는 문자열(앞자리 0 보존)');
+ok(P.filter(p => p.no !== undefined && p.no !== null).every(p => typeof p.no === 'string' && /^\d{1,3}$/.test(p.no)), '등번호는 문자열(앞자리 0 보존)'); ok(P.filter(p => p.no === null).every(p => p.noPrev !== undefined || p.resvMove), '등번호 미정(null)은 이적으로 비운 번호뿐');
 ok(P.filter(p => p.no).length >= 850, '등번호 보유 ' + P.filter(p => p.no).length);
 ok(P.filter(p => p.birth).every(p => p.age === 2027 - +p.birth.slice(0, 4)), '나이 = 2027 − 출생연도');
 ok(P.every(p => (p.bats === undefined || ['L', 'R', 'S'].includes(p.bats)) && (p.throws === undefined || ['L', 'R'].includes(p.throws))), '투타 값(있는 값은 L·R·S)'); ok(P.filter(p => p.bats && p.throws).length >= 1000, '투타 보유 ' + P.filter(p => p.bats && p.throws).length);

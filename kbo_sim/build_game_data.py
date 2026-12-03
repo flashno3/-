@@ -855,7 +855,7 @@ def load_lookup27():
     for r in csv.DictReader(l for l in open(f,encoding='utf-8') if not l.startswith('#')):
         lst=DRAFT if r['구분']=='신인' else FOREIGN27; c=[d for d in lst if d['name']==r['선수명'] and d['team']==r['구단']]
         if len(c)!=1: st['miss'].append(r['선수명']); continue
-        d=c[0]; sameT={'Eagles':'한화','Twins':'LG','Landers':'SSG','Bears':'두산','Heroes':'키움','Wiz':'KT','Dinos':'NC','Giants':'롯데','Lions':'삼성','Tigers':'KIA'}[r['구단']]==r['조회소속']; d['kbo']={'no':(r['등번호'] or None) if sameT else None,'noNote':None if sameT else '조회 소속('+r['조회소속']+')이 계약 구단과 달라 등번호 미반영','birth':r['생년월일'] or None,'ht':int(r['키_cm']) if r['키_cm'] else None,'wt':int(r['몸무게_kg']) if r['몸무게_kg'] else None,'kid':r['KBO_playerId'] or None}
+        d=c[0]; sameT={'Eagles':'한화','Twins':'LG','Landers':'SSG','Bears':'두산','Heroes':'키움','Wiz':'KT','Dinos':'NC','Giants':'롯데','Lions':'삼성','Tigers':'KIA'}[r['구단']]==r['조회소속']; d['kbo']={'no':(r['등번호'] or None) if sameT else None,'noNote':None if sameT else '조회 소속('+r['조회소속']+')이 계약 구단과 달라 등번호 미반영','birth':r['생년월일'] or None,'ht':int(r['키_cm']) if r['키_cm'] else None,'wt':int(r['몸무게_kg']) if r['몸무게_kg'] else None,'kid':r['KBO_playerId'] or None,'hand':r.get('투타') or None}
         if r['구분']=='신인' and r['생년월일'] and not d.get('birthYear'): d['birthYear']=int(r['생년월일'][:4]); d['byKbo']=True   # 드래프트 자료에 출생연도가 없던 신인
         st['rookie' if r['구분']=='신인' else 'foreign']+=1
     return st

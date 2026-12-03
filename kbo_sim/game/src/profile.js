@@ -12,6 +12,7 @@
   /* KBO 공식 조회 값 적용(신인·외국인). 나이는 2027 − 출생연도(게임 전체 규칙과 같음) */
   proto._applyKbo = function (p, k) {
     if (!p || !k) return; if (k.no !== null && k.no !== undefined && k.no !== '') { p.no = String(k.no); p.noT = p.team; } if (k.birth) { p.birth = k.birth; const y = +k.birth.slice(0, 4); if (y > 1900) { p.age = 2027 - y + Math.max(0, this.S.year - 2027); delete p.ageEst; } }
+    if (k.hand) { const m = String(k.hand).match(/^([좌우양])투([좌우양])타$/), H = { 좌: 'L', 우: 'R', 양: 'S' }; if (m) { p.throws = H[m[1]] === 'S' ? 'R' : H[m[1]]; p.bats = H[m[2]]; } }   /* 투타(KBO 상세) */
     if (k.ht) p.ht = k.ht; if (k.wt) p.wt = k.wt; if (k.kid && !p.kid) p.kidLook = k.kid; p.kboInfo = true;
   };
   /* 실제 선수 체격 분포(유형별 평균·표준편차) */

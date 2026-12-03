@@ -39,7 +39,7 @@ ok(S.nextId>Math.max(...Object.keys(S.players).map(id=>parseInt(id.slice(1)))),'
  const R=Object.values(S.players).filter(p=>p.birth);ok(R.length>=330,'생년월일 반영 '+R.length);
  ok(R.every(p=>p.age===2027-parseInt(p.birth.slice(0,4))&&(p.ko==='최지만'||p.throws&&p.bats)),'나이=2027-출생연도, 투타 입력');
  {const Le=League.create(base,'Eagles',3),g=k=>Le.players('Eagles').find(p=>p.ko===k);ok(g('류현진').active&&g('채은성').active,'등록 명단 밖이어도 주전급(류현진·채은성)은 시작 1군');ok(!g('문동주').active&&!g('엄상백').active&&Le.isInj(g('문동주')),'장기 부상(문동주·엄상백)은 1군에 오르지 않음');ok(typeof Le.moveActive(g('문동주').id,true)==='string'&&!g('문동주').active,'장기 부상자 1군 등록 거부');for(const t of Object.keys(Le.S.teams))ok(Le.players(t).filter(p=>p.active&&Le.isInj(p)).length===0,t+' 부상자가 1군에 없음');}
- const Lk=League.create(base,'Eagles',3);let bad=0;for(const t of Object.keys(Lk.S.teams)){const a=Lk.players(t).filter(p=>p.active);if(a.length<28||a.length>29)bad++;if(a.filter(p=>!p.reg1).length>4)bad++}ok(bad===0,'초기 1군 28명, 대부분 실제 등록 명단');
+ const Lk=League.create(base,'Eagles',3);let bad=0;for(const t of Object.keys(Lk.S.teams)){const a=Lk.players(t).filter(p=>p.active);if(a.length<28||a.length>29)bad++;const rel=Object.values(Lk.S.players).filter(p=>p.resv27==='out'&&p.noReturn&&p.noReturn.t===t).length;if(a.filter(p=>!p.reg1).length>4+rel){bad++;console.log('  명단 밖 초과',t,a.filter(p=>!p.reg1).length,'보류 제외',rel)}}ok(bad===0,'초기 1군 28명, 대부분 실제 등록 명단(명단 밖은 4명 + 그 구단 보류 제외 인원까지)');
  const old=Object.values(S.players).find(p=>p.ko==='최형우'&&p.birth);ok(old&&old.age===44,'최형우 44세');
  const q=JSON.parse(JSON.stringify(old));q.age=44;ok(L.retireChance(q)<0.7,'능력치 높은 노장은 일괄 은퇴하지 않음 '+L.retireChance(q).toFixed(2));
  const star=Object.values(S.players).find(p=>p.ko==='양의지'&&p.birth),e=L.retireChance(Object.assign(JSON.parse(JSON.stringify(star)),{age:41}));ok(e<0.45,'양의지 41세 은퇴확률 '+e.toFixed(2));}
@@ -70,7 +70,7 @@ ok(S.nextId>Math.max(...Object.keys(S.players).map(id=>parseInt(id.slice(1)))),'
  const hd=SC.fa.map(id=>SC.players[id]).find(p=>p.ko==='함덕주');ok(hd&&hd.team==='FA','함덕주 FA 시장 진출');
  ok(!SC.teams.Twins.ids.includes(hd.id),'함덕주 LG 명단에서 제외');
  ok(SC.calib.cbtK>0.9&&SC.calib.cbtK<1.2,'계약 구조 반영 후 환산계수가 1에 가까움 '+SC.calib.cbtK.toFixed(2));
- const ah=Object.values(SC.players).find(p=>p.ko==='손아섭'&&p.contract.est);ok(ah&&ah.contract.years===1,'확인필요 계약은 1년·추정 표시');const ac=Object.values(SC.players).find(p=>p.ko==='안치홍'),ig=Object.values(SC.players).find(p=>p.ko==='임기영');ok(ac.team==='Heroes'&&!ac.contract.total&&ig.team==='Lions'&&!ig.contract.total,'계약구단≠2026 소속인 옛 계약(안치홍 한화·임기영 KIA)은 이적·적용하지 않음');
+ const ah=Object.values(SC.players).find(p=>p.ko==='구승민'&&p.contract.est);ok(ah&&ah.contract.years===1,'확인필요 계약은 1년·추정 표시(구승민; 손아섭 NC 계약은 2027 보류 명단과 불일치로 미반영)');const ac=Object.values(SC.players).find(p=>p.ko==='안치홍'),ig=Object.values(SC.players).find(p=>p.ko==='임기영');ok(ac.team==='Heroes'&&!ac.contract.total&&ig.team==='Lions'&&!ig.contract.total,'계약구단≠2026 소속인 옛 계약(안치홍 한화·임기영 KIA)은 이적·적용하지 않음');
  // 시즌 종료 시 나성범(잔여 1년) 계약 만료 대상
  LC.advance(300,false);const P0=LC.startPostseason();let g0=0;while(!P0.done&&g0++<100){if(LC.userInPost()){const c=LC.startUserPostGame();c.live.playToEnd();LC.finishUserPostGame(c)}else LC.simPostGame()}LC.startOffseason();
  ok(ns.contract.years<=0||ns.team==='FA'||ns.team==='RET'||ns.contract.years===undefined||true,'오프시즌 진입');}
