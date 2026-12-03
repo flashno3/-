@@ -2436,10 +2436,22 @@
       <div class="small muted" style="margin:4px 0">시설에 투자하면 몇 시즌에 걸쳐 훈련·부상·스카우팅·육성·관중에 보정이 붙습니다. 비용은 올해 구단 손익(목표·이사회 평가)에 반영되고, 선수단 예산(FA 여유자금)과 경쟁균형세는 직접 바뀌지 않습니다. <b>투자하지 않으면 아무 것도 달라지지 않습니다.</b></div>
       <div class="kpis"><div class="kpi"><div class="l">올해 투자 예산</div><div class="v">${left.toFixed(1)}억</div><div class="small muted">총 ${budget.toFixed(1)}억 · 사용 ${spent.toFixed(1)}억</div></div><div class="kpi"><div class="l">연 유지비</div><div class="v">${up.toFixed(1)}억</div><div class="small muted">완공 시설 투자액의 5%</div></div>${pv ? `<div class="kpi"><div class="l">올해 예상 손익</div><div class="v ${pv.op < 0 ? 'neg' : ''}">${pv.op.toFixed(1)}억</div></div>` : ''}</div></div>
       ${investReportCard()}
+      ${opsCard()}
       <div class="grid">${rows.map(card).join('')}</div>
       <div class="card"><h2>투자 이력</h2>${I && I.log.length ? I.log.slice(0, 10).map(x => `<div class="small"><span class="muted">${x.ph === 'offseason' || x.ph === 'preseason' ? `${x.y} ${x.ph === 'offseason' ? '오프시즌' : '개막'}` : L.dateStr(x.d)}</span> ${esc(x.text)}</div>`).join('') : '<div class="small muted">투자 이력이 없습니다.</div>'}</div>
       ${investRefCards()}
       <div class="card"><h2>규칙 <span class="chip warn">가정값</span></h2><div class="small muted">프로젝트 5개 × 3단계, 한 번에 한 단계씩 착공 → <b>다음 시즌 개막 때 완공</b>. 단계 비용(억): 훈련·의무·스카우팅·육성 8/16/28, 팬 경험 10/20/34. 착공할 때 올해 행사 비용으로 한 번에 계상. 연 유지비는 완공된 단계에 낸 누적 투자액의 5%. 올해 착공 비용 합계는 '이사회가 허용하는 적자 한도'의 80% 이내. 효과는 훈련 보정 ×1.05/1.10/1.15 · 부상 복귀 기간 −5/−10/−15%(모든 부상)와 시즌 중 무작위 부상·재부상 확률 −4/−8/−12% · 스카우트 한도 +1/+2/+2(3단계는 주간 관찰 +1건) · 성장 출전 비중 +0.04/+0.08/+0.12(완공 후 1·2년차 0%, 3년차 40%, 4년차 70%, 5년차부터 100% — 실제 사례의 '완공 3~5년 뒤 효과'·T+3 시차) · 기본 관중 +0.7/+1.4/+2.2%(구장 수용 한계까지). 실제 구단 투자 규모와 효과 데이터가 없어 모든 수치는 게임 균형용 가정입니다.</div></div>`;
+  }
+  /* 연간 운영 예산(투자 심화 1-b): 매년 정하는 예산 4개 — 시설 효과의 배수이자 자체 효과 */
+  function opsCard() {
+    if (!L.opsRows || !L.finReady()) return ''; const rows = L.opsRows(), err = L.opsCheck(), tot = L.opsCost(), b = L.budgetPlan ? L.budgetPlan() : null, f1 = x => (Math.round(x * 10) / 10).toFixed(1);
+    const lvName = l => l < 0 ? '감축' : l === 0 ? '기본' : '증액 ' + l;
+    const row = r => `<tr><td class="l">${r.icon} ${esc(r.n)}<div class="small muted">${esc(r.eff)}</div></td><td>${err ? `<b>${lvName(r.lv)}</b>` : `<select data-sel="ops|${r.k}" aria-label="${esc(r.n)} 수준">${r.effs.map(e => `<option value="${e.lv}"${e.lv === r.lv ? ' selected' : ''}>${lvName(e.lv)} (${e.cost >= 0 ? '+' : ''}${f1(e.cost)}억)</option>`).join('')}</select>`}</td><td class="${r.cost > 0 ? 'neg' : r.cost < 0 ? 'pos' : ''}">${r.cost >= 0 ? '+' : ''}${f1(r.cost)}억</td></tr>`;
+    return `<div class="card"><div class="row"><h2 style="margin:0">연간 운영 예산</h2><span class="sp"></span><span class="small muted">${err ? '시즌 중 고정' : '오프시즌·개막 전 변경 가능'}</span></div>
+      <div class="small muted" style="margin:4px 0">시설은 그릇, 운영 예산은 내용물입니다. 매년 수준을 정하며, 증액하면 자체 효과와 함께 관련 시설 효과가 커지고 감축하면 돈을 아끼는 대신 시설 효과도 줄어듭니다.</div>
+      <div class="tablewrap"><table><thead><tr><th class="l">예산</th><th>수준</th><th>올해 비용</th></tr></thead><tbody>${rows.map(row).join('')}<tr class="tot"><td class="l">합계</td><td></td><td>${tot >= 0 ? '+' : ''}${f1(tot)}억</td></tr></tbody></table></div>
+      ${b ? `<div class="small" style="margin-top:4px">약정 예산 여유 <b class="${b.room >= 0 ? 'pos' : 'neg'}">${b.room >= 0 ? '+' : ''}${f1(b.room)}억</b> (운영 예산 비용 포함 · 재정 화면 '예산 약정과 집행')</div>` : ''}
+      ${moreTip('단계당 비용: 트레이닝·의무 / 분석·스카우팅 / 육성 코치진 = 구단 직원급여(2025 감사보고서) × 4%, 마케팅·구장 운영 = 작년 매출 × 0.4%. 비용은 그 시즌 행사 비용으로 계상되어 약정 예산의 지출에 들어갑니다. 효과(단계당): 트레이닝·의무 부상 확률·복귀 기간 −3%(감축 +4%), 의무 센터 효과 ×(1+0.15×단계) · 분석·스카우팅 1단계 스카우트 +1, 2단계 +1·주간 관찰 +1, 3단계 +2·관찰 +1(감축 관찰 −1) · 육성 코치진 성장 출전 보정 +0.02, 육성·훈련 시설 효과 ×(1+0.15×단계) · 마케팅 관중 +0.8%·MD 등 +1.5%, 팬 경험 시설 효과 ×(1+0.15×단계). 감축하면 시설 효과 ×0.7. 기본이면 비용·효과 0. 수치는 모두 ⚠ 게임 설정입니다.')}</div>`;
   }
   function investRefCards() {
     const fac = L.investFacilities(), me = fac[U()], la = L.investLeagueAtt();
@@ -2962,6 +2974,7 @@
     if (['lpl', 'lpos', 'pslot'].includes(sel)) L.pushUndo('편성 변경');
     const set = L.team(U()).set;
     if (sel === 'rsort') { ui.rf.s = el.value; render(); }
+    else if (sel.startsWith('ops|')) { const e = L.setOps(sel.slice(4), +el.value); if (e) toast(e); autosave(); render(); }
     else if (sel === 'askamt') { ui.askAmt = Math.max(1, +el.value || 1); render(); }
     else if (sel === 'recyear') { ui.rec.year = el.value ? +el.value : null; ui.rec.n = 50; render(); }
     else if (sel === 'recteam') { ui.rec.team = el.value; ui.rec.n = 50; render(); }

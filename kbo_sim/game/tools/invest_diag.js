@@ -1,11 +1,14 @@
 /* 투자 균형 진단: node invdiag.js <config> <seeds...>  config = none|train|med|scout|farm|fan|scout0
+ * ops_<예산><단계>(예: ops_staff3, ops_dev3, ops_mkt3): 운영 예산만 바꿔 측정
  * 같은 시드에서 시설 하나만 3단계(육성은 완공 5년차 = 효과 100%)로 두고 정규시즌 1회 + 오프시즌 성장까지 측정 */
 const fs = require('fs'); const { League } = require(__dirname + '/../src/league.js'); require(__dirname + '/../src/offseason.js');
 const base = JSON.parse(fs.readFileSync(__dirname + '/../src/gamedata.json'));
 const cfg = process.argv[2], seeds = process.argv.slice(3).map(Number), TEAM = 'Eagles', out = [];
 for (const sd of seeds) {
-  const res0 = {}; const L = League.create(base, TEAM, sd), S = L.S; L.faAdvance(75); L.closeFA();
-  if (!['none', 'scout0'].includes(cfg)) { const I = L._inv(true); I.eff[cfg] = 3; I.since = { [cfg]: S.year - 4 }; I.paid[cfg] = cfg === 'fan' ? 64 : 52; if (L._investApply) { /* 관중 보정은 개막 적용 함수가 하므로 팬 경험은 직접 반영 */ if (cfg === 'fan') { const f = S.fin.teams[TEAM]; f.attMult = (f.attMult || 1) * (1 + L.investFan()); } } L.invalidate(); }
+  const res0 = {}; const L = League.create(base, TEAM, sd), S = L.S;
+  const ops = cfg.startsWith('ops_') ? cfg.slice(4).split('+') : []; for (const k of ops) { const m = k.match(/^([a-z]+)(-?\d)$/), e = L.setOps(m[1], +m[2]); if (e) throw new Error(e); }   /* ops_staff3·ops_dev3·ops_mkt3 (운영 예산, 개막 전 설정) */
+  L.faAdvance(75); L.closeFA();
+  if (!['none', 'scout0'].includes(cfg) && !ops.length) { const I = L._inv(true); I.eff[cfg] = 3; I.since = { [cfg]: S.year - 4 }; I.paid[cfg] = cfg === 'fan' ? 64 : 52; if (L._investApply) { /* 관중 보정은 개막 적용 함수가 하므로 팬 경험은 직접 반영 */ if (cfg === 'fan') { const f = S.fin.teams[TEAM]; f.attMult = (f.attMult || 1) * (1 + L.investFan()); } } L.invalidate(); }
   if (process.env.TRAINSET) { L.setTrainSide('B', 'focus', 'power'); L.setTrainSide('B', 'inten', 'heavy'); L.setTrainSide('P', 'focus', 'control'); L.setTrainSide('P', 'inten', 'heavy'); }
   if (cfg === 'scout' || cfg === 'scout0') { L.setScoutAuto && L.setScoutAuto('on', true); const want = cfg === 'scout' ? L.scoutLimit() : 3; L.ensureProspects(); const fr = L.faRoom; L.faRoom = () => 999; let k = 0; const mk = (S.scoutMkt || []).slice().sort((a, b) => (b.high + b.univ) - (a.high + a.univ)); while (L.scouts().length < want && k < mk.length) { L.scoutHire(mk[k++].id); } L.faRoom = fr; res0.nScout = L.scouts().length; }
   const me = () => L.players(TEAM); const ovr0 = Object.fromEntries(me().map(p => [p.id, L.ovr(p)])); let injDays = 0;

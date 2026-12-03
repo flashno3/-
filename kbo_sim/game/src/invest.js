@@ -79,13 +79,14 @@
    *  팬 경험: 관중 보정을 뺀 재정 예측과의 차이(정확) · 스카우팅: 늘어난 자리·주간 관찰로 한 관찰 건수(정확) */
   proto._invAcct = function () { const S = this.S, I = this._inv(false); if (!I) return null; const A = I.acct = I.acct || {}; return A[S.year] || (A[S.year] = { med: { saved: 0, n: 0, randN: 0, randDays: 0 }, grow: { train: 0, farm: 0, n: 0 }, scout: { slot: 0, cap: 0 } }); };
   proto._invMedDays = function (p, days0, mine, rand) {   // 모든 부상 경로의 복귀 기간: 의무·재활 센터가 있으면 단축(내 선수만)
-    if (!mine) return days0; const dur = this.investDur ? this.investDur() : 1, days = dur < 1 ? Math.max(1, Math.round(days0 * dur)) : days0, A = this.investLv('med') ? this._invAcct() : null;
-    if (A) { A.med.saved += days0 - days; A.med.n++; if (rand) { A.med.randN++; A.med.randDays += days; } } return days;
+    if (!mine) return days0; const dur = this.investDur ? this.investDur() : 1, days = dur !== 1 ? Math.max(1, Math.round(days0 * dur)) : days0, A = this.investLv('med') ? this._invAcct() : null;   /* 운영 예산 감축이면 dur > 1(기간 증가) */
+    if (A) { const dB = this._investDurBase ? this._investDurBase() : dur; A.med.saved += days0 - (dB < 1 ? Math.max(1, Math.round(days0 * dB)) : days0);   /* 성과 보고서는 시설 몫만 */ A.med.n++; if (rand) { A.med.randN++; A.med.randDays += days; } } return days;
   };
   const ovrF = (L, p) => { const C = L.S.calib; return p.type === 'B' ? 50 + 10 * (L._runsB(p) - C.bMean) / C.bSd : 50 + 10 * (L._runsP(p) - C.pMean) / C.pSd; };   // 반올림 전 OVR(작은 효과가 정수 반올림에 묻히지 않게)
   proto._invGrowthCF = function (p, mkRng, share) {   // 연말 성장 직전: 투자 효과를 뺀 복제본 2개의 성장 결과(같은 난수)
     if (!this.investLv('train') && !this.investLv('farm')) return null; const run = (off, sh) => { const q = JSON.parse(JSON.stringify(p)); this._invOff = off; try { this.progress(q, mkRng(), sh); } finally { this._invOff = null; } return ovrF(this, q); };
-    return { none: run({ train: true, farm: true }, share), noTrain: run({ train: true }, this.investFarm() > 0 ? clamp(share + this.investFarm(), 0, 1) : share) };
+    const own = this.opsLv ? 0.02 * this.opsLv('dev') : 0;   /* 운영 예산(육성 코치진) 자체 효과는 시설 몫이 아니므로 '투자 안 했다면'에도 남긴다 */
+    return { none: run({ train: true, farm: true }, own ? clamp(share + own, 0, 1) : share), noTrain: run({ train: true }, this.investFarm() !== 0 ? clamp(share + this.investFarm(), 0, 1) : share) };
   };
   proto._invGrowthDone = function (p, cf) { if (!cf) return; const A = this._invAcct(); if (!A) return; const o = ovrF(this, p); A.grow.train += o - cf.noTrain; A.grow.farm += cf.noTrain - cf.none; A.grow.n++; };
   { const orig = proto._scoutObserve; proto._scoutObserve = function (id, sc, week, i) { const ok = orig.apply(this, arguments);   // 스카우팅 센터: 늘어난 자리(기본 한도 밖 스카우트)·주간 관찰 +1로 한 관찰 집계
