@@ -6,7 +6,7 @@ const season=L=>{L.advance(300,false);const P=L.startPostseason();let g=0;while(
 const toNewSeason=L=>{const S=L.S;const off=L.startOffseason();for(const id of off.rep.expiring.slice()){const p=S.players[id];if(!p.foreign&&L.ovr(p)>=48)L.resign(id)}L.finishContracts();L.buildDraft();L.draftAutoRest();L.finishDraft();L.openFAMarket();L.faAdvance(75);L.closeFA();L.startNewSeason()};
 // 1) 기본 상태: 아무 것도 바뀌지 않음
 {const L=mk(5,'Lions',30),S=L.S,t=S.userTeam;ok(!S.invest,'투자 상태 없음');ok(L.investMult('train')===1&&L.investMult('med')===1&&L.investFarm()===0&&L.investSlots()===0&&L.investObs()===0&&L.investFan()===0,'기본 보정은 모두 중립');
- ok(L.scoutLimit()===3,'스카우트 한도 3');const rows=L.investRows();ok(rows.length===5&&rows.every(r=>r.lv===0&&!r.pend&&r.canBuy&&r.cost>=6),'프로젝트 5개');ok(L.investUpkeep()===0&&L.investSpent()===0,'유지비·지출 0');
+ ok(L.scoutLimit()===3,'스카우트 한도 3');const rows=L.investRows();ok(rows.length===7&&rows.every(r=>r.lv===0&&!r.pend&&r.canBuy&&r.cost>=6),'프로젝트 7개(수익형 분리: 팬 경험·좌석·MD)');ok(L.investUpkeep()===0&&L.investSpent()===0,'유지비·지출 0');
  ok(Math.abs(L.investBudget()-Math.round(0.8*L.finAllowed(t)*10)/10)<1e-9&&L.investBudget()>=10,'예산 = 손실 허용 한도의 80% '+L.investBudget());
  ok(L.integrity().errors.filter(e=>e.code!=='dup-name').length===0,'무결성');}
 // 2) 착공: 비용 계상·예산 차감·중복 불가·효과는 아직 없음
@@ -24,9 +24,9 @@ const toNewSeason=L=>{const S=L.S;const off=L.startOffseason();for(const id of o
  for(const k of ['train','med','scout','farm','fan'])ok(L.investBuy(k)===null,'착공 '+k);const paid=6*4+7;ok(Math.abs(Object.values(S.invest.paid).reduce((a,b)=>a+b,0)-paid)<1e-9,'누적 납입 '+paid);
  season(L);toNewSeason(L);const f2=S.fin.teams[S.userTeam];
  ok(['train','med','scout','farm','fan'].every(k=>L.investLv(k)===1)&&Object.keys(S.invest.queue).length===0,'새 시즌에 1단계 완공');
- ok(L.investMult('train')===1.062&&L.investMult('med')===0.95&&L.investDur()===0.938&&L.investFarm()===0&&L.investSlots()===1&&L.investObs()===0&&Math.abs(L.investFan()-0.0092)<1e-12,'효과 값(육성 시설은 완공 후 1~2년차 0%) '+L.investFarm());
+ ok(L.investMult('train')===1.062&&L.investMult('med')===0.95&&L.investDur()===0.938&&L.investFarm()===0&&L.investSlots()===1&&L.investObs()===0&&Math.abs(L.investFan()-0.012)<1e-12,'효과 값(육성 시설은 완공 후 1~2년차 0%) '+L.investFarm());
  ok(L.scoutLimit()===4,'스카우트 한도 4');ok(Math.abs(L.investUpkeep()-paid*0.05)<0.051,'연 유지비 5% '+L.investUpkeep()+' vs '+paid*0.05);ok(Math.abs((f2.evCost||0)-paid*0.05)<0.051,'개막 때 유지비 계상(0.1억 반올림) '+f2.evCost);
- ok(Math.abs((f2.attMult||1)-1.0092)<1e-9,'관중 보정 ×1.0092 '+f2.attMult);
+ ok(Math.abs((f2.attMult||1)-1.012)<1e-9,'관중 보정 ×1.012 '+f2.attMult);
  ok(L.integrity().errors.filter(e=>e.code!=='dup-name').length===0,'무결성');
  // 2단계 비용
  f2.trust=100;f2.lastRev=3000;const bef=f2.evCost;ok(L.investBuy('train')===null&&Math.abs(f2.evCost-bef-10)<1e-9,'2단계 10억(분할 없음)');ok(L.investRows().find(r=>r.key==='train').lv===1&&L.investRows().find(r=>r.key==='train').pend===2,'2단계 공사');
@@ -36,7 +36,7 @@ const toNewSeason=L=>{const S=L.S;const off=L.startOffseason();for(const id of o
 {const mkLv=(lv)=>{const L=mk(8,'Lions',20),S=L.S;S.invest={eff:{train:lv},queue:{},paid:{train:lv?8:0},spent:{},log:[]};const p=L.players(S.userTeam).find(x=>x.type==='B'&&x.age<=30);S.trainAcc={total:60,B:{all:60},P:{}};return {L,p}};
  const a=mkLv(0),b=mkLv(1),c=mkLv(3);const m0=a.L._trainEff(a.p).mult-1,m1=b.L._trainEff(b.p).mult-1,m3=c.L._trainEff(c.p).mult-1;ok(m0>0&&Math.abs(m1/m0-1.062)<1e-9&&Math.abs(m3/m0-1.146)<1e-9,`훈련 보정 배율 ${m1/m0} ${m3/m0}`);
  const L=mk(8,'Lions',20),S=L.S,t=S.userTeam,f=S.fin.teams[t];f.cap=100000;const att0=L.finAtt(t);f.attMult=1.022;ok(L.finAtt(t)>att0,'관중 증가');f.attMult=1.5;f.cap=Math.round(att0*1.01);{const a=L.finAtt(t);ok(a<=f.cap&&a>=f.cap*0.93,'구장 수용 한계 근처까지만(기대 관중=E[min(수요,좌석)]) '+a+'/'+f.cap)}
- const e=L.investEstimate('fan',1);ok(/수용/.test(e)&&/입장 수입/.test(e),'추정 문구');}
+ const e=L.investEstimate('fan',1);ok(/점유율/.test(e)&&/입장/.test(e)&&/회수/.test(e),'추정 문구 '+e);}
 // 5) 의무·육성 효과의 방향: 부상 확률 곱, 성장 출전 비중 보정
 {const L=mk(9,'Lions',20),S=L.S;S.invest={eff:{med:3,farm:3},queue:{},paid:{med:52,farm:52},spent:{},log:[]};ok(L.investMult('med')===0.883&&L.investDur()===0.854&&Math.abs(L.investFarm()-0.117)<1e-12,'3단계 값(since 없음 = 도달률 100%)');
  // 같은 시드에서 투자한 리그의 성장은 투자하지 않은 리그보다 항상 같거나 크다(출전 비중 보정은 양의 성장만 키움)

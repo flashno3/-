@@ -12,7 +12,8 @@
  *  비용(억): 훈련·의무·스카우팅·육성 8/16/28, 팬 경험 10/20/34 — 착공 시 한 번에 올해 행사 비용(evCost)으로 계상 → 구단 손익(목표·이사회 평가)에 반영.
  *  연 유지비: 완공된 단계에 낸 누적 투자액의 5%를 매 시즌 개막 때 행사 비용으로 계상.
  *  투자 예산: 한 재정 연도에 쓸 수 있는 착공 비용은 '손실 허용 한도(이사회 승인 가능한 적자)'의 80%까지.
- * 선수 연봉·경쟁균형세·FA 여유자금(선수단 예산)은 직접 바꾸지 않는다(투자 비용은 손익에만 들어감). */
+ * 선수 연봉·경쟁균형세·FA 여유자금(선수단 예산)은 직접 바꾸지 않는다(투자 비용은 손익에만 들어감).
+ *  수익형 투자 분리(로드맵 B, 2026-12-03): 팬 경험·마케팅(관중) / 좌석·프리미엄석(객단가) / MD·식음(1인당 사업 수입). 구장이 찬 구단은 좌석·MD, 빈 구단은 마케팅이 빨리 회수된다. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) factory(require('./league.js'));
   else factory(root.KBOLeague);
@@ -27,16 +28,22 @@
     med: { n: '의무·재활 센터', icon: '🩺', cost: [6, 10, 16, 24, 34], desc: '전용 재활·치료 시설로 모든 부상(시즌 중 부상·감독 결정·이야기 속 부상)의 복귀 기간을 줄이고, 시즌 중 무작위 부상과 조기 복귀 재부상 확률을 낮춥니다.', eff: null },
     scout: { n: '스카우팅·데이터 센터', icon: '🔭', cost: [6, 10, 16, 24, 34], desc: '스카우트를 더 많이 둘 수 있고, 3단계에서는 스카우트당 주간 관찰이 늘어납니다.', eff: null },
     farm: { n: '육성 시설(2군·유소년)', icon: '🌱', cost: [6, 10, 16, 24, 34], desc: '경기에 못 나온 젊은 선수의 성장 둔화를 완화합니다. 실제 사례처럼 효과가 늦게 나타납니다(완공 후 1·2년차 0%, 3년차 40%, 4년차 70%, 5년차부터 100%).', eff: null },
-    fan: { n: '팬 경험(구장·마케팅)', icon: '🏟️', cost: [7, 12, 19, 29, 41], desc: '시즌 기본 관중을 늘립니다. 구장이 이미 꽉 차 있으면 효과가 줄어듭니다.', eff: null },
+    fan: { n: '팬 경험·마케팅(관중)', icon: '🏟️', cost: [7, 12, 19, 29, 41], desc: '시즌 기본 관중을 늘립니다. 빈 좌석이 많은 구단에 맞고, 구장이 이미 꽉 차 있으면 효과가 막힙니다.', eff: null },
+    seat: { n: '좌석·프리미엄석(객단가)', icon: '💺', cost: [8, 13, 20, 30, 42], desc: '일반석 일부를 테이블석·스카이박스 같은 프리미엄석으로 바꿔 관중 1인당 입장 수입(객단가)을 올립니다. 좌석 수는 조금 줄고, 객단가 효과는 좌석 점유율이 높을수록 커집니다(빈 좌석이 많으면 프리미엄석도 덜 팔림).', eff: null },
+    md: { n: 'MD·식음(F&B) 매장', icon: '🛍️', cost: [8, 13, 20, 30, 42], desc: '구장 매장·식음 시설을 늘려 관중 1인당 사업 수입을 올립니다. 관중 수에 비례하므로 관중이 많을수록 회수가 빠릅니다.', eff: null },
   };
   /* 단계 효과(체감): 최대 효과 대비 비율 0·0.32·0.56·0.75·0.89·1.0, 최대 = 이전 3단계 효과 × 1.3 → 새 1~3단계 ≈ 이전 1~3단계(기존 저장 그대로 이어짐) */
-  const ORDER = ['train', 'med', 'scout', 'farm', 'fan'], MULT = { train: [1, 1.062, 1.109, 1.146, 1.174, 1.195], med: [1, 0.950, 0.913, 0.883, 0.861, 0.844] }, DUR = [1, 0.938, 0.891, 0.854, 0.826, 0.805], RAMP = [0, 0, 0.4, 0.7, 1], FARM = [0, 0.050, 0.087, 0.117, 0.139, 0.156], FAN = [0, 0.0092, 0.016, 0.0215, 0.0255, 0.0286], SLOTS = [0, 1, 2, 2, 3, 3], OBS = [0, 0, 0, 1, 1, 2];
+  const ORDER = ['train', 'med', 'scout', 'farm', 'fan', 'seat', 'md'], MULT = { train: [1, 1.062, 1.109, 1.146, 1.174, 1.195], med: [1, 0.950, 0.913, 0.883, 0.861, 0.844] }, DUR = [1, 0.938, 0.891, 0.854, 0.826, 0.805], RAMP = [0, 0, 0.4, 0.7, 1], FARM = [0, 0.050, 0.087, 0.117, 0.139, 0.156], FAN = [0, 0.012, 0.026, 0.043, 0.063, 0.088], SLOTS = [0, 1, 2, 2, 3, 3], OBS = [0, 0, 0, 1, 1, 2];
   const pc = v => (v * 100).toFixed(1).replace(/\.0$/, '');
-  const EFF = { train: l => l ? `훈련 성장 보정 ×${MULT.train[l].toFixed(3)}` : '없음', med: l => l ? `부상 확률 −${pc(1 - MULT.med[l])}% · 복귀 기간 −${pc(1 - DUR[l])}%` : '없음', scout: l => l ? `스카우트 한도 +${SLOTS[l]}${OBS[l] ? ` · 주간 관찰 +${OBS[l]}` : ''}` : '없음', farm: l => l ? `성장 출전 보정 +${FARM[l].toFixed(3)}(완공 후 점진 발현)` : '없음', fan: l => l ? `기본 관중 +${pc(FAN[l])}%` : '없음' };
+  /* 수익형 투자 분리(로드맵 B, ⚠ 게임 설정 — 실측 근거 없음, 목표: 구단 상황에 맞는 수익형 투자는 3~6시즌에 회수)
+   *  좌석·프리미엄석: 객단가 +P × (좌석 점유율)²(꽉 찬 구장일수록 프리미엄석이 팔림), 좌석 수 −C(일반석 전환)
+   *  MD·식음: 관중 1인당 사업 수입 = 객단가 × R(관중 수에 비례, 객단가 인상률을 따라 명목 성장) */
+  const SEATP = [0, 0.0144, 0.0296, 0.048, 0.0686, 0.0924], SEATC = [0, 0.004, 0.008, 0.012, 0.016, 0.02], MDR = [0, 0.010, 0.0215, 0.0355, 0.0527, 0.0733];
+  const EFF = { train: l => l ? `훈련 성장 보정 ×${MULT.train[l].toFixed(3)}` : '없음', med: l => l ? `부상 확률 −${pc(1 - MULT.med[l])}% · 복귀 기간 −${pc(1 - DUR[l])}%` : '없음', scout: l => l ? `스카우트 한도 +${SLOTS[l]}${OBS[l] ? ` · 주간 관찰 +${OBS[l]}` : ''}` : '없음', farm: l => l ? `성장 출전 보정 +${FARM[l].toFixed(3)}(완공 후 점진 발현)` : '없음', fan: l => l ? `기본 관중 +${pc(FAN[l])}%` : '없음', seat: l => l ? `객단가 최대 +${pc(SEATP[l])}%(점유율² 비례) · 좌석 −${pc(SEATC[l])}%` : '없음', md: l => l ? `관중 1인당 사업 수입 +객단가의 ${pc(MDR[l])}%` : '없음' };
   for (const k of ORDER) PROJ[k].eff = Array.from({ length: MAXLV + 1 }, (_, l) => EFF[k](l));
   const instYears = c => Math.max(1, Math.ceil(c / INST - 1e-9));
   /* 한계 효용: 다음 단계가 더하는 효과(숫자)와 1억당 값 */
-  const VAL = { train: l => (MULT.train[l] - 1) * 100, med: l => (1 - MULT.med[l]) * 100, scout: l => SLOTS[l] + OBS[l], farm: l => FARM[l] * 100, fan: l => FAN[l] * 100 }, UNIT = { train: '%p 성장 보정', med: '%p 부상 확률', scout: '(한도+관찰)', farm: '%p 출전 보정', fan: '%p 관중' };
+  const VAL = { train: l => (MULT.train[l] - 1) * 100, med: l => (1 - MULT.med[l]) * 100, scout: l => SLOTS[l] + OBS[l], farm: l => FARM[l] * 100, fan: l => FAN[l] * 100, seat: l => SEATP[l] * 100, md: l => MDR[l] * 100 }, UNIT = { train: '%p 성장 보정', med: '%p 부상 확률', scout: '(한도+관찰)', farm: '%p 출전 보정', fan: '%p 관중', seat: '%p 객단가(만석 기준)', md: '%p 1인당 사업 수입' };
   proto.investMarginal = function (k, lv) { if (lv >= MAXLV) return null; const c = PROJ[k].cost[lv], d = VAL[k](lv + 1) - VAL[k](lv); return { cost: c, years: instYears(c), per: r1(c / instYears(c)), delta: Math.round(d * 100) / 100, perEok: Math.round(d / c * 1000) / 1000, unit: UNIT[k] }; };
   proto.investProjects = function () { return PROJ; };
   proto._inv = function (create) { const S = this.S; if (!S.invest && create) S.invest = { eff: {}, queue: {}, paid: {}, spent: {}, log: [] }; return S.invest || null; };
@@ -48,6 +55,15 @@
   proto.investSlots = function () { return SLOTS[this.investLv('scout')]; };
   proto.investObs = function () { return OBS[this.investLv('scout')] || 0; };
   proto.investFan = function () { return FAN[this.investLv('fan')]; };
+  const lvOf = (L, k, t) => (t === undefined || t === L.S.userTeam) && !(L._invOff && L._invOff[k]) ? L.investLv(k) : 0;   /* 내 구단만(AI 구단 투자는 이후 단계) */
+  proto.investSeat = function (t) { const l = lvOf(this, 'seat', t); return { p: SEATP[l], c: SEATC[l] }; };
+  proto.investMDRate = function (t) { return MDR[lvOf(this, 'md', t)]; };
+  { const o = proto.finCap; proto.finCap = function (t, year) { const c = o.apply(this, arguments), s = this.investSeat(t); return s.c ? Math.round(c * (1 - s.c)) : c; }; }
+  { const o = proto.finPriceMult; proto.finPriceMult = function (t, year) { const m = o.apply(this, arguments), s = this.investSeat(t); if (!s.p || this._seatBusy) return m; this._seatBusy = true; try { const fill = Math.min(1, this.finAtt(t) / Math.max(1, this.finCap(t))); return m * (1 + s.p * fill * fill); } finally { this._seatBusy = false; } }; }
+  proto.investMDGain = function (t) { t = t || this.S.userTeam; const r = this.investMDRate(t); if (!r || !this.finReady()) return 0; const f = this.S.fin.teams[t], rem = Math.max(0, 72 - f.games); return (f.mdAcc || 0) + rem * this.finAtt(t) * f.price * r; };   /* 시즌 MD·식음 추가 수입 = 진행분 + 남은 홈 경기 × 현재 관중 × 객단가 × R */
+  { const o = proto._finGame; proto._finGame = function (home) { const r = o.apply(this, arguments); try { const rr = this.investMDRate(home); if (rr && this.finReady()) { const f = this.S.fin.teams[home]; f.mdAcc = (f.mdAcc || 0) + this.finAtt(home) * f.price * rr; } } catch (e) { /* 진행 우선 */ } return r; }; }
+  { const o = proto.finPreview; proto.finPreview = function (t) { const v = o.apply(this, arguments), g = this.investMDGain(t); if (g) { v.other += g; v.rev += g; v.op += g; v.mdInv = g; } return v; }; }
+  { const o = proto.settleFinance; proto.settleFinance = function () { const r = o.apply(this, arguments); try { for (const t in this.S.fin.teams) this.S.fin.teams[t].mdAcc = 0; } catch (e) { /* 진행 우선 */ } return r; }; }
   proto.investBudget = function () { const S = this.S, t = S.userTeam; return this.finReady() ? r1(BUDGET_K * this.finAllowed(t)) : 0; };
   proto.investSpent = function () { const I = this._inv(false); return I ? r1(I.spent[this._finYear()] || 0) : 0; };
   proto.investUpkeep = function () { const I = this._inv(false); if (!I) return 0; let s = 0; for (const k of ORDER) if (I.eff[k]) s += PROJ[k].cost.slice(0, I.eff[k]).reduce((a, b) => a + b, 0); return r1(s * UPKEEP); };   /* 완공된 단계 비용 합의 5%(공사 중 분할금은 제외) */   // 완공된 단계에 낸 누적 투자액의 5%
@@ -55,10 +71,22 @@
     const I = this._inv(false), budget = this.investBudget(), left = r1(budget - this.investSpent());
     return ORDER.map(k => { const lv = this.investLv(k), pend = I && I.queue[k] ? I.queue[k] : null, base = lv, nextLv = (pend || lv) + 1, cost = nextLv <= MAXLV ? PROJ[k].cost[nextLv - 1] : null; return { key: k, n: PROJ[k].n, icon: PROJ[k].icon, desc: PROJ[k].desc, lv, pend, effNow: PROJ[k].eff[lv], effNext: nextLv <= MAXLV ? PROJ[k].eff[nextLv] : null, cost: pend ? null : cost, canBuy: !pend && lv < MAXLV, paid: I ? r1(I.paid[k] || 0) : 0, left, max: MAXLV, inst: I && I.inst && I.inst[k] && pend ? Object.assign({}, I.inst[k]) : null, marg: pend ? null : this.investMarginal(k, lv) }; });
   };
-  proto.investEstimate = function (k, lv) {   // 단계 효과의 규모를 현재 상태로 추정(표시용, 읽기 전용)
-    const S = this.S, t = S.userTeam;
-    if (k === 'fan' && this.finReady()) { const f = S.fin.teams[t], pv = this.finPreview(t), att = pv.att, cap = pv.cap, pct = FAN[lv], room = Math.max(0, cap / Math.max(1, att) - 1), eff = Math.min(pct, room); return `현재 평균 관중 ${att.toLocaleString()}명 / 수용 ${cap.toLocaleString()}명 → 실제 반영 약 +${(eff * 100).toFixed(1)}% (시즌 입장 수입 약 +${r1(pv.gate * eff)}억)`; }
-    return '';
+  /* 수익형 투자의 연간 수입 변화(표시용, 읽기 전용): 현재 단계 → lvB, 72경기 전체를 지금 관중·객단가로 환산 */
+  proto.investGain = function (k, lvB) {
+    const S = this.S, t = S.userTeam; if (!this.finReady() || !['fan', 'seat', 'md'].includes(k)) return null; const f = S.fin.teams[t], had = !!S.invest, I = this._inv(true), lvA = I.eff[k] || 0;
+    const snap = () => { const g = f.games, gt = f.gate, ma = f.mdAcc; f.games = 0; f.gate = 0; f.mdAcc = 0; try { return this.finPreview(t); } finally { f.games = g; f.gate = gt; f.mdAcc = ma; } };
+    const fanA = this.investFan(), v0 = snap(), am = f.attMult; let v1;
+    try { I.eff[k] = lvB; if (k === 'fan') f.attMult = (am || 1) * (1 + this.investFan()) / (1 + fanA); v1 = snap(); }
+    finally { if (lvA) I.eff[k] = lvA; else delete I.eff[k]; f.attMult = am; if (!had) S.invest = null; }
+    return { rev: r1(v1.rev - v0.rev), gate: r1(v1.gate - v0.gate), other: r1(v1.other - v0.other), att: v1.att - v0.att, cap: v1.cap - v0.cap };
+  };
+  /* 회수 기간: 이번 단계 비용 ÷ (연 수입 증가 − 늘어나는 유지비). 성적·관중이 지금과 같다는 가정 */
+  proto.investPayback = function (k) { const lv = this.investLv(k); if (lv >= MAXLV) return null; const g = this.investGain(k, lv + 1); if (!g) return null; const cost = PROJ[k].cost[lv], net = r1(g.rev - cost * UPKEEP); return Object.assign(g, { cost, net, years: net > 0 ? Math.round(cost / net * 10) / 10 : null }); };
+  proto.investEstimate = function (k, lv) {   // 수익형 투자의 다음 단계 효과·회수 기간(표시용)
+    if (!['fan', 'seat', 'md'].includes(k) || !this.finReady() || lv !== this.investLv(k) + 1) return '';
+    const g = this.investPayback(k), sg = v => (v >= 0 ? '+' : '') + v; if (!g) return '';
+    const pv = this.finPreview(this.S.userTeam), parts = [`관중 ${sg(g.att.toLocaleString())}명/경기`]; if (g.cap) parts.push(`좌석 ${g.cap.toLocaleString()}석`); parts.push(`입장 ${sg(g.gate)}억`); if (g.other) parts.push(`사업 ${sg(g.other)}억`);
+    return `지금 관중(${pv.att.toLocaleString()}/${pv.cap.toLocaleString()}석, 점유율 ${Math.round(pv.att / pv.cap * 100)}%) 기준 연 수입 ${sg(g.rev)}억(${parts.join(' · ')}) − 유지비 ${r1(g.cost * UPKEEP)}억 → ${g.years ? `회수 약 <b>${g.years}시즌</b>` : '<b>회수 불가</b>(수입이 유지비보다 작음)'}`;
   };
   proto.investCheck = function (k) {
     const S = this.S, t = S.userTeam, P = PROJ[k]; if (!P) return '알 수 없는 프로젝트입니다.'; if (!this.finReady()) return '재정 정보가 없습니다.';
@@ -111,6 +139,9 @@
       if (this.investLv('farm')) rows.push({ k: 'farm', main: g.n ? `연말 성장 ${g.farm >= 0 ? '+' : ''}${r1(g.farm)} OVR` : '연말 성장 때 정산', sub: `완공 후 효과 도달률 ${Math.round(this.investRamp('farm') * 100)}%` }); }
     if (this.investLv('fan') && this.finReady()) { const f = S.fin.teams[t], fan = this.investFan(), pv = this.finPreview(t); f.attMult = (f.attMult || 1) / (1 + fan); this._finCache = null; let pv0; try { pv0 = this.finPreview(t); } finally { f.attMult = (f.attMult || 1) * (1 + fan); this._finCache = null; }
       rows.push({ k: 'fan', main: `관중 +${(pv.att - pv0.att).toLocaleString()}명/경기`, sub: `입장 수입 +${r1(pv.gate - pv0.gate)}억(시즌 예상)${pv.att >= pv.cap * 0.995 ? ' · 구장이 꽉 차 효과가 막혀 있음' : ''}` }); }
+    if ((this.investLv('seat') || this.investLv('md')) && this.finReady()) { const pv = this.finPreview(t);
+      if (this.investLv('seat')) { this._invOff = { seat: true }; let pv0; try { pv0 = this.finPreview(t); } finally { this._invOff = null; } rows.push({ k: 'seat', main: `입장 수입 ${pv.gate - pv0.gate >= 0 ? '+' : ''}${r1(pv.gate - pv0.gate)}억(시즌 예상)`, sub: `객단가 +${pc(this.investSeat().p * Math.min(1, pv.att / pv.cap) ** 2)}% · 좌석 ${(pv.cap - pv0.cap).toLocaleString()}석 · 관중 ${(pv.att - pv0.att).toLocaleString()}명/경기` }); }
+      if (this.investLv('md')) rows.push({ k: 'md', main: `사업 수입 +${r1(pv.mdInv || 0)}억(시즌 예상)`, sub: `관중 1인당 객단가의 ${pc(this.investMDRate())}% · 진행분 ${r1(this.S.fin.teams[t].mdAcc || 0)}억` }); }
     if (this.investLv('scout')) { const s = A ? A.scout : { slot: 0, cap: 0 }; rows.push({ k: 'scout', main: `추가 관찰 ${s.slot + s.cap}건`, sub: `늘어난 스카우트 자리 ${s.slot}건 + 주간 관찰 +1 ${s.cap}건(올해)` }); }
     return rows.map(r => Object.assign(r, { n: PROJ[r.k].n, icon: PROJ[r.k].icon }));
   };
