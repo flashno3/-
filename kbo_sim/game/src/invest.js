@@ -85,7 +85,7 @@
   const ovrF = (L, p) => { const C = L.S.calib; return p.type === 'B' ? 50 + 10 * (L._runsB(p) - C.bMean) / C.bSd : 50 + 10 * (L._runsP(p) - C.pMean) / C.pSd; };   // 반올림 전 OVR(작은 효과가 정수 반올림에 묻히지 않게)
   proto._invGrowthCF = function (p, mkRng, share) {   // 연말 성장 직전: 투자 효과를 뺀 복제본 2개의 성장 결과(같은 난수)
     if (!this.investLv('train') && !this.investLv('farm')) return null; const run = (off, sh) => { const q = JSON.parse(JSON.stringify(p)); this._invOff = off; try { this.progress(q, mkRng(), sh); } finally { this._invOff = null; } return ovrF(this, q); };
-    const own = this.opsLv ? 0.02 * this.opsLv('dev') : 0;   /* 운영 예산(육성 코치진) 자체 효과는 시설 몫이 아니므로 '투자 안 했다면'에도 남긴다 */
+    const own = this.opsLv ? 0.03 * this.opsLv('dev') : 0;   /* 운영 예산(육성 코치진) 자체 효과는 시설 몫이 아니므로 '투자 안 했다면'에도 남긴다 */
     return { none: run({ train: true, farm: true }, own ? clamp(share + own, 0, 1) : share), noTrain: run({ train: true }, this.investFarm() !== 0 ? clamp(share + this.investFarm(), 0, 1) : share) };
   };
   proto._invGrowthDone = function (p, cf) { if (!cf) return; const A = this._invAcct(); if (!A) return; const o = ovrF(this, p); A.grow.train += o - cf.noTrain; A.grow.farm += cf.noTrain - cf.none; A.grow.n++; };

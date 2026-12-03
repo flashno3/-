@@ -3,7 +3,7 @@
  * 같은 시드에서 시설 하나만 3단계(육성은 완공 5년차 = 효과 100%)로 두고 정규시즌 1회 + 오프시즌 성장까지 측정 */
 const fs = require('fs'); const { League } = require(__dirname + '/../src/league.js'); require(__dirname + '/../src/offseason.js');
 const base = JSON.parse(fs.readFileSync(__dirname + '/../src/gamedata.json'));
-const cfg = process.argv[2], seeds = process.argv.slice(3).map(Number), TEAM = 'Eagles', out = [];
+const cfg = process.argv[2], seeds = process.argv.slice(3).map(Number), TEAM = process.env.TEAM || 'Eagles', out = [];   /* TEAM=Heroes 처럼 구단 지정 */
 for (const sd of seeds) {
   const res0 = {}; const L = League.create(base, TEAM, sd), S = L.S;
   const ops = cfg.startsWith('ops_') ? cfg.slice(4).split('+') : []; for (const k of ops) { const m = k.match(/^([a-z]+)(-?\d)$/), e = L.setOps(m[1], +m[2]); if (e) throw new Error(e); }   /* ops_staff3·ops_dev3·ops_mkt3 (운영 예산, 개막 전 설정) */
