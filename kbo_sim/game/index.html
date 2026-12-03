@@ -8993,11 +8993,11 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     if (this.investLv('scout')) { const s = A ? A.scout : { slot: 0, cap: 0 }; rows.push({ k: 'scout', main: `추가 관찰 ${s.slot + s.cap}건`, sub: `늘어난 스카우트 자리 ${s.slot}건 + 주간 관찰 +1 ${s.cap}건(올해)` }); }
     return rows.map(r => Object.assign(r, { n: PROJ[r.k].n, icon: PROJ[r.k].icon }));
   };
-  /* 착공의 기회비용: 올해 손익 감소 → 시즌 말 이사회 신뢰도(흑자·적자 구간) → 내년 허용 적자(=FA 여유자금) 변화 예상 */
+  /* 착공의 기회비용: 올해 손익 감소 → 시즌 말 이사회 재정 평가(약정 예산 안·초과) → 내년 허용 적자(=FA 여유자금) 변화 예상 */
   proto.investImpact = function (k) {   // 재정 평가 규칙(budget.js): 약정 예산 안 +1 · 초과 −6 (예전: 흑자 +2 · 적자 −1 · 허용 초과 −6)
     const S = this.S, t = S.userTeam, P = PROJ[k], lv = this.investLv(k); if (!P || lv >= MAXLV || !this.finReady()) return null; const cost = P.cost[lv], f = S.fin.teams[t], pv = this.finPreview(t), op0 = pv.op, op1 = op0 - cost, allow = this.finAllowed(t);
     const ex = f.boardExtra || 0, td = this._finTrustRule ? (op => op + allow + ex >= 0 ? 1 : -6) : (op => op >= 0 ? 2 : (-op > allow ? -6 : -1)), d0 = td(op0), d1 = td(op1), per = allow / (0.5 + f.trust / 100) / 100;   // 신뢰도 1점당 허용 적자(= FA 여유자금) 변화
-    return { cost, op0: r1(op0), op1: r1(op1), trust0: d0, trust1: d1, fa: r1((d1 - d0) * per), upkeep: r1(cost * UPKEEP) };
+    return { cost, op0: r1(op0), op1: r1(op1), room0: r1(op0 + allow + ex), room1: r1(op1 + allow + ex), trust0: d0, trust1: d1, fa: r1((d1 - d0) * per), upkeep: r1(cost * UPKEEP) };   /* room: 약정 예산 여유 */
   };   // 다른 구단으로 옮기면 투자 기록은 이전 구단 것이라 초기화
 
   /* 참고 자료(사용자 제공, ⚠ 원출처 대조 전): 구단별 2군·재활 훈련 시설과 리그 관중 추이. 게임 규칙에는 쓰지 않고 화면 안내에만 쓴다. */
@@ -11455,7 +11455,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
     const S = L.S, gs = S.phase === 'offseason' ? null : L.goalStatus(); if (!gs) return '';
     const f = S.fin.teams[U()], reg = S.phase === 'regular' || S.phase === 'preseason', odds = reg && gs.played >= 10 ? L.playoffOdds(400) : null, o = odds ? odds[U()] : null;
     const row = (l, cur, ok, note) => `<tr><td class="l">${l}</td><td class="n"><b>${cur}</b></td><td>${ok === null ? '<span class="chip">시즌 전</span>' : ok ? '<span class="chip in">달성 중</span>' : '<span class="chip warn">미달</span>'}</td><td class="l small muted hm">${note}</td></tr>`;
-    const risk = f.trust <= 25 ? `<div class="small neg" style="margin-top:6px">⚠ 이사회 신뢰도 ${f1(f.trust)} — 12 이하로 떨어지면 해임됩니다. 시즌 목표 달성과 흑자 운영으로 회복하세요.</div>` : '';
+    const risk = f.trust <= 25 ? `<div class="small neg" style="margin-top:6px">⚠ 이사회 신뢰도 ${f1(f.trust)} — 12 이하로 떨어지면 해임됩니다. 시즌 목표 달성과 약정 예산 안 운영으로 회복하세요.</div>` : '';
     return `<div class="card"><div class="row"><h2 style="margin:0">${S.year} 시즌 목표</h2><span class="muted small">이사회 신뢰도 ${f1(f.trust)}</span></div>
       <div class="tablewrap"><table><tbody>${row(`순위 ${gs.rank.goal}위 이내`, gs.played ? gs.rank.cur + '위' : '-', gs.rank.ok, `보수 ${gs.g.payRank}위 구단 기대`)}${row(`손익 ${f1(gs.profit.goal)}억 이상`, (gs.profit.cur >= 0 ? '+' : '') + f1(gs.profit.cur) + '억', gs.profit.ok, '예상 손익 기준(허용 적자 이내)')}${row(`25세 이하 ${gs.youth.goal}명 출전`, gs.youth.cur + '명', gs.youth.ok, '100타석 또는 50이닝 이상')}</tbody></table></div>
       ${o ? `<div class="kpis" style="margin-top:8px"><div class="kpi"><div class="l">가을야구(5위 이내) 확률</div><div class="v">${o.top5}%</div></div><div class="kpi"><div class="l">정규시즌 1위 확률</div><div class="v">${o.top1}%</div></div><div class="kpi"><div class="l">예상 최종 승수</div><div class="v">${o.exp}</div></div></div>` : ''}
@@ -12390,7 +12390,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
   function invImpactHtml(k) {
     const m = L.investImpact ? L.investImpact(k) : null; if (!m) return '';
     const dT = m.trust1 - m.trust0, sg = v => (v >= 0 ? '+' : '') + v;
-    return `<div class="small invimp">착공하면 올해 예상 손익 ${sg(m.op0)} → <b class="${m.op1 < 0 ? 'neg' : ''}">${sg(m.op1)}억</b>${dT ? ` · 시즌 말 신뢰도 ${sg(dT)} → <b class="neg">내년 FA 여유자금 약 ${sg(m.fa)}억</b>` : ' · 신뢰도·내년 FA 여유자금 영향 없음'} · 완공 뒤 유지비 연 ${m.upkeep}억</div>`;
+    return `<div class="small invimp">착공하면 약정 예산 여유 ${sg(m.room0)} → <b class="${m.room1 < 0 ? 'neg' : ''}">${sg(m.room1)}억</b>${dT ? ` · 약정 초과로 시즌 말 재정 평가 ${sg(dT)} → <b class="neg">내년 FA 여유자금 약 ${sg(m.fa)}억</b>` : ' · 신뢰도·내년 FA 여유자금 영향 없음'} · 완공 뒤 유지비 연 ${m.upkeep}억</div>`;
   }
   function screenInvest() {
     const S = L.S, t = U(), rows = L.investRows(), budget = L.investBudget(), spent = L.investSpent(), left = Math.round((budget - spent) * 10) / 10, up = L.investUpkeep(), I = S.invest, pv = L.finReady() ? L.finPreview(t) : null;

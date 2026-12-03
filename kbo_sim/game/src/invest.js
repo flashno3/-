@@ -103,11 +103,11 @@
     if (this.investLv('scout')) { const s = A ? A.scout : { slot: 0, cap: 0 }; rows.push({ k: 'scout', main: `추가 관찰 ${s.slot + s.cap}건`, sub: `늘어난 스카우트 자리 ${s.slot}건 + 주간 관찰 +1 ${s.cap}건(올해)` }); }
     return rows.map(r => Object.assign(r, { n: PROJ[r.k].n, icon: PROJ[r.k].icon }));
   };
-  /* 착공의 기회비용: 올해 손익 감소 → 시즌 말 이사회 신뢰도(흑자·적자 구간) → 내년 허용 적자(=FA 여유자금) 변화 예상 */
+  /* 착공의 기회비용: 올해 손익 감소 → 시즌 말 이사회 재정 평가(약정 예산 안·초과) → 내년 허용 적자(=FA 여유자금) 변화 예상 */
   proto.investImpact = function (k) {   // 재정 평가 규칙(budget.js): 약정 예산 안 +1 · 초과 −6 (예전: 흑자 +2 · 적자 −1 · 허용 초과 −6)
     const S = this.S, t = S.userTeam, P = PROJ[k], lv = this.investLv(k); if (!P || lv >= MAXLV || !this.finReady()) return null; const cost = P.cost[lv], f = S.fin.teams[t], pv = this.finPreview(t), op0 = pv.op, op1 = op0 - cost, allow = this.finAllowed(t);
     const ex = f.boardExtra || 0, td = this._finTrustRule ? (op => op + allow + ex >= 0 ? 1 : -6) : (op => op >= 0 ? 2 : (-op > allow ? -6 : -1)), d0 = td(op0), d1 = td(op1), per = allow / (0.5 + f.trust / 100) / 100;   // 신뢰도 1점당 허용 적자(= FA 여유자금) 변화
-    return { cost, op0: r1(op0), op1: r1(op1), trust0: d0, trust1: d1, fa: r1((d1 - d0) * per), upkeep: r1(cost * UPKEEP) };
+    return { cost, op0: r1(op0), op1: r1(op1), room0: r1(op0 + allow + ex), room1: r1(op1 + allow + ex), trust0: d0, trust1: d1, fa: r1((d1 - d0) * per), upkeep: r1(cost * UPKEEP) };   /* room: 약정 예산 여유 */
   };   // 다른 구단으로 옮기면 투자 기록은 이전 구단 것이라 초기화
 
   /* 참고 자료(사용자 제공, ⚠ 원출처 대조 전): 구단별 2군·재활 훈련 시설과 리그 관중 추이. 게임 규칙에는 쓰지 않고 화면 안내에만 쓴다. */
