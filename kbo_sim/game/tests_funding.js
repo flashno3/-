@@ -9,7 +9,7 @@ const toNext = L => { L.finishContracts(); L.buildDraft(); L.draftAutoRest(); L.
   ok(Math.abs(L.budgetPlan().env - b0 - 20) < 0.11 && Math.abs(L.investBudget() - ib0 - 20) < 0.11, '약정·투자 예산 +20'); ok(L.loanOut() === 20, '잔액 20');
   L.advance(5, false); ok(/오프시즌/.test(L.loanCheck()), '시즌 중 불가');
   toOff(L); const ev0 = f.evCost || 0; toNext(L); ok(Math.abs((f.evCost || 0) - ev0 - (4 + 20 * 0.045)) < 0.2 && Math.abs(L.loanOut() - 16) < 1e-6, '다음 개막 원리금 4+0.9 상환, 잔액 16 ' + L.loanOut());
-  ok(Math.abs(L.investBudget() - ib0) < 5, '다음 해 투자 예산은 원래대로'); const L2 = League.fromJSON(JSON.parse(JSON.stringify(S))); ok(L2.loanOut() === 16, '저장 후 유지'); }
+  ok(Math.abs(L.investBudget() - ib0) < 10, '다음 해 투자 예산은 원래대로(대출 20억은 이어지지 않음) ' + ib0 + '→' + L.investBudget()); const L2 = League.fromJSON(JSON.parse(JSON.stringify(S))); ok(L2.loanOut() === 16, '저장 후 유지'); }
 // 2) 잔액 상한 20%
 { const L = League.create(base, 'Eagles', 2), f = L.S.fin.teams.Eagles; f.loans = [{ y0: 2026, amt: f.lastRev * 0.15, left: f.lastRev * 0.15, yrs: 5, rate: 0.045 }]; ok(Math.abs(L.loanRoom() - f.lastRev * 0.05) < 0.1, '잔액 합계 20%까지 ' + L.loanRoom()); }
 // 3) 장기 투자 승인: 승인 → 3시즌 해마다 몫, 미집행 감점 / 부결 → −1

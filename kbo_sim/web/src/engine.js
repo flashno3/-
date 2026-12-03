@@ -458,6 +458,7 @@
         if (this.tact[bat].bat === 'contact' && h.bases[2] && h.outs < 2) h.sfMult = 1.35;   // 3루 주자: 컨택 접근은 땅볼·플라이로도 불러들인다
         if (this.tact[fld].inf && h.bases[2] && h.outs < 2) { mul('babip', 1.07); h.sfMult *= 0.55; }
         { const hm = homeMod(bat === 'home' ? 1 : -1); if (hm) { mul('babip', hm.babip); mul('hr', hm.hr); mul('bb', hm.bb); } }   // 홈 어드밴티지(원정은 반대로)
+        if (this.duelMod) for (const k in this.duelMod) mul(k, this.duelMod[k]);   // 감독 모드 승부처 수 싸움(game/src/duel.js): 이번 한 타석에만 적용
         h.mod = mod || undefined;
       }
       _endHalf() {
@@ -475,13 +476,13 @@
         }
         this._startHalf();
       }
-      _after(ended) { const fld0 = this.fldSide; this.idx[this.batSide] = this.h.idx; if (ended || this.h.outs >= 3) this._endHalf(); return this._flush(fld0); }
+      _after(ended) { const fld0 = this.fldSide; this.idx[this.batSide] = this.h.idx; if (ended || this.h.outs >= 3) { const l = this._flush(fld0); this._endHalf(); return l; } return this._flush(fld0); }   // 이닝을 끝내기 전에 로그를 먼저 넘긴다(이닝 마지막 타석이 로그·투수 상대 타자 수에서 빠지지 않게)
       /* 한 타석 진행 */
       _pre() { const fld = this.fldSide; if (!this.h.preDone) { this.h.preDone = true; if (this.pre && this.pre[fld]) this.pre[fld](this, this.staff[fld]); } }
       step() {
         if (this.finished) return [];
         this._pre(); CURPF = PFS[this.home]; this._mods();
-        const ended = advance(this.h, this.staff[this.fldSide], this.rng, this.stats, this.dm[this.fldSide]);
+        const ended = advance(this.h, this.staff[this.fldSide], this.rng, this.stats, this.dm[this.fldSide]); this.duelMod = null;
         return this._after(ended);
       }
       playInning() { const s = this.inning, t = this.top, out = []; while (!this.finished && this.inning === s && this.top === t) out.push(...this.step()); return out; }

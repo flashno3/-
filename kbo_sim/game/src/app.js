@@ -2044,19 +2044,83 @@
     const g = ui.live.ctx.live, ev = g.log.slice(l0).filter(e => e.k === 'PA'), H = ev.filter(e => ['1B', '2B', '3B', 'HR', '번트안타'].includes(e.e)).length, R = ev.reduce((a, e) => a + (e.runs || 0), 0), BB = ev.filter(e => ['BB', 'HBP', 'IBB'].includes(e.e)).length, K = ev.filter(e => e.e === 'K').length;
     return `${inn}회${top ? '초' : '말'} 종료 — ${H}안타 ${R}점 ${BB}사사구 ${K}삼진`;
   }
+  /* ---------------- 승부처 수 싸움(duel.js) ----------------
+   * 평범한 타석은 '승부처까지'로 흘려보내고, 승부처(안타·아웃에 따라 승리 확률이 크게 갈리는 타석)에서 멈춰 3번 주고받는 수 싸움을 한다.
+   * 결과는 엔진이 같은 방식으로 계산하고, 수 싸움 우세도만 그 타석 확률을 조금 움직인다(duel.js 설명). */
+  const usWp = g => { const ph = L.wpHome(g); return ui.live.ctx.userSide === 'home' ? ph : 1 - ph; };
+  function openDuel(lv, g, auto) {
+    const us = lv.ctx.userSide, role = g.fldSide === us ? 'pit' : 'bat'; lv.duelH = lv.duelH || { pit: [], bat: [] };
+    lv.duel = L.duelStart(g, role, lv.duelH[role]); lv.duel.auto = !!auto; lv.duelRes = null; lv.sheet = null; lv.pick = null; lv.pop = null; flowStop(lv);
+    lv.feed.unshift({ w: `${g.inning}${g.top ? '초' : '말'}`, t: `⚔ ${auto ? '승부처!' : '직접 승부'} ${P(g.batter.id) ? P(g.batter.id).ko : ''} vs ${P(g.pitcher.id) ? P(g.pitcher.id).ko : ''}`, sys: true, cm: true });
+    if (auto) FX.vib([30, 40, 30]);
+  }
+  function duelOffer(lv, g) {
+    if (lv.duel || lv.duelOff || g.finished || lv.duelSkip === g.log.length) return false;
+    if (!L.isDuelSpot(g, lv.duelN || 0)) return false; openDuel(lv, g, true); return true;
+  }
+  const flowStop = lv => { if (lv && lv.flowT) { clearTimeout(lv.flowT); lv.flowT = null; } };
+  function flowTick() {
+    const lv = ui.live; if (!lv) return; lv.flowT = null; const g = lv.ctx.live; if (g.finished || lv.duel) { render(); return; }
+    lv.halt = false; liveRun('flow'); if (ui.live !== lv || g.finished || lv.duel || lv.halt) return;
+    lv.flowT = setTimeout(flowTick, +pref('flowMs', '700')); render();
+  }
+  function duelGo() {
+    const lv = ui.live, d = lv.duel, g = lv.ctx.live; if (!d || !d.done) return;
+    const wp0 = usWp(g), l0 = g.log.length, sc0 = L.liveScore(g), f0 = lv.feed.length, bat0 = g.batter; lv.duelH[d.role] = d.hist.slice(); lv.duelSkip = g.log.length;
+    g.duelMod = L.duelMod(d.edge); liveRun('pa'); g.duelMod = null;
+    const pa = g.log.slice(l0).filter(e => e.k === 'PA' && e.b === bat0).pop(), nw = lv.feed.slice(0, Math.max(0, lv.feed.length - f0)), txt = pa ? ((nw.find(x => !x.sys) || {}).t || '') : (nw.filter(x => x.sys).map(x => x.t).reverse()[0] || '타석이 끝나기 전에 상황이 바뀌었습니다'),  U = d.role === 'pit' ? d.edge : -d.edge, ls = L.liveScore(g), us = lv.ctx.userSide, op = us === 'home' ? 'away' : 'home';
+    if (pa) lv.duelN = (lv.duelN || 0) + 1;   /* 타석이 안 끝났으면(견제사 등) 경기당 횟수에 넣지 않는다 */
+    const good = pa ? (d.role === 'pit' ? !['1B', '2B', '3B', 'HR', 'BB', 'HBP', 'ROE', 'IBB'].includes(pa.e) && !(pa.runs > 0) : ['1B', '2B', '3B', 'HR', 'BB', 'HBP', 'ROE'].includes(pa.e) || pa.runs > 0) : null;
+    lv.duelRes = { role: d.role, U, rows: d.log, txt, e: pa ? pa.e : '', good, wp0, wp1: g.finished ? (ls[us] > ls[op] ? 1 : ls[us] === ls[op] ? 0.5 : 0) : usWp(g), b: d.b, s: d.s };
+    (lv.duels = lv.duels || []).push({ inn: d.key, role: d.role, U, e: lv.duelRes.e, good, wp0, wp1: lv.duelRes.wp1 });
+    lv.feed.unshift({ w: lv.lbl || '', t: `⚔ 수 싸움 ${U > 0 ? '우세 +' + U : U < 0 ? '열세 ' + U : '팽팽'} → ${good === null ? '타석이 끝나기 전에 상황이 바뀌었다' : good ? '승부에서 이겼다' : '승부에서 졌다'}`, sys: true, cm: true });
+    lv.duel = null; render();
+  }
+  const DUEL_HELP = { pit: ['빠른 공을 노리는 타자에게 읽히면 크게 맞는다', '변화구를 노리는 타자에게 읽히면 크게 맞는다', '기다리는 타자에게는 볼만 늘어난다'], bat: ['빠른 공이 오면 크게 유리 — 변화구·유인구엔 당한다', '변화구가 오면 크게 유리 — 빠른 공·유인구엔 당한다', '유인구를 골라내면 크게 유리 — 승부구엔 당한다'] };
+  const pctS = v => Math.round(v * 100) + '%';
+  function duelMeter(U) { const w = Math.min(100, Math.abs(U) / 6 * 50); return `<div class="dmeter" role="meter" aria-valuemin="-6" aria-valuemax="6" aria-valuenow="${U}" aria-label="수 싸움 우세도"><span class="small muted">열세</span><span class="dbar"><i class="${U >= 0 ? 'pos' : 'neg'}" style="${U >= 0 ? 'left:50%' : 'right:50%'};width:${w}%"></i><b></b></span><span class="small muted">우세</span><b class="${U > 0 ? 'pos' : U < 0 ? 'neg' : ''}" style="min-width:2.4em;text-align:right">${U > 0 ? '+' : ''}${U}</b></div>`; }
+  function duelHtml() {
+    const lv = ui.live; if (!lv) return ''; const g = lv.ctx.live, us = lv.ctx.userSide;
+    if (lv.duelRes) { const r = lv.duelRes, d0 = Math.round((r.wp1 - r.wp0) * 100);
+      return `<div class="sheet-bg duelbg"><div class="sheet duel ${r.good === null ? '' : r.good ? 'win' : 'lose'}" role="dialog" aria-label="수 싸움 결과"><div class="dhead">${r.good === null ? '⚔ 승부가 나기 전에 상황이 끝났다' : r.good ? '⚔ 승부에서 이겼다' : '⚔ 승부에서 졌다'}</div>
+        <div class="dres">${esc(r.txt)}</div>${duelMeter(r.U)}<div class="dwp"><span>우리 승리 확률</span><b>${pctS(r.wp0)}</b><span>→</span><b class="${d0 >= 0 ? 'pos' : 'neg'}">${pctS(r.wp1)}</b><span class="${d0 >= 0 ? 'pos' : 'neg'}">(${d0 >= 0 ? '+' : ''}${d0}%p)</span></div>
+        <ol class="dlog">${r.rows.map(x => `<li><span class="muted small">${x.r}구</span> <b>${esc(r.role === 'pit' ? x.pitLbl : x.batLbl)}</b> vs 상대 <b>${esc(r.role === 'pit' ? x.batLbl : x.pitLbl)}</b> · ${esc(x.call)}</li>`).join('')}</ol>
+        <p class="help" style="margin:4px 0 0">수 싸움 우세도는 이 타석 확률만 조금 움직입니다. 결과는 선수 능력으로 계산됩니다.</p>
+        <div class="r drow">${g.finished ? '<button class="primary" data-act="duelClose">확인</button>' : '<button class="primary" data-act="duelNext">▶ 다음 승부처까지</button><button data-act="duelClose">여기서 멈춤</button>'}</div></div></div>`; }
+    const d = lv.duel; if (!d) return '';
+    const bt = P(g.batter.id), pp = P(g.pitcher.id), b = g.bases, opp = us === 'home' ? 'away' : 'home', ls = L.liveScore(g), diff = ls[us] - ls[opp], f = g.pitchFatigue(g.fldSide);
+    const occ = b[0] && b[1] && b[2] ? '만루' : b.some(Boolean) ? [b[0] ? '1' : '', b[1] ? '2' : '', b[2] ? '3' : ''].filter(Boolean).join('·') + '루' : '주자 없음';
+    const sw = d.swing;
+    const U = d.role === 'pit' ? d.edge : -d.edge, labels = L.duelLabels(d.role), H = d.hist, cnt = [0, 1, 2].map(i => H.filter(x => x === i).length);
+    const me = d.role === 'pit' ? pp : bt, them = d.role === 'pit' ? bt : pp;
+    const card = (p, who) => p ? `<div class="dpl"><div class="small muted">${who}</div><div class="nm">${esc(p.ko)} ${ovrChip(L.ovr(p))}</div>${L.handLabel(p) ? `<div class="small muted">${L.handLabel(p)}</div>` : ''}</div>` : '';
+    const last = d.log[d.log.length - 1];
+    return `<div class="sheet-bg duelbg"><div class="sheet duel" role="dialog" aria-label="승부처 수 싸움"><div class="dhead">⚔ ${d.auto ? '승부처' : '직접 승부'} · ${g.inning}회${g.top ? '초' : '말'} ${g.outs}아웃 ${occ} · ${diff === 0 ? '동점' : diff > 0 ? diff + '점 리드' : -diff + '점 열세'}</div>
+      <div class="small dstake">이 타석 — 안타면 우리 승리 확률 <b>${pctS(d.role === 'bat' ? sw.hit : 1 - sw.hit)}</b>, 아웃이면 <b>${pctS(d.role === 'bat' ? sw.out : 1 - sw.out)}</b> (지금 ${pctS(d.role === 'bat' ? sw.now : 1 - sw.now)})</div>
+      <div class="dvs">${card(me, d.role === 'pit' ? `우리 투수${f ? ` · 체력 ${Math.max(0, 100 - Math.round(f.pct * 100))}%` : ''}` : '우리 타자')}<div class="vs">VS</div>${card(them, d.role === 'pit' ? '상대 타자' : '상대 투수')}</div>
+      <div class="dtags"><span class="small muted">상대 성향</span>${d.tags.map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>
+      <div class="small muted">이 경기 내 선택(상대가 읽습니다): ${labels.map((l, i) => `${esc(l)} ${cnt[i]}`).join(' · ')}</div>
+      ${duelMeter(U)}<div class="dcount"><span>${d.r}/${L.duelTerms().rounds}</span><span>볼 ${d.b} · 스트라이크 ${d.s}</span></div>
+      ${last ? `<div class="dlast ${((d.role === 'pit') === (last.v > 0)) ? 'pos' : 'neg'}"><div><b>상대: ${esc(d.role === 'pit' ? last.batLbl : last.pitLbl)}</b> → ${esc(last.call)} (${((d.role === 'pit') === (last.v > 0)) ? '+' : '−'}${Math.abs(last.v)})</div><div class="small">${esc(last.txt)}</div></div>` : ''}
+      ${d.done ? `<div class="r drow"><button class="primary big" data-act="duelGo">${d.role === 'pit' ? '결정구를 던진다!' : '승부!'}</button></div>` : `<div class="dpick">${labels.map((l, i) => `<button data-act="duelPick" data-a="${i}"><b>${esc(l)}</b><span class="small muted">${DUEL_HELP[d.role][i]}</span></button>`).join('')}</div>`}
+      <div class="r drow small">${d.r === 0 ? `<button class="sm" data-act="duelSkip">맡긴다 (평소대로 진행)</button><button class="sm" data-act="duelTac">작전·교체 먼저</button>` : ''}</div>
+      <p class="help" style="margin:4px 0 0">세 번 주고받은 우세도가 이 타석의 삼진·볼넷·장타 확률을 조금 움직입니다(⚠ 게임 설정). 상대 성향은 능력치에서 나온 게임 설정이며 실제 구종 기록이 아닙니다.</p></div></div>`;
+  }
   function liveRun(mode) {
     const lv = ui.live, g = lv.ctx.live, start = g.inning, st = g.top;
     while (!g.finished) {
       lvOrders(lv); applyOrders(); if (g.finished) break;
+      if (mode !== 'end' && duelOffer(lv, g)) break;   // 승부처: 수 싸움 화면을 띄우고 멈춘다(경기 끝까지는 멈추지 않음)
       const l0 = g.log.length, side0 = g.batSide, us = lv.ctx.userSide, pre = stopState(g, us, lv); lv.lbl = `${g.inning}${g.top ? '초' : '말'}`;
       const sc0 = L.liveScore(g); g.step(); pushLive(l0, side0, sc0);
       { const pa = g.log.slice(l0).filter(e => e.k === 'PA').pop(), ls = L.liveScore(g), oth = side0 === 'home' ? 'away' : 'home', d0 = sc0[side0] - sc0[oth], d1 = ls[side0] - ls[oth];
         const flag = pa ? (g.finished && side0 === 'home' && d1 > 0 && d0 <= 0 ? 'walk' : d0 <= 0 && d1 > 0 ? 'ahead' : d0 < 0 && d1 === 0 ? 'tie' : pa.e === 'K' && pa.outs >= 3 ? 'endk' : null) : null;
-        ui.live.anim = mode === 'pa' && pa ? { e: pa.e, runs: pa.runs || 0, dout: pa.dout || 0, n: g.log.length, flag, mine: side0 === us } : null;   // 중계 연출은 한 타석씩 볼 때만
-        if (mode === 'pa' && pa) { const mine = side0 === us; if (['1B', '2B', '3B', 'HR'].includes(pa.e)) FX.play('crack'); if (pa.e === 'K' && !mine) FX.play('k'); if (pa.runs > 0 && mine) { FX.play('roar'); FX.play('fanfare'); } if (pa.e === 'HR' && mine) FX.vib([40, 60, 40]); } }
+        ui.live.anim = (mode === 'pa' || mode === 'flow') && pa ? { e: pa.e, runs: pa.runs || 0, dout: pa.dout || 0, n: g.log.length, flag, mine: side0 === us } : null;   // 중계 연출은 한 타석씩 볼 때만
+        if ((mode === 'pa' || mode === 'flow') && pa) { const mine = side0 === us; if (['1B', '2B', '3B', 'HR'].includes(pa.e)) FX.play('crack'); if (pa.e === 'K' && !mine) FX.play('k'); if (pa.runs > 0 && mine) { FX.play('roar'); FX.play('fanfare'); } if (pa.e === 'HR' && mine) FX.vib([40, 60, 40]); } }
       if (g.finished) { lv.feed.unshift({ w: '', t: `경기 종료 ${KO[g.away]} ${g.score.away} : ${g.score.home} ${KO[g.home]}`, sys: true }); if (us === 'home' && g.score.home > g.score.away && !g.top && g.inning >= 9) { const last = g.log.slice(l0).filter(e => e.k === 'PA').pop(); if (last && last.runs > 0) { lv.feed.unshift({ w: '', t: '🎉 끝내기 승리!', sys: true, cm: true }); FX.confetti(120); FX.play('roar'); FX.play('fanfare'); FX.vib([80, 50, 80, 50, 160]); } } break; }
       if (mode === 'pa') break;
-      { const post = stopState(g, us, lv); if ((post.fat && !pre.fat) || (post.risp && !pre.risp)) { lv.feed.unshift({ w: lv.lbl || '', t: post.fat && !pre.fat ? `⏸ 멈춤: ${P(g.pitcher.id) ? P(g.pitcher.id).ko : '투수'}의 남은 체력 ${fatLeft(g)}% (설정 ${lv.stops.fat}% 이하)` : '⏸ 멈춤: 득점권 주자가 나갔습니다', sys: true, cm: true }); break; } }
+      { const post = stopState(g, us, lv); if ((post.fat && !pre.fat) || (post.risp && !pre.risp)) { lv.feed.unshift({ w: lv.lbl || '', t: post.fat && !pre.fat ? `⏸ 멈춤: ${P(g.pitcher.id) ? P(g.pitcher.id).ko : '투수'}의 남은 체력 ${fatLeft(g)}% (설정 ${lv.stops.fat}% 이하)` : '⏸ 멈춤: 득점권 주자가 나갔습니다', sys: true, cm: true }); lv.halt = true; break; } }
+      if (mode === 'flow') break;
       if (mode === 'inning' && (g.inning !== start || g.top !== st)) break;
     }
     lv.sheet = null; render();
@@ -2317,24 +2381,7 @@
   }
   /* 승리 확률(참고용, ⚠ 단순 모델): 현재 이닝·초말·아웃·주자·점수 차에서 남은 경기를 리그 평균 타석 결과(이 게임의 보정 리그 비율)로 2,000번 굴린다.
    *  선수 능력·작전·투수 교체·홈 이점은 넣지 않았고 주루는 단순 규칙(⚠ 가정). 경기 엔진·기록에는 아무 영향이 없다(읽기 전용 계산). */
-  const WP_CACHE = new Map(), WPR = { s2: 0.75, t1: 0.3, d1: 0.5, sf: 0.55, adv: 0.4, roe: 0.015, adv0: 0.013 };   // adv0: 타석 전 주자 한 베이스 진루(폭투·포일·보크·진루 실책 몫). 이 모델은 단순 주루 규칙을 엔진 경기당 득점에 맞춘 것이라 엔진 합(0.0449)이 아니라 엔진 득점(약 5.01)에 맞춘 값. 주루·실책 가정(⚠): 단타 2루→홈 75%·1루→3루 30%, 2루타 1루→홈 50%, 아웃 때 3루→홈 55%·2루→3루 40%, 인플레이 아웃의 1.5%는 실책 출루 — 이 게임 엔진의 경기당 득점에 맞춘 값
-  function winProb(g, side) {
-    const lb = L.S.calib.lb, inn = g.inning, top = g.top, outs = g.outs, b = g.bases.map(x => !!x), diff = g.score.home - g.score.away, maxInn = g.maxInn || 11;
-    const key = [inn, top ? 1 : 0, outs, b.map(x => x ? 1 : 0).join(''), diff, maxInn].join('|'); let ph = WP_CACHE.get(key);
-    if (ph === undefined) {
-      let seed = 0; for (const ch of key) seed = (Math.imul(seed ^ ch.charCodeAt(0), 16777619) + 2166136261) >>> 0; const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-      const pk = lb.k, pbb = lb.bb + lb.hbp, phr = lb.hr, bab = lb.babip, xbh = lb.xbh, tri = lb.tri || 0.08, N = 2000;
-      const half = (o0, b0) => { let o = o0, r = 0, B = b0.slice(); while (o < 3) { if ((B[0] || B[1] || B[2]) && rnd() < WPR.adv0) { if (B[2]) r++; B = [false, B[0], B[1]]; } const u = rnd(); if (u < pk) { o++; continue; } if (u < pk + pbb) { if (B[0]) { if (B[1]) { if (B[2]) r++; B[2] = true; } B[1] = true; } B[0] = true; continue; } if (u < pk + pbb + phr) { r += 1 + B.filter(Boolean).length; B = [false, false, false]; continue; }
-          if (rnd() < bab) { const x = rnd(); if (x < xbh * tri) { r += B.filter(Boolean).length; B = [false, false, true]; } else if (x < xbh) { const s1 = B[0] && rnd() < WPR.d1; r += (B[2] ? 1 : 0) + (B[1] ? 1 : 0) + (s1 ? 1 : 0); B = [false, true, B[0] && !s1]; } else { r += B[2] ? 1 : 0; const s2 = B[1] && rnd() < WPR.s2, t1 = B[0] && !(B[1] && !s2) && rnd() < WPR.t1; if (s2) r++; B = [true, B[0] && !t1, (B[1] && !s2) || t1]; } }
-          else { if (rnd() < WPR.roe) { if (B[0]) { if (B[1]) { if (B[2]) r++; B[2] = true; } B[1] = true; } B[0] = true; continue; } if (B[0] && o < 2 && rnd() < 0.12) { o += 2; B[0] = false; continue; } o++; if (o < 3 && B[2] && rnd() < WPR.sf) { r++; B[2] = false; } if (o < 3 && B[1] && !B[2] && rnd() < WPR.adv) { B[2] = true; B[1] = false; } } } return r; };
-      let win = 0; for (let n = 0; n < N; n++) { let h = 0, a = 0, i = inn, t = top, first = true; const d0 = diff; h = Math.max(0, d0); a = Math.max(0, -d0); let done = false;
-        while (!done) { const r = first ? half(outs, b) : half(0, [false, false, false]); first = false; if (t) a += r; else h += r;
-          if (t) { if (i >= 9 && h > a) done = true; else t = false; } else { if (i >= 9 && h !== a) done = true; else if (i >= maxInn) done = true; else { i++; t = true; } } }
-        win += h > a ? 1 : h === a ? 0.5 : 0; }
-      ph = win / N; if (WP_CACHE.size > 3000) WP_CACHE.clear(); WP_CACHE.set(key, ph);
-    }
-    return side === 'home' ? ph : 1 - ph;
-  }
+  function winProb(g, side) { const ph = L.wpHome(g); return side === 'home' ? ph : 1 - ph; }   // 모델은 duel.js(wpHomeAt). 지금 이닝에 낸 점수까지 넣어 계산한다
   function wpHtml(g, us) {
     const lv = ui.live, fin = g.finished, v = fin ? (g.score[us] > g.score[us === 'home' ? 'away' : 'home'] ? 1 : g.score.home === g.score.away ? 0.5 : 0) : winProb(g, us), pct = Math.round(v * 100);
     const k = g.inning * 2 + (g.top ? 0 : 1) + ':' + g.outs + ':' + g.score.home + ':' + g.score.away, hist = lv.wp = lv.wp || []; if (!hist.length || hist[hist.length - 1].k !== k) hist.push({ k, v });
@@ -2355,12 +2402,12 @@
     const feed = lv.feed.slice(0, 60).map(x => `<li class="${x.cm ? 'sys cm' : x.sys ? 'sys' : x.run ? 'hl' : ''}${x.hot ? ' hot' : ''}"><span class="w">${x.w}</span><span>${esc(x.t)}</span></li>`).join('');
     const ass = g.assign[us], lineup = g.L[us].map((x, i) => { const f2 = ass.find(a => a[0] === x); return `<tr><td class="n">${i + 1}</td><td class="l">${esc(nm(x))}</td><td class="l small muted">${f2 ? posName[f2[1]] : '지명'}</td></tr>`; }).join('');
     const dock = fin ? `<div class="r"><button class="primary" style="font-size:16px" data-act="liveFinish">경기 종료 · 결과 반영 (${KO[g.away]} ${g.score.away} : ${g.score.home} ${KO[g.home]})</button></div>`
-      : `${adv.length ? `<div class="r chiprow" aria-label="추천 작전">${adv.slice(0, 2).map(x => `<button class="sm recchip" data-act="liveAdv" data-a="${x.a}">★ ${x.l}</button>`).join('')}</div>` : ''}<div class="r"><button class="primary" data-act="liveRun" data-a="pa">다음 타석</button><button data-act="liveRun" data-a="inning">이닝 끝까지</button><button data-act="liveRun" data-a="end">경기 끝까지</button></div><div class="r"><button data-act="liveSheet" data-a="tact">작전</button><button data-act="liveSheet" data-a="subs">교체</button><button data-act="liveAuto">${ctx.auto ? '자동 불펜 ON' : '자동 불펜 OFF'}</button></div>`;
+      : `${adv.length ? `<div class="r chiprow" aria-label="추천 작전">${adv.slice(0, 2).map(x => `<button class="sm recchip" data-act="liveAdv" data-a="${x.a}">★ ${x.l}</button>`).join('')}</div>` : ''}<div class="r"><button class="primary flowbtn" data-act="liveFlow">${lv.flowT ? '⏸ 멈춤' : '▶ 승부처까지'}</button><button data-act="liveRun" data-a="pa">다음 타석</button><button data-act="liveRun" data-a="inning">이닝 끝</button><button data-act="liveRun" data-a="end">경기 끝</button></div><div class="r"><button data-act="liveSheet" data-a="tact">작전</button><button data-act="liveSheet" data-a="subs">교체</button><button data-act="liveAuto">${ctx.auto ? '자동 불펜 ON' : '자동 불펜 OFF'}</button></div>`;
     const scored = lv.anim && !lv.anim.done && lv.anim.runs > 0 && lv.anim.n === g.log.length;
     return `<div class="lvwrap${scored ? ' scored' : ''}"><div class="lvhead"><b style="font-family:var(--font-display);font-size:18px">${logo(g.away, 28)} ${KO[g.away]} @ ${logo(g.home, 28)} ${KO[g.home]}</b>${L.isRival(g.home, g.away) && (g.home === U() || g.away === U()) ? ` <span class="chip warn">${esc(L.rivalName(g.home, g.away))}</span>` : ''}<span class="muted small">${park(g.home)} · ${ctx.post ? '포스트시즌' : L.dateStr(L.S.day)}${ctx.prep.absent && ctx.prep.absent.length ? ` · 결장 ${ctx.prep.absent.map(a => esc(a.out.ko) + '→' + esc(a.in.ko)).join(', ')}` : ''}</span><span class="sp"></span>${fin ? '' : '<button class="warn sm" data-act="liveAbort">자동으로 끝내기</button>'}</div>
-      ${fin ? '' : flowHtml(g)}${stick}<div class="livecols"><div style="display:flex;flex-direction:column;gap:12px;min-width:0">${fin ? '' : `<div class="card"><div class="row"><h3 style="margin:0">경기장</h3><span class="sp"></span><span class="small muted">주자·타자·투수를 눌러 지시</span></div>${fieldHtml(g, adv)}${kCards(g)}${chips}${ordersChips()}</div><div class="card">${matchup}</div>${momentCard(g, us, myBat, myField)}`}   ${advHtml}</div>
+      ${fin ? '' : flowHtml(g)}${stick}<div class="livecols"><div style="display:flex;flex-direction:column;gap:12px;min-width:0">${fin ? '' : `<div class="card"><div class="row"><h3 style="margin:0">경기장</h3><span class="sp"></span><span class="small muted">주자·타자·투수를 눌러 지시</span></div>${fieldHtml(g, adv)}${kCards(g)}${chips}${ordersChips()}</div><div class="card">${(lv.duelN || 0) < L.duelTerms().maxPerGame ? `<div class="row" style="margin-bottom:8px"><span class="small muted">${L.isDuelSpot(g, lv.duelN || 0) ? '<b class="warn">⚔ 승부처</b> — ' : ''}이 타석을 수 싸움으로 직접 겨룰 수 있습니다 (이번 경기 ${lv.duelN || 0}/${L.duelTerms().maxPerGame})</span><span class="sp"></span><button class="sm" data-act="duelMan">⚔ 직접 승부</button></div>` : ''}${matchup}</div>${momentCard(g, us, myBat, myField)}`}   ${advHtml}</div>
       <div style="display:flex;flex-direction:column;gap:12px;min-width:0"><details class="card" open><summary>경기 기록</summary><ul class="feed" style="margin-top:8px">${feed || '<li class="muted">경기를 시작하세요.</li>'}</ul></details><details class="card"><summary>내 라인업</summary><div class="tablewrap"><table><tbody>${lineup}</tbody></table></div></details></div></div></div>
-      <div class="livedock">${dock}</div>${pickerHtml()}${fin ? '' : sheetsHtml()}`;
+      <div class="livedock">${dock}</div>${pickerHtml()}${fin ? '' : sheetsHtml()}${duelHtml()}`;
   }
 
 
@@ -2995,7 +3042,15 @@
     importSave() { const t = ($('#saveText') || {}).value; if (!t || !t.trim()) return toast('붙여넣은 텍스트가 없습니다.'); try { L = League.load(t.trim()); ui.screen = 'home'; autosave(); render(); toast('불러왔습니다.'); } catch (e) { toast('올바른 백업 텍스트가 아닙니다.'); } },
     newGameMenu() { L = null; ui.live = null; ui.pre = null; render(); },
     /* 경기 */
-    liveRun(a) { liveRun(a); },
+    liveRun(a) { flowStop(ui.live); liveRun(a); },
+    liveFlow() { const lv = ui.live; if (lv.flowT) { flowStop(lv); render(); return; } flowTick(); },
+    duelPick(a) { const lv = ui.live; if (!lv.duel) return; const row = L.duelRound(lv.ctx.live, lv.duel, +a); if (row && ((lv.duel.role === 'pit') === (row.v > 0))) FX.vib(20); else if (row) FX.vib([20, 30, 20]); render(); },
+    duelGo() { duelGo(); },
+    duelSkip() { const lv = ui.live; lv.duelSkip = lv.ctx.live.log.length; lv.duel = null; render(); },
+    duelTac() { const lv = ui.live; lv.duelSkip = lv.ctx.live.log.length; lv.duel = null; lv.sheet = 'tact'; render(); },
+    duelNext() { const lv = ui.live; lv.duelRes = null; flowTick(); },
+    duelClose() { ui.live.duelRes = null; render(); },
+    duelMan() { const lv = ui.live, g = lv.ctx.live; if (g.finished || lv.duel || (lv.duelN || 0) >= L.duelTerms().maxPerGame) return; flowStop(lv); openDuel(lv, g, false); render(); },
     liveTac(a) { const lv = ui.live; if (a === 'pcOpen') { lv.pick = { t: 'pc' }; lv.sheet = null; render(); } else if (a === 'phOpen') { lv.pick = { t: 'ph' }; lv.sheet = null; render(); } else if (a === 'prOpen') { lv.pick = { t: 'pr', base: null }; lv.sheet = null; render(); } else if (a === 'dsOpen') { lv.pick = { t: 'ds', slot: null }; lv.sheet = null; render(); } else liveTactic(a); },
     liveSheet(a) { ui.live.sheet = a; render(); }, liveSheetClose() { ui.live.sheet = null; render(); }, sheetClose() { ui.sheet = null; render(); },
     liveSet(a, b) { const lv = lvOrders(ui.live), us = lv.ctx.userSide; if (a === 'bat') lv.batBase = b; lv.ctx.live.setTactic(us, a, (a === 'inf' || a === 'hold') ? b === '1' : b); render(); },
@@ -3022,8 +3077,8 @@
       else if (t === 'open') { if (x === 'plan') { lv.pop = 'plan'; render(); } else if (x === 'pr') { lv.pick = { t: 'pr', base: +y }; render(); } else if (x === 'pc') { lv.pick = { t: 'pc' }; render(); } else if (x === 'ph') { lv.pick = { t: 'ph' }; render(); } }
     },
     liveDo(a, b) { liveTactic(a, b); },
-    liveAbort() { const lv = ui.live; lv.ctx.auto = true; const g = lv.ctx.live; L.playAuto(lv.ctx); lv.feed.unshift({ w: '', t: `경기 종료 ${KO[g.away]} ${g.score.away} : ${g.score.home} ${KO[g.home]}`, sys: true }); lv.sheet = null; lv.pick = null; render(); },
-    liveFinish() {
+    liveAbort() { const lv = ui.live; flowStop(lv); lv.duel = null; lv.duelRes = null; lv.ctx.auto = true; const g = lv.ctx.live; L.playAuto(lv.ctx); lv.feed.unshift({ w: '', t: `경기 종료 ${KO[g.away]} ${g.score.away} : ${g.score.home} ${KO[g.home]}`, sys: true }); lv.sheet = null; lv.pick = null; render(); },
+    liveFinish() { flowStop(ui.live);
       const lv = ui.live, post = lv.post, before = lv.before; let rv = []; try { rv = L.reviewDecisions(lv.ctx.live, lv.dec); } catch (e) { rv = []; } const r = post ? L.finishUserPostGame(lv.ctx) : L.finishUserGame(lv.ctx);
       ui.live = null; ui.review = rv; autosave(); if (post) openPostSheet([r]); else openResultSheet(before); if (ui.review && ui.sheet && ui.review.length) ui.sheet.html += reviewHtml(ui.review); ui.review = null; render(); window.scrollTo(0, 0);
     }

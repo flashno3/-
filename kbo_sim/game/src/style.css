@@ -543,7 +543,7 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
 .nitem.mine { border-left: 3px solid var(--brand); padding-left: 8px; }
 .nitem .nhead { font-weight: 800; font-size: 15px; margin-top: 4px; line-height: 1.35; }
 .nitem.big .nhead { font-size: 20px; }
-.nitem .nbody { color: var(--muted, #666); margin-top: 3px; line-height: 1.5; }
+.nitem .nbody { color: var(--muted); margin-top: 3px; line-height: 1.5; }
 .chip.ncat { background: var(--tp, #333); color: #fff; }
 
 .hero .hhub { margin-left: auto; background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.28); border-radius: 999px; padding: 3px 12px; min-height: 28px; font-size: 12px; }
@@ -683,3 +683,27 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
 /* 단장 위임 */
 .gmcard .chips button[aria-pressed=true] { background: var(--accent); color: #fff; border-color: var(--accent); }
 .gmrep .dfull { max-height: 320px; overflow: auto; }
+/* 승부처 수 싸움 */
+.duelbg { z-index: 70; }
+.sheet.duel { border-top: 4px solid var(--warn); gap: 10px; }
+.sheet.duel.win { border-top-color: var(--pos); } .sheet.duel.lose { border-top-color: var(--neg); }
+.duel .dhead { font-family: var(--font-display); font-size: 19px; font-weight: 700; }
+.duel .dstake { background: var(--warn-soft); border-radius: 8px; padding: 6px 10px; }
+.duel .dvs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
+.duel .dvs .vs { font-family: var(--font-display); font-weight: 800; font-size: 20px; color: var(--warn); }
+.duel .dpl { background: var(--surface2); border-radius: 10px; padding: 8px 10px; min-width: 0; } .duel .dpl .nm { font-weight: 700; font-size: 16px; }
+.duel .dtags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dmeter { display: flex; align-items: center; gap: 8px; } .dmeter .dbar { position: relative; flex: 1; height: 12px; border-radius: 6px; background: var(--surface2); overflow: hidden; }
+.dmeter .dbar i { position: absolute; top: 0; bottom: 0; transition: width .3s ease; } .dmeter .dbar i.pos { background: var(--pos); } .dmeter .dbar i.neg { background: var(--neg); }
+.dmeter .dbar b { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; background: var(--fg); opacity: .5; }
+.duel .dcount { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.duel .dlast { border-radius: 10px; padding: 8px 12px; animation: up .2s ease-out; } .duel .dlast.pos { background: var(--accent-soft); } .duel .dlast.neg { background: var(--warn-soft); }
+.duel .dpick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.duel .dpick button { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; min-height: 88px; padding: 10px; }
+.duel .dpick button b { font-size: 15px; }
+@media (max-width: 520px) { .duel .dpick { grid-template-columns: 1fr; } .duel .dpick button { min-height: 0; } }
+.duel .drow { display: flex; gap: 8px; } .duel .drow button { flex: 1; } .duel button.big { min-height: 56px; font-size: 18px; }
+.duel .dres { font-size: 17px; font-weight: 700; }
+.duel .dwp { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; } .duel .dwp b { font-family: var(--font-display); font-size: 20px; }
+.duel .dlog { margin: 0; padding-left: 18px; font-size: 13px; }
+.livedock .r button.flowbtn { flex: 1.4; }
