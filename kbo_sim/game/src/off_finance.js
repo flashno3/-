@@ -115,7 +115,7 @@
       const op = v.op + div + bonus - prize, rank = st.find(x => x.team === t).rank, inPS = S.post && S.post.seeds.includes(t);
       let d = champ ? 12 : (ps && ps.runnerUp === t) ? 6 : inPS ? 3 : rank > 7 ? -6 : -3;
       if (t === S.userTeam && d < 0 && this.rebuildOn && this.rebuildOn()) { if (this._rbNote) this._rbNote('fin', d); d = -1; }   // 리빌딩 계약 기간: 하위권 순위 감점을 −1로(rebuild.js)
-      d += op >= 0 ? 2 : (-op > f.lastRev * LOSS * (0.5 + f.trust / 100) ? -6 : -1);
+      d += this._finTrustRule ? this._finTrustRule(t, f, op, v, div, bonus) : (op >= 0 ? 2 : (-op > f.lastRev * LOSS * (0.5 + f.trust / 100) ? -6 : -1));   // 재정 평가: 약정 예산 집행(budget.js), 없으면 예전 손익 구간
       const trust = clamp(Math.round(f.trust + d), 0, 100);
       row.teams[t] = { gate: Math.round(v.gate * 10) / 10, par: f.parAds, other: v.other, bc: v.bc, rev: Math.round((v.rev + div + bonus) * 10) / 10, ps: Math.round(div * 10) / 10, bonus: Math.round(bonus * 10) / 10, prize: Math.round(prize * 10) / 10, pay: Math.round(v.pay * 10) / 10, opex: f.opex, cbt: Math.round(v.cbt * 100) / 100, op: Math.round(op * 10) / 10, att: v.att, trust, dTrust: trust - f.trust, rank };
       f.lastRev = v.rev - (f.evRev || 0); f.trust = trust; f.evRev = 0; f.evCost = 0; f.payCut = 0; f.attMult = 1; if (f.fl !== undefined && f.fl < 100) f.fl = Math.min(100, Math.round((f.fl + (100 - f.fl) * 0.25 + (champ ? 3 : 0)) * 10) / 10); f.promo = null;   // 팬 충성도 지수는 해마다 격차의 25%씩(우승 시 +3) 회복

@@ -76,7 +76,7 @@
     const gs = this.goalStatus(), f = S.fin.teams[t], res = []; let d = 0;
     if (gs) {
       const r = gs.rank; const rd = r.goal - r.cur; let dr = rd >= 2 ? 5 : rd >= 0 ? 3 : rd <= -3 ? -3 : 0; const rbOn = this.rebuildOn && this.rebuildOn(); if (rbOn) dr = 0; res.push({ k: 'rank', label: rbOn ? `순위 평가 유예(리빌딩 계약)` : `순위 목표 ${r.goal}위 이내`, got: `${r.cur}위`, ok: rbOn ? null : rd >= 0, d: dr }); d += dr;
-      const pr = this._lastOp !== undefined ? this._lastOp : gs.profit.cur; const okp = pr >= gs.profit.goal; res.push({ k: 'profit', label: `손익 ${gs.profit.goal.toFixed(1)}억 이상`, got: `${pr >= 0 ? '+' : ''}${pr.toFixed(1)}억`, ok: okp, d: 0 });
+      const pr = this._lastOp !== undefined ? this._lastOp : gs.profit.cur, be = this._finEv && this._finEv[t]; if (be) res.push({ k: 'profit', label: '약정 예산 안에서 운영(재정 평가는 시즌 정산에 반영)', got: be.over > 0 ? `${be.over.toFixed(1)}억 초과` : `여유 ${(-be.over).toFixed(1)}억`, ok: be.over <= 0, d: 0 }); else { const okp = pr >= gs.profit.goal; res.push({ k: 'profit', label: `손익 ${gs.profit.goal.toFixed(1)}억 이상`, got: `${pr >= 0 ? '+' : ''}${pr.toFixed(1)}억`, ok: okp, d: 0 }); }
       const dy = gs.youth.ok ? 2 : 0; res.push({ k: 'youth', label: `25세 이하 ${gs.youth.goal}명 이상 출전(100타석·50이닝)`, got: `${gs.youth.cur}명`, ok: gs.youth.ok, d: dy }); d += dy;
       if (this._rbEval) d += this._rbEval(res);   // 리빌딩 계약: 육성 평가·연봉 조건·최종 평가(rebuild.js)
       f.trust = clamp(Math.round((f.trust + d) * 10) / 10, 0, 100);

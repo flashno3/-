@@ -721,7 +721,7 @@
         ${row('= FA 여유자금', `<span class="${room >= 0 ? 'pos' : 'neg'}">${room >= 0 ? '+' : ''}${f1(room)}억</span>`, '영입 가능액 · 부족하면 이사회 설득(확률은 신뢰도에 비례)')}
       </tbody></table></div>
       <div class="small" style="margin-top:6px"><b class="${tier[1]}">신뢰도 ${tier[0]}</b> — ${tier[2]}</div>
-      <div class="small muted" style="margin-top:4px">시즌 종료 시 신뢰도 변화: 우승 +12 · 준우승 +6 · 가을야구 +3 · 하위권 −3~−6 · 흑자 +2 · 큰 적자 −6. 올 시즌 예상 손익 ${v.op >= 0 ? '+' : ''}${f1(v.op)}억(방출·이벤트·상한 초과 기금 반영).</div></div>`;
+      <div class="small muted" style="margin-top:4px">시즌 종료 시 신뢰도 변화: 우승 +12 · 준우승 +6 · 가을야구 +3 · 하위권 −3~−6 · 약정 예산 안 +1 · 초과 −6 · 자체 수입 비중 상승 +1. 올 시즌 예상 손익(참고) ${v.op >= 0 ? '+' : ''}${f1(v.op)}억(방출·이벤트·상한 초과 기금 반영).</div></div>`;
   }
   function econCard() {
     const E = L.econ(), me = L.S.fin && L.S.fin.teams[U()], g = v => (v * 100).toFixed(2).replace(/\.?0+$/, '') + '%';
@@ -730,13 +730,32 @@
       <div class="small muted" style="margin:4px 0">${E.on ? '매 시즌이 끝날 때 다음 시즌의 객단가·수입·비용이 아래 비율로 올라갑니다. 예산(FA 여유자금) 기준 매출에도 확정된 성장분이 더해집니다.' : '꺼져 있어 객단가·광고·MD·운영비·시장 연봉이 매년 그대로입니다(이전 방식).'}${me ? ` 현재 객단가 ${Math.round(me.price * 1e8).toLocaleString()}원.` : ''}</div>
       <div class="tablewrap"><table><thead><tr><th class="l">항목</th><th class="l">가정</th><th class="l">근거</th></tr></thead><tbody>${rows.map(r => `<tr><td class="l">${r[0]}</td><td class="l">${esc(r[1])}</td><td class="l small muted">${esc(r[2])}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
+  /* 예산 약정·집행 평가·자체 수입 비중·추가 지원 요청(투자 심화 1-a) */
+  function budgetCard() {
+    if (!L.budgetPlan) return ''; const S = L.S, b = L.budgetPlan(), K = L.budgetTerms(), f1 = x => (Math.round(x * 10) / 10).toFixed(1), pc = x => (x * 100).toFixed(1) + '%', f = S.fin.teams[U()];
+    const askErr = L.supportAskCheck(), amt = ui.askAmt || Math.max(1, Math.round(b.env * 0.02)), od = L.supportOdds(amt), hist = (f.askHist || []).slice(-3).reverse(), am = L.autonomyMult();
+    return `<div class="card"><div class="row"><h2 style="margin:0">예산 약정과 집행</h2><span class="sp"></span><span class="chip ${b.ok ? 'in' : 'warn'}">${b.ok ? '약정 안' : '약정 초과 예상'}</span></div>
+      <div class="tablewrap" style="margin-top:6px"><table><tbody>
+        <tr><td class="l">자체 수입(입장·중계 분배·MD 등·행사)</td><td>${f1(b.self)}억</td></tr>
+        <tr><td class="l">모기업·계열사 광고·후원 약정${b.parKnown ? '' : ' <span class="small muted">(감사보고서 비중 미확인 구단: 30% 가정)</span>'}</td><td>${f1(b.par)}억</td></tr>
+        <tr><td class="l">이사회 승인 적자 한도(신뢰도 반영)</td><td>${f1(b.allow)}억</td></tr>${b.extra ? `<tr><td class="l">추가 승인 예산</td><td>${f1(b.extra)}억</td></tr>` : ''}
+        <tr class="tot"><td class="l">약정 예산(지출 한도)</td><td><b>${f1(b.env)}억</b></td></tr>
+        <tr><td class="l">예상 지출(선수단·운영비·행사·기금)</td><td>${f1(b.spend)}억</td></tr>
+        <tr><td class="l">여유</td><td class="${b.room >= 0 ? 'pos' : 'neg'}"><b>${b.room >= 0 ? '+' : ''}${f1(b.room)}억</b></td></tr></tbody></table></div>
+      <div class="small" style="margin-top:6px">자체 수입 비중 <b>${pc(b.ratio)}</b> <span class="muted">(시작 ${pc(b.ratio0)} · 지난 시즌 ${pc(b.ratioPrev)})</span> · 투자 재량 예산 배수 <b>×${am.toFixed(2)}</b></div>
+      <div class="small muted">시즌 종료 재정 평가: 약정 안 +${K.inside} · 초과 ${K.over} · 자체 수입 비중이 전년보다 ${Math.round(K.selfStep * 100)}%p 이상 오르면 +${K.selfUp}. 손익의 흑자·적자 여부는 평가하지 않습니다.</div>
+      <div style="margin-top:8px"><b class="small">추가 지원 요청</b> <span class="small muted">(연 1회 · 오프시즌·개막 전)</span>
+        ${askErr ? `<div class="small muted">${esc(askErr)}</div>` : `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px"><label class="small">요청액 <input type="number" min="1" max="${od.max}" step="1" value="${amt}" data-sel="askamt" style="width:70px">억</label><span class="small">승인 확률 <b>${Math.round(od.p * 100)}%</b></span><button class="sm" data-act="supportAsk">요청</button></div><div class="small muted">${od.why.map(esc).join(' · ')} · 최대 ${od.max}억</div>`}
+        ${hist.length ? `<div class="small" style="margin-top:4px">${hist.map(h => `${h.y} · ${h.amt}억 ${h.ok ? '<span class="pos">승인</span>' : '<span class="neg">거절</span>'}(${h.p}%)`).join(' · ')}</div>` : ''}</div>
+      ${moreTip('왜 손익이 아닌 예산 집행인가: KBO 구단의 영업손익은 모기업·계열사 광고·후원 매출 규모에 따라 0 근처로 맞춰지는 구조라 경영 성과 지표로 보기 어렵습니다. 그 이유로 흔히 세무·회계 정책이 거론되지만 구단별로 공식 확인된 사실이 아니라 게임 규칙의 근거로 쓰지 않습니다(해석). 사실로 쓰는 값: 2025 감사보고서의 매출과 특수관계자(모기업·계열사) 매출 비중. 모기업 지원 의지는 데이터로 알 수 없으므로 구단별 차이를 두지 않고, 추가 지원 승인 확률은 게임 안 상태(성적·관중 추세·예산 초과 이력·리빌딩 계약·요청 규모)로만 계산합니다. 자체 수입 비중이 오르면(수익화) 이사회가 투자 재량 예산을 넓혀 줍니다(배수 = 1 + 3 × 시작 대비 변화, 0.7~1.5). 수치는 모두 ⚠ 게임 설정.')}</div>`;
+  }
   function screenFinance() {
     const S = L.S; if (!L.finReady()) return `<div class="card"><h2>재정</h2><div class="small muted">이 저장 데이터에는 재정 정보가 없습니다(예전 버전 저장). 새 게임을 시작하면 구단 재정이 반영됩니다.</div></div>`;
     const f1 = x => (Math.round(x * 10) / 10).toFixed(1), sg = x => (x >= 0 ? '+' : '') + f1(x);
     const rows = TEAMS.map(t => ({ t, f: S.fin.teams[t], v: L.finPreview(t) })).sort((a, b) => b.v.op - a.v.op);
     const me = S.fin.teams[U()], mv = L.finPreview(U()), hist = S.fin.hist.map(h => ({ year: h.year, r: h.teams[U()], ps: h.ps })).reverse();
     const nextCap = me.capchg.filter(c => c[0] >= S.year);
-    return `<div class="kpis"><div class="kpi"><div class="l">예상 영업이익(정규시즌)</div><div class="v ${mv.op >= 0 ? 'pos' : 'neg'}">${sg(mv.op)}억</div></div><div class="kpi"><div class="l">선수단 보수</div><div class="v">${f1(mv.pay)}억</div></div><div class="kpi"><div class="l">FA 여유자금</div><div class="v ${mv.room >= 0 ? '' : 'neg'}">${f1(mv.room)}억</div></div><div class="kpi"><div class="l">이사회 신뢰도</div><div class="v ${mv.trust < 30 ? 'neg' : ''}">${mv.trust}</div></div></div>
+    return `${budgetCard()}<div class="kpis"><div class="kpi"><div class="l">예상 영업이익(참고, 평가 아님)</div><div class="v ${mv.op >= 0 ? 'pos' : 'neg'}">${sg(mv.op)}억</div></div><div class="kpi"><div class="l">선수단 보수</div><div class="v">${f1(mv.pay)}억</div></div><div class="kpi"><div class="l">FA 여유자금</div><div class="v ${mv.room >= 0 ? '' : 'neg'}">${f1(mv.room)}억</div></div><div class="kpi"><div class="l">이사회 신뢰도</div><div class="v ${mv.trust < 30 ? 'neg' : ''}">${mv.trust}</div></div></div>
     ${finImpactCard()}
     ${fanCard()}
     ${monthCard(me, mv)}
@@ -2473,7 +2492,7 @@
     ['능력치 등급 S≥75', '등급 S≥75 · A≥65 · B≥55 · C≥45 · D≥35 · 굵은 등급 = 전문 분야 · 능력치는 가상 값 ⚠'],
     ['수입 = 입장', t => `수입 = 입장 + 모기업 후원 + 중계권${pick(t, /구단당 (\d+억)/) ? '(' + pick(t, /구단당 (\d+억)/) + ')' : ''} + MD · 비용 = 보수 + 운영비 + 기금`],
     ['† 두산은', '† 구단마다 공시 방식이 달라 일부 항목은 추정 분류입니다'],
-    ['* 모기업 지원 의존도', t => `* 모기업 지원 의존도: 10개 구단 합산 약 ${pick(t, /합산 약 (\d+%)/)} (구단별 비율은 자세히)`],
+    ['* 모기업 지원 의존도', t => `* 모기업·계열사 광고·후원 수입 비중: 10개 구단 합산 약 ${pick(t, /합산 약 (\d+%)/)} (구단별 비율은 자세히)`],
     ['포스트시즌: 입장수입', '포스트시즌 배당: 입장수입에서 운영비를 뺀 재원을 순위별로 분배 · 우승 시 모기업 보너스(포상 비율 가정)'],
     ['켜면 관심 목록과 상관없이', '켜면 아래 분류 전체를 매주 자동 관찰합니다(유망·불확실한 후보부터, 스카우트끼리 분산)'],
     ['시즌이 끝나면 외국인 선수 시장', t => `시즌 뒤 외국인 시장에 나올 가상 후보 · 관찰하면 진짜 가치를 미리 압니다${pick(t, /(관심 \d+명 · 주간 관찰 \d+건)/) ? ' · ' + pick(t, /(관심 \d+명 · 주간 관찰 \d+건)/) : ''}`, /^\d{4} 시즌이 끝나면 외국인/],
@@ -2495,7 +2514,7 @@
     ['실제 효과(제공 자료)', '실제 효과(제공 자료): 부상 복귀 단축 · 콜업 적응 · 3~5년 뒤 육성 효과'],
     ['드래프트가 끝나면 스카우트가', '드래프트 뒤 추정 정확도 정산(평균 오차 ≤7 우수 · ≤10 보통, 기준 가정 ⚠)'],
     ['부상자는 1군에 등록할 수 없습니다', '부상자는 1군 등록 불가 · 복귀일이 지나면 2군 대기 → 직접 1군 등록'],
-    ['시즌 종료 시 신뢰도 변화', t => `신뢰도: 우승 +12 · 가을야구 +3 · 하위권 −3~−6 · 흑자 +2${pick(t, /(예상 손익 [+−-]?[\d.]+억)/) ? ' · ' + pick(t, /(예상 손익 [+−-]?[\d.]+억)/) : ''}`],
+    ['시즌 종료 시 신뢰도 변화', t => `신뢰도: 우승 +12 · 가을야구 +3 · 하위권 −3~−6 · 약정 예산 안 +1·초과 −6${pick(t, /(예상 손익 [+−-]?[\d.]+억)/) ? ' · ' + pick(t, /(예상 손익 [+−-]?[\d.]+억)/) : ''}`],
     ['기본 50에서 시작합니다', '62 이상이면 전원 컨디션 +1 · 35 이하면 −1 (임계값 가정 ⚠)'],
     ['장기 목표', t => `장기 목표 ${(t.match(/\d+년 안에/g) || []).length}개 중 선택 · 달성 시 신뢰도·평판 보상, 실패 시 감점(조건은 자세히)`, /^\d+년 안에 .*달성 시 이사회 신뢰도/],
     ['훈련은 시즌 중 매일 누적', '훈련은 매일 쌓여 연말 성장에 곱해집니다 · 집중 능력이 더 빨리 성장 · 언제든 변경 가능'],
@@ -2646,6 +2665,7 @@
     go(a) { if (a === 'farm') { ui.rf.f = 'res'; ui.rmore = {}; a = 'roster'; } ui.sel = null; ui.last = ui.last || {}; const gg = GROUPS.find(x => x[2].includes(a)); if (gg) ui.last[gg[0]] = a; ui.screen = a; ui.modal = null; render(); window.scrollTo(0, 0); },
     reelGo(a) { const w = document.querySelector('.reelw'); if (w) w.scrollBy({ left: (+a) * w.clientWidth * 0.9, behavior: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
     gmToggle(a) { L.setGm(a, !L.gmOn(a)); autosave(); render(); },
+    supportAsk() { const a = +(ui.askAmt || 0) || Math.max(1, Math.round(L.budgetPlan().env * 0.02)); const r = L.supportAsk(a); toast(r.msg); autosave(); render(); },
     eraToggle() { L.setEraOn(!L.era().on); autosave(); render(); },
     rbSign(a) { const e = L.signRebuild(+a); if (e) return toast(e); toast(`${a}년 리빌딩 계약을 맺었습니다.`); autosave(); render(); },
     rbEnd() { if (!ui.rbEndAsk) { ui.rbEndAsk = true; render(); return toast('한 번 더 누르면 계약을 중도 종료합니다(이사회 신뢰도 −3).'); } ui.rbEndAsk = false; const e = L.endRebuild(); if (e) return toast(e); autosave(); render(); },
@@ -2942,6 +2962,7 @@
     if (['lpl', 'lpos', 'pslot'].includes(sel)) L.pushUndo('편성 변경');
     const set = L.team(U()).set;
     if (sel === 'rsort') { ui.rf.s = el.value; render(); }
+    else if (sel === 'askamt') { ui.askAmt = Math.max(1, +el.value || 1); render(); }
     else if (sel === 'recyear') { ui.rec.year = el.value ? +el.value : null; ui.rec.n = 50; render(); }
     else if (sel === 'recteam') { ui.rec.team = el.value; ui.rec.n = 50; render(); }
     else if (sel === 'ttteam') { ui.trade.team = el.value; ui.trade.get.clear(); render(); }

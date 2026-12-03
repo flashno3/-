@@ -103,9 +103,9 @@
     return rows.map(r => Object.assign(r, { n: PROJ[r.k].n, icon: PROJ[r.k].icon }));
   };
   /* 착공의 기회비용: 올해 손익 감소 → 시즌 말 이사회 신뢰도(흑자·적자 구간) → 내년 허용 적자(=FA 여유자금) 변화 예상 */
-  proto.investImpact = function (k) {   // off_finance.settleFinance 의 손익 구간 규칙 그대로: 흑자 +2 · 적자 −1 · 허용 한도 초과 적자 −6
+  proto.investImpact = function (k) {   // 재정 평가 규칙(budget.js): 약정 예산 안 +1 · 초과 −6 (예전: 흑자 +2 · 적자 −1 · 허용 초과 −6)
     const S = this.S, t = S.userTeam, P = PROJ[k], lv = this.investLv(k); if (!P || lv >= MAXLV || !this.finReady()) return null; const cost = P.cost[lv], f = S.fin.teams[t], pv = this.finPreview(t), op0 = pv.op, op1 = op0 - cost, allow = this.finAllowed(t);
-    const td = op => op >= 0 ? 2 : (-op > allow ? -6 : -1), d0 = td(op0), d1 = td(op1), per = allow / (0.5 + f.trust / 100) / 100;   // 신뢰도 1점당 허용 적자(= FA 여유자금) 변화
+    const ex = f.boardExtra || 0, td = this._finTrustRule ? (op => op + allow + ex >= 0 ? 1 : -6) : (op => op >= 0 ? 2 : (-op > allow ? -6 : -1)), d0 = td(op0), d1 = td(op1), per = allow / (0.5 + f.trust / 100) / 100;   // 신뢰도 1점당 허용 적자(= FA 여유자금) 변화
     return { cost, op0: r1(op0), op1: r1(op1), trust0: d0, trust1: d1, fa: r1((d1 - d0) * per), upkeep: r1(cost * UPKEEP) };
   };   // 다른 구단으로 옮기면 투자 기록은 이전 구단 것이라 초기화
 
