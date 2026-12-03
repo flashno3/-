@@ -15,7 +15,7 @@ ok(ko('정철원')[0].team === 'Heroes' && ko('임지열')[0].team === 'Giants',
 ok(ko('이지강', p => p.team === 'Twins').length === 1, '이지강 LG 추가');
 // 3) 보류 선수는 원소속 유지(시작 시점, 국내): 게임에 있는 보류 선수 중 다른 구단·시장에 있는 선수 없음
 const dom = new Set(); for (const [t, pos, nm, note] of R) if (!note || /^\d{4}/.test(note) || note === 'FA') dom.add(t + '|' + nm);
-let miss = 0; for (const k of dom) { const [t, nm] = k.split('|'); const ps = ko(nm, p => !p.foreign); if (!ps.length) continue; if (!ps.some(p => p.team === t || (p.team === 'MIL' && p.milTeam === t))) { miss++; console.log('  보류 선수 원소속 아님:', nm, t, ps.map(p => p.team).join('/')); } }
+let miss = 0; for (const k of dom) { const [t, nm] = k.split('|'); const ps = ko(nm, p => !p.foreign && !(S.compLog || []).some(x => x.pid === p.id)); if (!ps.length) continue;   /* 게임 안 FA 보상으로 옮긴 선수 제외 */ if (!ps.some(p => p.team === t || (p.team === 'MIL' && p.milTeam === t))) { miss++; console.log('  보류 선수 원소속 아님:', nm, t, ps.map(p => p.team).join('/')); } }
 ok(miss <= 2, '보류 선수 원소속 유지(동명이인 예외 ≤2) ' + miss);
 // 4) FA 시장 한 바퀴 뒤에도 원소속 복귀 없음, 사용자 구단은 영입 불가 메시지
 L.faAdvance(75); L.closeFA(); for (const p of Object.values(S.players)) if (p.resv27 === 'out' && p.noReturn) ok(p.team !== p.noReturn.t, `${p.ko} 시장 마감 뒤에도 원소속(${p.noReturn.t}) 아님 → ${p.team}`);
