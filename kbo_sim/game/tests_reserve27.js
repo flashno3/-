@@ -21,4 +21,10 @@ ok(miss <= 2, '보류 선수 원소속 유지(동명이인 예외 ≤2) ' + miss
 L.faAdvance(75); L.closeFA(); for (const p of Object.values(S.players)) if (p.resv27 === 'out' && p.noReturn) ok(p.team !== p.noReturn.t, `${p.ko} 시장 마감 뒤에도 원소속(${p.noReturn.t}) 아님 → ${p.team}`);
 const M = League.create(base, 'Bears', 5), sp = Object.values(M.S.players).find(p => p.ko === '손아섭'); ok(/보류선수 명단에서 제외/.test(M.signFA(sp.id) || ''), '사용자 구단: 제외 선수 재영입 불가');
 { const I = League.create(base, 'Lions', 3).integrity(); ok(I.errors.length === 0, '시작 정합성 ' + JSON.stringify(I.errors.slice(0, 2))); }
+// 5) 구자욱 FA 이적(SSG 공식 발표 2026-12-03): SSG 소속·8년 308억(계약금 150·연봉 연 16.1억)·외부 FA 1명·보상 = 2026 연봉 5억 기준(게임 규칙 처리, 실제 결정 전 표시)
+{ for (const ut of ['Bears', 'Lions']) { const K = League.create(base, ut, 5), KS = K.S, g = Object.values(KS.players).find(p => p.ko === '구자욱'), c = g.contract;
+    ok(g.team === 'Landers' && c.years === 8 && c.total === 308 && c.bonus === 150 && Math.abs(c.salary - 16.12) < 0.01, `${ut}: 구자욱 SSG 8년 308억 ${JSON.stringify(c)}`);
+    ok(K._faCount('Landers') === 1, 'SSG 외부 FA 영입 1명'); const lg = (KS.compLog || []).find(x => x.id === g.id); ok(lg && lg.from === 'Lions' && lg.to === 'Landers', '보상 기록');
+    if (ut === 'Lions') ok(lg.pending && K.eventsOpen().some(e => e.type === 'comp'), '삼성 감독이면 보상 직접 선택'); else ok(/보상금 10\.0억/.test(lg.text), '보상금 = 2026 연봉 5억 × 200% ' + lg.text);
+    ok((KS.news || []).some(x => /구자욱/.test(x.text) && /실제 결정 전/.test(x.text)), '실제 결정 전 표시'); } }
 console.log('reserve27 tests ok', n);

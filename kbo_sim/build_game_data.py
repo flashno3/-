@@ -867,7 +867,11 @@ def load_faclass():
     f=D+'game/data/fa_class_2027.csv'
     if not os.path.exists(f): return []
     TMC={'한화':'Eagles','LG':'Twins','SSG':'Landers','두산':'Bears','키움':'Heroes','KT':'Wiz','NC':'Dinos','롯데':'Giants','삼성':'Lions','KIA':'Tigers'}
-    return [dict(team=TMC[r['팀']],name=r['선수명'],type='P' if r['포지션']=='투수' else 'B',pos=r['포지션'],signed=r['상태']=='계약',note=r['계약']) for r in csv.DictReader(open(f,encoding='utf-8-sig'))]
+    out=[]
+    for r in csv.DictReader(open(f,encoding='utf-8-sig')):
+        to=TMC.get((r['계약'] or '').split(' ')[0])   # 계약 칸이 '구단 …'으로 시작하면 이적 계약(예: 'SSG 8년 308억(이적)')
+        out.append(dict(team=TMC[r['팀']],name=r['선수명'],type='P' if r['포지션']=='투수' else 'B',pos=r['포지션'],signed=r['상태']=='계약',note=r['계약'],to=to if to and to!=TMC[r['팀']] else None))
+    return out
 FACLASS=load_faclass()
 # 2025 구단 재무(감사보고서·언론 보도 종합, finance_2025.csv) + 2026 평균 관중·구장 수용인원 → 입장 수입 모델의 입력
 def load_finance():

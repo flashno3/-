@@ -93,6 +93,15 @@
     if (out.length) news(this, `KBO 2027년 보류선수 명단(11월 30일 공시): 보류 제외 국내 선수 ${out.length}명이 자유계약 신분으로 시장에 나왔습니다 — ${out.slice(0, 6).map(p => p.ko).join('·')}${out.length > 6 ? ' 외' : ''}`);
     return out.length;
   };
+  /* 개막 전 실제 FA 이적(데이터)의 보상: 외부 FA 영입 수에 넣고, 원소속 구단이 게임 규칙대로 보상을 고른다(감독 구단이면 직접 선택).
+   *  실제 보상 결정은 아직 나오지 않았으므로 소식에 '실제 결정 전 — 게임 진행'으로 표시 */
+  proto._processPendComp = function () {
+    const S = this.S, list = S.pendComp || []; S.pendComp = [];
+    for (const x of list) { const p = S.players[x.id]; if (!p || p.team !== x.to) continue; this._faCount(x.to, 1);
+      news(this, `FA 이적(실제 계약): ${p.ko} ${KO0[x.from]}→${KO0[x.to]} — 보상(${x.grade}등급 기준)은 실제 결정 전이라 게임 규칙으로 진행합니다.`);
+      try { this._compensate(x.to, p, { grade: x.grade, prev: x.prev, from: x.from }); } catch (e) { /* 진행 우선 */ } }
+  };
+  { const oc = LG.OFFC.League.create; LG.OFFC.League.create = function () { const L = oc.apply(this, arguments); try { L._processPendComp(); } catch (e) { /* 진행 우선 */ } return L; }; }
   /* 외국인 슬롯: 팀당 일반 3명(같은 포지션 3명 불가) + 아시아쿼터 1명. 넘치는 선수는 시장(자유계약)으로 */
   proto.foreignOf = function (t) { return this.players(t).filter(p => p.foreign); };
   proto.foreignOK = function (t, p) {
@@ -266,13 +275,14 @@
     if (!list || !list.length) return;
     const S = this.S, ps = [];
     for (const c of list) {
-      const m = Object.values(S.players).filter(p => !p.foreign && p.ko === c.name && p.team === c.team && p.type === c.type).sort((a, b) => (b.reg1 ? 1 : 0) - (a.reg1 ? 1 : 0) || b.age - a.age)[0];
+      const m = Object.values(S.players).filter(p => !p.foreign && p.ko === c.name && (p.team === c.team || (c.to && p.team === c.to && p.moved)) && p.type === c.type).sort((a, b) => (b.reg1 ? 1 : 0) - (a.reg1 ? 1 : 0) || b.age - a.age)[0];
       if (m) ps.push({ c, p: m });
     }
     const old = ps.filter(x => x.p.age >= 38), rest = ps.filter(x => x.p.age < 38).sort((a, b) => this._salAvg(b.p) - this._salAvg(a.p));
     const gr = new Map(); old.forEach(x => gr.set(x.p.id, 'C')); rest.forEach((x, i) => gr.set(x.p.id, i < 6 ? 'A' : i < 16 ? 'B' : 'C'));
     this.S.faClass2027 = ps.map(x => ({ id: x.p.id, grade: gr.get(x.p.id), signed: x.c.signed }));
     for (const { c, p } of ps) {
+      if (c.signed && c.to && p.team === c.to) { (S.pendComp = S.pendComp || []).push({ to: c.to, id: p.id, grade: gr.get(p.id), prev: p.sal26 !== undefined ? p.sal26 : (p.sal || p.contract.salary), from: c.team });   /* 보상 기준 = 2026 공시 연봉 */ continue; }   /* 개막 전 실제 이적 계약(예: 구자욱 삼성→SSG): 보상은 실제 결정 전이라 게임 시작 직후 게임 규칙으로 */
       if (c.signed) continue;   // 이미 재계약(FA 계약 CSV 반영)
       p.fa.svc = Math.max(p.fa.svc, this.faReq(p)); p.fa.est = false;
       S.teams[p.team].ids = S.teams[p.team].ids.filter(x => x !== p.id);
