@@ -1019,6 +1019,13 @@ for p in players:
     if p.get('no') not in (None,''): p['noT']=p['team']   # 등번호는 그 번호를 받은 구단에서만 유효(이적하면 새 번호 발표 전까지 미정)
 for p in players:   # 2027 FA 이적 적용(자료 매칭 뒤): 새 구단 등번호는 공식 발표 전 → 미정(노출 번호는 원소속 번호였음)
     if p.get('faTo'): p['team']=p.pop('faTo'); p['moved']=True; p['noPrev']=p.get('no'); p['no']=None; p.pop('noT',None)
+# 사용자 확인 등번호(공식 발표 자료 미보관): 구자욱 SSG No.5(2026-12-03 사용자 지시). 같은 구단에서 그 번호를 쓰던 선수는 번호를 비우고 게임이 빈 번호를 배정(가상, 실제 변경 번호 아님 ⚠)
+USER_NO=[('구자욱','Landers','B','5')]
+for ko,tm,ty,no in USER_NO:
+    c=[p for p in players if p['ko']==ko and p['team']==tm and p['type']==ty]; assert len(c)==1,(ko,tm,len(c)); q=c[0]
+    for o in players:
+        if o is not q and o['team']==tm and str(o.get('no'))==no: o['noPrev']=o['no']; o['no']=None; o.pop('noT',None); o['noGame']=True; o['noBump']=ko
+    q['no']=no; q['noT']=tm; q['noUser']=True; q.pop('noPrev',None)
 RSV=load_reserve27(players)   # 모든 자료 매칭(등록·통산·수비 등은 이름+구단 기준)과 개명 반영이 끝난 뒤에 구단 이동·추가를 적용
 out={'alltime':ALLTIME,'awards':AWARDS,'schoolHome':SCHOOLHOME,'coaches':COACHES,'finance':FINANCE,'faclass2027':FACLASS,'foreign2027':FOREIGN27,'draft2027':DRAFT,'teams':TEAMS,'players':players,'league_bat':R['league_bat'],'team_def':R['team_def'],'pf':PK['pf_by_team'],
  'fielding':{'lg':F['lg'],'team_avg_range':F['team_avg_range']},
