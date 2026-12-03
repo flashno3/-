@@ -179,6 +179,7 @@
     else if (e.type === 'mission' && this._missionResolve) res = this._missionResolve(e, k);
     else if (e.type === 'feud' && this._feudResolve) res = this._feudResolve(e, k);
     else if (e.type === 'gday' && this._gamedayResolve) res = this._gamedayResolve(e, k);
+    else if (this._evHooks && this._evHooks[e.type]) res = this._evHooks[e.type].call(this, e, k, auto);   /* 장기 모듈(해외 진출 등)이 등록한 이벤트 */
     e.status = 'done'; e.choice = k; e.result = res; e.auto = !!auto; news(this, `${e.title}: ${res}`); this.invalidate();
     return { ok: true, msg: res };
   };
