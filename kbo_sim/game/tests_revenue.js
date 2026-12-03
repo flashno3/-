@@ -3,7 +3,7 @@ const fs = require('fs'), assert = require('assert'); const { League } = require
 const base = JSON.parse(fs.readFileSync(__dirname + '/src/gamedata.json')); let n = 0; const ok = (c, m) => { n++; if (!c) throw new assert.AssertionError({ message: m }); };
 const mk = t => League.create(base, t, 1);
 // 1) 투자 안 하면 이전과 같다
-{ const L = mk('Eagles'), t = 'Eagles', v = L.finPreview(t); ok(!v.mdInv && L.investSeat().p === 0 && L.investMDRate() === 0, '기본 0'); ok(L.investProjects().seat && L.investProjects().md && L.investRows().length === 7, '프로젝트 7개'); }
+{ const L = mk('Eagles'), t = 'Eagles', v = L.finPreview(t); ok(!v.mdInv && L.investSeat().p === 0 && L.investMDRate() === 0, '기본 0'); ok(L.investProjects().seat && L.investProjects().md && L.investRows().length === 8, '프로젝트 8개'); }
 // 2) 좌석: 객단가↑·좌석↓, MD: 사업 수입↑, AI 구단 영향 없음
 { const L = mk('Eagles'), t = 'Eagles', v0 = L.finPreview(t), o0 = L.finPreview('Lions'), cap0 = L.finCap(t); const I = L._inv(true); I.eff.seat = 3; const v1 = L.finPreview(t);
   ok(L.finCap(t) < cap0 && v1.gate > v0.gate, `좌석 3단계: 좌석 ${cap0}→${L.finCap(t)}, 입장 ${v0.gate.toFixed(1)}→${v1.gate.toFixed(1)}`); ok(L.finPreview('Lions').gate === o0.gate, 'AI 구단 영향 없음');

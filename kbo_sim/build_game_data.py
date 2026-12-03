@@ -1027,7 +1027,20 @@ for ko,tm,ty,no in USER_NO:
         if o is not q and o['team']==tm and str(o.get('no'))==no: o['noPrev']=o['no']; o['no']=None; o.pop('noT',None); o['noGame']=True; o['noBump']=ko
     q['no']=no; q['noT']=tm; q['noUser']=True; q.pop('noPrev',None)
 RSV=load_reserve27(players)   # 모든 자료 매칭(등록·통산·수비 등은 이름+구단 기준)과 개명 반영이 끝난 뒤에 구단 이동·추가를 적용
-out={'alltime':ALLTIME,'awards':AWARDS,'schoolHome':SCHOOLHOME,'coaches':COACHES,'finance':FINANCE,'faclass2027':FACLASS,'foreign2027':FOREIGN27,'draft2027':DRAFT,'teams':TEAMS,'players':players,'league_bat':R['league_bat'],'team_def':R['team_def'],'pf':PK['pf_by_team'],
+def load_stadium():   # 구장 소유·사용권·분담·대관 수익권·일정(보도 기준, 미확인 칸은 빈 값 → 게임 규칙에 쓰지 않음)
+    import csv
+    f=D+'game/data/stadium_rights_2026.csv'
+    if not os.path.exists(f): return {}
+    TM={'삼성':'Lions','NC':'Dinos','한화':'Eagles','KIA':'Tigers','LG':'Twins','두산':'Bears','키움':'Heroes','롯데':'Giants','SSG':'Landers','KT':'Wiz'}
+    iv=lambda x: int(x) if x.strip() else None
+    out={}
+    for r in csv.DictReader(l for l in open(f,encoding='utf-8') if not l.startswith('#')):
+        assert r['구단'] in TM,(r['구단'])
+        out[TM[r['구단']]]=dict(park=r['구장'],owner=r['소유'],op=r['운영형태'],from_=iv(r['사용권_시작']),to=iv(r['사용권_종료']),burden=iv(r['구단부담_억']),total=iv(r['총사업비_억']),event=r['대관수익권'],name=r['명칭'],plan=r['일정'],status=r['확인상태'],src=r['근거'])
+    assert len(out)==10
+    return out
+STADIUM26=load_stadium()
+out={'stadium2026':STADIUM26,'alltime':ALLTIME,'awards':AWARDS,'schoolHome':SCHOOLHOME,'coaches':COACHES,'finance':FINANCE,'faclass2027':FACLASS,'foreign2027':FOREIGN27,'draft2027':DRAFT,'teams':TEAMS,'players':players,'league_bat':R['league_bat'],'team_def':R['team_def'],'pf':PK['pf_by_team'],
  'fielding':{'lg':F['lg'],'team_avg_range':F['team_avg_range']},
  'scale':{'B':scale(regB,['k','bb','hr','babip','xbh','sba'],lambda r:r['PA']),'P':scale(regP,['k','bb','hr','babip'],lambda r:r['TBF'])}}
 os.makedirs(D+'game/src',exist_ok=True)

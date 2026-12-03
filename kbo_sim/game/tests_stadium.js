@@ -1,29 +1,36 @@
-/* 구장 계획(사용자 제공 자료): 잠실 임시 이전 이원화·청라돔 객단가·한화 증축·수용량 갱신 */
-const fs=require('fs'),assert=require('assert');const {League}=require(__dirname+'/src/league.js');require(__dirname+'/src/offseason.js');
-const base=JSON.parse(fs.readFileSync(__dirname+'/src/gamedata.json'));let n=0;const ok=(c,m)=>{n++;if(!c)throw new assert.AssertionError({message:m})};
-const L=League.create(base,'Lions',5),S=L.S;
-// 수용량(공식 판매 좌석)
-const CAP={Lions:24000,Giants:23200,Tigers:20500,Wiz:18700,Dinos:17891,Heroes:16000,Landers:23000,Eagles:17000,Twins:23750,Bears:23750};
-for(const t of Object.keys(CAP))ok(S.fin.teams[t].cap===CAP[t],`수용량 ${t} ${S.fin.teams[t].cap}`);
-ok(JSON.stringify(S.fin.teams.Eagles.capchg)==='[[2028,20000]]','한화 2028 증축 20,000');ok(JSON.stringify(S.fin.teams.Twins.capchg)==='[[2027,18000],[2032,30673]]'&&JSON.stringify(S.fin.teams.Bears.capchg)==='[[2027,18000],[2032,30673]]','잠실 18,000 → 2032 잠실돔 30,673');
-// 연도별 수용량·이원화 범위
-for(const [y,cap,tier] of [[2027,18000,true],[2031,18000,true],[2032,30673,false],[2040,30673,false]]){S.year=y;for(const t of ['Twins','Bears']){ok(L.finCap(t)===cap,`${t} ${y} 정규 수용량 ${L.finCap(t)}`);ok(!!L.finTier(t)===tier,`${t} ${y} 이원화 ${tier}`)}}
-S.year=2030;ok(L.finCapPS('Twins')===30000&&L.finCapPS('Bears')===30000,'잠실 포스트시즌 3층 개방 30,000');ok(L.finCapPS('Lions')===24000&&L.finCapPS('Eagles')===20000,'다른 구단 포스트시즌은 일반 수용량(한화 2028 증축 반영)');S.year=2032;ok(L.finCapPS('Twins')===30673,'2032 이후는 잠실돔 수용량');
-S.year=2027;ok(L.finCapPS('Twins')===30000,'2027 포스트시즌');
-// 객단가 배율
-for(const [t,y,m] of [['Twins',2027,1.12],['Twins',2031,1.12],['Twins',2032,1],['Bears',2029,1.12],['Landers',2027,1],['Landers',2028,1.15],['Landers',2035,1.15],['Lions',2030,1],['Eagles',2028,1]]){S.year=y;ok(Math.abs(L.finPriceMult(t)-m)<1e-12,`객단가 ${t} ${y}`)}
-// 빅매치: 잠실 라이벌전 + 홈 개막전 + 어린이날 홈경기, 일반 경기는 아님
-S.year=2027;const day5=(()=>{for(let d=0;d<S.schedule.length;d++){const dt=L.dateOf(d);if(dt.getUTCMonth()===4&&dt.getUTCDate()===5)return d}return -1})();
-ok(L.isBigMatch('Twins','Bears')&&L.isBigMatch('Bears','Twins'),'라이벌전은 빅매치');{const f=S.fin.teams.Twins,g0=f.games;f.games=5;ok(!L.isBigMatch('Twins','Lions')&&!L.isBigMatch('Lions','Twins'),'일반 경기·다른 구단 홈은 빅매치 아님');f.games=0;ok(L.isBigMatch('Twins','Lions'),'홈 개막전(그 팀의 첫 홈경기)은 빅매치');ok(!L.isBigMatch('Lions','Twins'),'다른 구단의 개막전은 아님');f.games=g0}
-if(day5>=0){const f=S.fin.teams.Twins,g0=f.games;f.games=7;S.day=day5;ok(L.isBigMatch('Twins','Lions')&&!L.isBigMatch('Lions','Twins'),'어린이날 잠실 홈경기는 빅매치(다른 구단은 아님)');S.day=0;f.games=g0}
-S.year=2032;ok(!L.isBigMatch('Twins','Bears'),'2032 이후에는 이원화 없음');S.year=2027;
-// 관중 상한: 일반 13,000, 빅매치는 24,000까지(수요가 충분할 때)
-{const f=S.fin.teams.Twins;{const a=L.finAtt('Twins',false);ok(a<=18000&&a>=17000,'일반 경기 18,000 상한(기대 관중) '+a)}const big=L.finAtt('Twins',true);ok(big>18000&&big<=30000,'빅매치는 더 많이(3층 개방) '+big);ok(L.finAtt('Lions',true)===L.finAtt('Lions',false),'이원화 구장이 아니면 빅매치 구분 없음');
- const g=L.finGateAvg('Twins');ok(Math.abs(g-((1-10/72)*L.finAtt('Twins',false)+10/72*big)*f.price*f.pm*1.12)<1e-9,'예상 평균 입장 수입(이원화 가중)');ok(Math.abs(L.finGateAvg('Lions')-L.finAtt('Lions')*S.fin.teams.Lions.price*S.fin.teams.Lions.pm)<1e-12,'다른 구단은 기존 식 그대로');}
-// 시즌 시뮬레이션: 잠실 구단 입장 수입이 정규 18,000 상한·객단가 1.12 배율로 누적, 다른 구단은 그대로
-{const A=League.create(base,'Lions',5);A.faAdvance(75);A.closeFA();A.advance(300,false);const fa=A.S.fin.teams;
- for(const t of ['Twins','Bears']){const f=fa[t];ok(f.games>=60,'홈경기 수 '+f.games);const per=f.gate/f.games/(f.price*f.pm*1.12);ok(per<=30000&&per>=15000,`${t} 홈경기 평균 관중 ${Math.round(per)} (18,000 상한 + 빅매치 소수)`);ok(per>17000&&per<22500,`${t} 대부분 18,000 근처 ${Math.round(per)}`)}
- const perL=fa.Lions.gate/fa.Lions.games/(fa.Lions.price*fa.Lions.pm);ok(perL>20000&&perL<=24000,'삼성은 24,000 이내 '+Math.round(perL));
- const P=A.startPostseason();ok(Array.isArray(P.seeds),'포스트시즌');}
-// 이전 버전 대비: 같은 시드 1시즌 순위는 재정 데이터와 무관하게 동일(재정은 시즌 중 경기 결과에 영향이 없다)
-console.log('stadium tests ok '+n);
+/* 구장(로드맵 S1~S5): 실제 자료 연결 · 일정 연동 차단 · 지자체 협의 · 공사·완공 · 사용권 갱신·만료 · 대관 시설 잠금 */
+const fs = require('fs'), assert = require('assert'); const { League } = require(__dirname + '/src/league.js'); require(__dirname + '/src/offseason.js');
+const base = JSON.parse(fs.readFileSync(__dirname + '/src/gamedata.json')); let n = 0; const ok = (c, m) => { n++; if (!c) throw new assert.AssertionError({ message: m }); };
+const toOff = L => { const S = L.S; L.advance(300, false); const P = L.startPostseason(); let k = 0; while (!P.done && k++ < 100) { if (L.userInPost()) { const c = L.startUserPostGame(); c.live.playToEnd(); L.finishUserPostGame(c); } else L.simPostGame(); } L.startOffseason(); };
+const toNext = L => { L.finishContracts(); L.buildDraft(); L.draftAutoRest(); L.finishDraft(); L.finishFA(); L.startNewSeason(); };
+// 1) 자료: 10개 구장, 확인된 사용권만 규칙에
+{ const L = League.create(base, 'Lions', 1), S = L.S; ok(Object.keys(S.stadRef).length === 10, '구장 자료 10개'); ok(L.stadRef('Lions').to === 2040 && L.stadRef('Dinos').to === 2044 && L.stadRef('Eagles').to === 2049 && L.stadRef('Tigers').to === null, '사용권 종료: 확인된 3개만(KIA 기산점 불명)');
+  ok(S.stad.Lions.rights && S.stad.Lions.rights.to === 2040 && !S.stad.Tigers.rights, '사용권 상태'); ok(L.stadRef('Eagles').owner === '대전시' && Object.values(S.stadRef).every(r => /시|공단/.test(r.owner)), '모두 지자체 소유'); }
+// 2) 일정 연동(S5): 돔·임시 구장·이전·재건축·예정 증축 전에는 협의 불가, 시즌 중 불가
+{ const L = League.create(base, 'Lions', 1); for (const t of ['Heroes', 'Twins', 'Bears', 'Landers', 'Giants']) ok(!!L.stadBlock(t), t + ' 차단: ' + L.stadBlock(t)); ok(/2028년 20,000석/.test(L.stadBlock('Eagles')), '한화 2028 증축 전 차단 ' + L.stadBlock('Eagles')); ok(/오프시즌/.test(L.stadBlock('Lions')), '시즌 중 차단'); }
+// 3) 협의·공사·완공(삼성: 점유율 98%)
+{ const L = League.create(base, 'Lions', 2), S = L.S; toOff(L); ok(!L.stadBlock('Lions'), '오프시즌 삼성 협의 가능');
+  const o25 = L.stadOdds(4000, 0.25), o75 = L.stadOdds(4000, 0.75); ok(o75.p > o25.p && o25.occ >= 0.95, `분담이 클수록 승인 쉬움 ${o25.p}→${o75.p}`);
+  const c = L.stadCost(4000, 0.25); ok(Math.abs(c.total - 173.3) < 0.1 && Math.abs(c.club - 43.3) < 0.1 && c.build === 2, '단가: 대전 증축 협약 130억/3000석 ' + JSON.stringify(c));
+  const ev0 = S.fin.teams.Lions.evCost || 0, cap0 = L.finCap('Lions', S.year + 1); let r = null, tries = 0;
+  L.stadOdds = () => ({ p: 0.85, why: [], occ: 1 }); r = L.stadAsk(4000, 0.75); delete L.stadOdds;
+  ok(r.ok && r.win, '승인 ' + r.msg); const P = S.stad.Lions.proj; ok(P && P.open === S.year + 3 && Math.abs((S.fin.teams.Lions.evCost || 0) - ev0 - P.per) < 1e-6, '첫 분담금 다음 시즌 비용');
+  ok(L.finCap('Lions', S.year + 1) === Math.round(cap0 * 0.95) && L.finCap('Lions', S.year + 3) === cap0 + 4000, '공사 중 −5%, 완공 +4000');
+  ok(S.stad.Lions.rights.to === 2050, '분담 50% 이상 → 사용권 10년 연장 ' + S.stad.Lions.rights.to); ok(/공사 중/.test(L.stadBlock('Lions')), '공사 중 재협의 불가');
+  toNext(L); ok(S.stad.Lions.proj && S.stad.Lions.proj.left === 1 && L.finCap('Lions') === Math.round(cap0 * 0.95), '1년차 공사(좌석 −5%)');
+  toOff(L); toNext(L); ok(S.stad.Lions.proj && S.stad.Lions.proj.left === 0, '2년차 분할금 납부'); toOff(L); toNext(L); ok(!S.stad.Lions.proj && S.stad.Lions.add === 4000 && L.finCap('Lions') === cap0 + 4000, '완공 ' + L.finCap('Lions'));
+  const L2 = League.fromJSON(JSON.parse(JSON.stringify(S))); ok(L2.finCap('Lions') === cap0 + 4000 && L2.S.stad.Lions.add === 4000, '저장 후 유지'); }
+// 4) 결렬 → 2시즌 쿨다운
+{ const L = League.create(base, 'Lions', 3), S = L.S; toOff(L); L.stadOdds = () => ({ p: 0, why: [], occ: 1 }); const r = L.stadAsk(2000, 0.25); delete L.stadOdds; ok(r.ok && !r.win && S.stad.Lions.cool === S.year + 3, '결렬 쿨다운'); ok(/다시 협의/.test(L.stadBlock('Lions')), '쿨다운 중 차단'); }
+// 5) 사용권 갱신·만료
+{ const L = League.create(base, 'Lions', 4), S = L.S, R = S.stad.Lions.rights; R.to = S.year + 2; toOff(L); const st = L.rightsStatus(); ok(st.due && st.long > 0 && st.short > st.long, '만료 3시즌 전 협상 ' + JSON.stringify(st));
+  ok(Math.abs(st.long - 500 / 25 * 1.5) < 0.05, '25년 갱신 연 사용료 = 500/25×1.5'); ok(L.rightsDecide('long') === null && R.next.years === 25, '갱신 합의');
+  const opex0 = S.fin.teams.Lions.opex; R.to = S.year; toNext(L); ok(R.to === S.year - 1 + 25 && Math.abs(S.fin.teams.Lions.opex - opex0 - st.long) < 0.05 && !R.lost, '발효: 운영비 +사용료 ' + R.to); }
+{ const L = League.create(base, 'Lions', 5), S = L.S, R = S.stad.Lions.rights; R.to = S.year; toOff(L); L.rightsDecide('decline'); const v0 = L.finPreview('Lions'); toNext(L); ok(R.lost, '거부 → 만료'); const v1 = L.finPreview('Lions'); ok(v1.lostRights > 0, '직영: 기타 수입 감소 ' + v1.lostRights);
+  ok(L.rightsDecide('short') === null && R.next.years === 10, '만료 뒤 재계약 가능'); }
+// 6) AI 구단은 자동 25년 갱신
+{ const L = League.create(base, 'Eagles', 6), S = L.S, R = S.stad.Lions.rights; R.to = S.year + 1; toOff(L); ok(R.next && R.next.years === 25, 'AI 자동 갱신'); }
+// 7) 대관 시설 잠금: 수익권 확인 구단만
+{ const L = League.create(base, 'Twins', 1); ok(/대관을 운영/.test(L.investCheck('event')), 'LG(잠실): 서울시 대관'); const L2 = League.create(base, 'Wiz', 1); ok(/확인되지 않아/.test(L2.investCheck('event')), 'KT: 미확인'); const L3 = League.create(base, 'Eagles', 1); ok(!L3.investLock('event'), '한화: 가능');
+  L3._inv(true).eff.event = 2; const v = L3.finPreview('Eagles'); ok(v.evtInv === 4.3, '대관 수입 2단계 4.3억 ' + v.evtInv); }
+console.log('stadium tests ok', n);

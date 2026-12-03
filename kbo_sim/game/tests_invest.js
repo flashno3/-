@@ -6,7 +6,7 @@ const season=L=>{L.advance(300,false);const P=L.startPostseason();let g=0;while(
 const toNewSeason=L=>{const S=L.S;const off=L.startOffseason();for(const id of off.rep.expiring.slice()){const p=S.players[id];if(!p.foreign&&L.ovr(p)>=48)L.resign(id)}L.finishContracts();L.buildDraft();L.draftAutoRest();L.finishDraft();L.openFAMarket();L.faAdvance(75);L.closeFA();L.startNewSeason()};
 // 1) 기본 상태: 아무 것도 바뀌지 않음
 {const L=mk(5,'Lions',30),S=L.S,t=S.userTeam;ok(!S.invest,'투자 상태 없음');ok(L.investMult('train')===1&&L.investMult('med')===1&&L.investFarm()===0&&L.investSlots()===0&&L.investObs()===0&&L.investFan()===0,'기본 보정은 모두 중립');
- ok(L.scoutLimit()===3,'스카우트 한도 3');const rows=L.investRows();ok(rows.length===7&&rows.every(r=>r.lv===0&&!r.pend&&r.canBuy&&r.cost>=6),'프로젝트 7개(수익형 분리: 팬 경험·좌석·MD)');ok(L.investUpkeep()===0&&L.investSpent()===0,'유지비·지출 0');
+ ok(L.scoutLimit()===3,'스카우트 한도 3');const rows=L.investRows();ok(rows.length===8&&rows.every(r=>r.lv===0&&!r.pend&&r.canBuy&&r.cost>=6),'프로젝트 8개(수익형 분리 + 공연·대관)');ok(L.investUpkeep()===0&&L.investSpent()===0,'유지비·지출 0');
  ok(Math.abs(L.investBudget()-Math.round(0.8*L.finAllowed(t)*10)/10)<1e-9&&L.investBudget()>=10,'예산 = 손실 허용 한도의 80% '+L.investBudget());
  ok(L.integrity().errors.filter(e=>e.code!=='dup-name').length===0,'무결성');}
 // 2) 착공: 비용 계상·예산 차감·중복 불가·효과는 아직 없음
