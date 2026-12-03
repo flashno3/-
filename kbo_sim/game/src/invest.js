@@ -3,7 +3,7 @@
  * 원칙: 투자하지 않으면(기본) 모든 규칙과 결과가 이전과 똑같다. 투자 효과는 기존 장치의 '곱셈 보정'으로만 들어가며 아래 수치는 모두 ⚠ 가정값이다
  * (실제 구단 투자 규모·효과 근거 데이터가 없으므로 게임 균형용 가정).
  *
- *  프로젝트 5개 × 3단계. 한 번에 한 단계씩 착공 → 다음 시즌 개막 때 완공(효과 시작).
+ *  프로젝트 5개 × 5단계(투자 심화 세분화, 2026-12-03). 한 번에 한 단계씩 착공, 분할 착공(⌈비용÷12억⌉ 시즌) → 마지막 분할금 다음 개막 때 완공. 아래 3단계 설명은 이전 체계(참고).
  *   훈련 시설      훈련으로 얻는 성장 보정(_trainEff) ×1.05 / ×1.10 / ×1.15
  *   의무·재활 센터  내 선수 부상 복귀 기간 ×0.95 / ×0.90 / ×0.85(모든 부상 경로), 시즌 중 무작위 부상·재부상 확률 ×0.96 / ×0.92 / ×0.88
  *   스카우팅·데이터  스카우트 고용 한도 +1 / +2 / +2(그리고 3단계는 스카우트 주간 관찰 +1건)
@@ -21,15 +21,23 @@
   const { League, clamp } = LG;
   const proto = League.prototype;
   const r1 = v => Math.round(v * 10) / 10;
-  const MAXLV = 3, UPKEEP = 0.05, BUDGET_K = 0.8;
+  const MAXLV = 5, UPKEEP = 0.05, BUDGET_K = 0.8, INST = 12;   /* 5단계(체감) · 분할 착공: 공사 기간 = ⌈단계 비용 ÷ 12억⌉ 시즌(연 분할금 ≤ 12억) — 투자 심화 1단계 세분화 */
   const PROJ = {
-    train: { n: '훈련 시설', icon: '🏋️', cost: [8, 16, 28], desc: '훈련 센터의 효과를 키웁니다. 훈련으로 얻는 연말 성장 보정이 커집니다. ⚠ 훈련 센터에서 집중 분야를 정해야 효과가 있습니다(기본 훈련만 하면 0).', eff: ['없음', '훈련 효과 ×1.05', '훈련 효과 ×1.10', '훈련 효과 ×1.15'] },
-    med: { n: '의무·재활 센터', icon: '🩺', cost: [8, 16, 28], desc: '전용 재활·치료 시설로 모든 부상(시즌 중 부상·감독 결정·이야기 속 부상)의 복귀 기간을 줄이고, 시즌 중 무작위 부상과 조기 복귀 재부상 확률을 낮춥니다.', eff: ['없음', '복귀 기간 −5% · 부상 확률 −4%', '복귀 기간 −10% · 부상 확률 −8%', '복귀 기간 −15% · 부상 확률 −12%'] },
-    scout: { n: '스카우팅·데이터 센터', icon: '🔭', cost: [8, 16, 28], desc: '스카우트를 더 많이 둘 수 있고, 3단계에서는 스카우트당 주간 관찰이 늘어납니다.', eff: ['없음', '스카우트 한도 +1', '스카우트 한도 +2', '스카우트 한도 +2 · 주간 관찰 +1건'] },
-    farm: { n: '육성 시설(2군·유소년)', icon: '🌱', cost: [8, 16, 28], desc: '경기에 못 나온 젊은 선수의 성장 둔화를 완화합니다. 실제 사례처럼 효과가 늦게 나타납니다(완공 후 1·2년차 0%, 3년차 40%, 4년차 70%, 5년차부터 100%).', eff: ['없음', '출전 비중 +0.04', '출전 비중 +0.08', '출전 비중 +0.12'] },
-    fan: { n: '팬 경험(구장·마케팅)', icon: '🏟️', cost: [10, 20, 34], desc: '시즌 기본 관중을 늘립니다. 구장이 이미 꽉 차 있으면 효과가 줄어듭니다.', eff: ['없음', '기본 관중 +0.7%', '기본 관중 +1.4%', '기본 관중 +2.2%'] },
+    train: { n: '훈련 시설', icon: '🏋️', cost: [6, 10, 16, 24, 34], desc: '훈련 센터의 효과를 키웁니다. 훈련으로 얻는 연말 성장 보정이 커집니다. ⚠ 훈련 센터에서 집중 분야를 정해야 효과가 있습니다(기본 훈련만 하면 0).', eff: null },
+    med: { n: '의무·재활 센터', icon: '🩺', cost: [6, 10, 16, 24, 34], desc: '전용 재활·치료 시설로 모든 부상(시즌 중 부상·감독 결정·이야기 속 부상)의 복귀 기간을 줄이고, 시즌 중 무작위 부상과 조기 복귀 재부상 확률을 낮춥니다.', eff: null },
+    scout: { n: '스카우팅·데이터 센터', icon: '🔭', cost: [6, 10, 16, 24, 34], desc: '스카우트를 더 많이 둘 수 있고, 3단계에서는 스카우트당 주간 관찰이 늘어납니다.', eff: null },
+    farm: { n: '육성 시설(2군·유소년)', icon: '🌱', cost: [6, 10, 16, 24, 34], desc: '경기에 못 나온 젊은 선수의 성장 둔화를 완화합니다. 실제 사례처럼 효과가 늦게 나타납니다(완공 후 1·2년차 0%, 3년차 40%, 4년차 70%, 5년차부터 100%).', eff: null },
+    fan: { n: '팬 경험(구장·마케팅)', icon: '🏟️', cost: [7, 12, 19, 29, 41], desc: '시즌 기본 관중을 늘립니다. 구장이 이미 꽉 차 있으면 효과가 줄어듭니다.', eff: null },
   };
-  const ORDER = ['train', 'med', 'scout', 'farm', 'fan'], MULT = { train: [1, 1.05, 1.10, 1.15], med: [1, 0.96, 0.92, 0.88] }, DUR = [1, 0.95, 0.90, 0.85], RAMP = [0, 0, 0.4, 0.7, 1], FARM = [0, 0.04, 0.08, 0.12], FAN = [0, 0.007, 0.014, 0.022], SLOTS = [0, 1, 2, 2];
+  /* 단계 효과(체감): 최대 효과 대비 비율 0·0.32·0.56·0.75·0.89·1.0, 최대 = 이전 3단계 효과 × 1.3 → 새 1~3단계 ≈ 이전 1~3단계(기존 저장 그대로 이어짐) */
+  const ORDER = ['train', 'med', 'scout', 'farm', 'fan'], MULT = { train: [1, 1.062, 1.109, 1.146, 1.174, 1.195], med: [1, 0.950, 0.913, 0.883, 0.861, 0.844] }, DUR = [1, 0.938, 0.891, 0.854, 0.826, 0.805], RAMP = [0, 0, 0.4, 0.7, 1], FARM = [0, 0.050, 0.087, 0.117, 0.139, 0.156], FAN = [0, 0.0092, 0.016, 0.0215, 0.0255, 0.0286], SLOTS = [0, 1, 2, 2, 3, 3], OBS = [0, 0, 0, 1, 1, 2];
+  const pc = v => (v * 100).toFixed(1).replace(/\.0$/, '');
+  const EFF = { train: l => l ? `훈련 성장 보정 ×${MULT.train[l].toFixed(3)}` : '없음', med: l => l ? `부상 확률 −${pc(1 - MULT.med[l])}% · 복귀 기간 −${pc(1 - DUR[l])}%` : '없음', scout: l => l ? `스카우트 한도 +${SLOTS[l]}${OBS[l] ? ` · 주간 관찰 +${OBS[l]}` : ''}` : '없음', farm: l => l ? `성장 출전 보정 +${FARM[l].toFixed(3)}(완공 후 점진 발현)` : '없음', fan: l => l ? `기본 관중 +${pc(FAN[l])}%` : '없음' };
+  for (const k of ORDER) PROJ[k].eff = Array.from({ length: MAXLV + 1 }, (_, l) => EFF[k](l));
+  const instYears = c => Math.max(1, Math.ceil(c / INST - 1e-9));
+  /* 한계 효용: 다음 단계가 더하는 효과(숫자)와 1억당 값 */
+  const VAL = { train: l => (MULT.train[l] - 1) * 100, med: l => (1 - MULT.med[l]) * 100, scout: l => SLOTS[l] + OBS[l], farm: l => FARM[l] * 100, fan: l => FAN[l] * 100 }, UNIT = { train: '%p 성장 보정', med: '%p 부상 확률', scout: '(한도+관찰)', farm: '%p 출전 보정', fan: '%p 관중' };
+  proto.investMarginal = function (k, lv) { if (lv >= MAXLV) return null; const c = PROJ[k].cost[lv], d = VAL[k](lv + 1) - VAL[k](lv); return { cost: c, years: instYears(c), per: r1(c / instYears(c)), delta: Math.round(d * 100) / 100, perEok: Math.round(d / c * 1000) / 1000, unit: UNIT[k] }; };
   proto.investProjects = function () { return PROJ; };
   proto._inv = function (create) { const S = this.S; if (!S.invest && create) S.invest = { eff: {}, queue: {}, paid: {}, spent: {}, log: [] }; return S.invest || null; };
   proto.investLv = function (k) { const I = this._inv(false); return I && I.eff[k] ? I.eff[k] : 0; };
@@ -38,14 +46,14 @@
   proto.investRamp = function (k) { const I = this._inv(false); if (!I || !I.eff[k]) return 0; const since = I.since && I.since[k]; if (since === undefined) return 1; const s = Math.max(1, this.S.year - since + 1); return RAMP[Math.min(s, 5) - 1]; };   // 완공 후 몇 번째 시즌인지에 따른 도달률(육성 시설)
   proto.investFarm = function () { if (this._invOff && this._invOff.farm) return 0; return FARM[this.investLv('farm')] * this.investRamp('farm'); };
   proto.investSlots = function () { return SLOTS[this.investLv('scout')]; };
-  proto.investObs = function () { return this.investLv('scout') >= 3 ? 1 : 0; };
+  proto.investObs = function () { return OBS[this.investLv('scout')] || 0; };
   proto.investFan = function () { return FAN[this.investLv('fan')]; };
   proto.investBudget = function () { const S = this.S, t = S.userTeam; return this.finReady() ? r1(BUDGET_K * this.finAllowed(t)) : 0; };
   proto.investSpent = function () { const I = this._inv(false); return I ? r1(I.spent[this._finYear()] || 0) : 0; };
-  proto.investUpkeep = function () { const I = this._inv(false); if (!I) return 0; let s = 0; for (const k of ORDER) if (I.eff[k]) s += I.paid[k] || 0; return r1(s * UPKEEP); };   // 완공된 단계에 낸 누적 투자액의 5%
+  proto.investUpkeep = function () { const I = this._inv(false); if (!I) return 0; let s = 0; for (const k of ORDER) if (I.eff[k]) s += PROJ[k].cost.slice(0, I.eff[k]).reduce((a, b) => a + b, 0); return r1(s * UPKEEP); };   /* 완공된 단계 비용 합의 5%(공사 중 분할금은 제외) */   // 완공된 단계에 낸 누적 투자액의 5%
   proto.investRows = function () {
     const I = this._inv(false), budget = this.investBudget(), left = r1(budget - this.investSpent());
-    return ORDER.map(k => { const lv = this.investLv(k), pend = I && I.queue[k] ? I.queue[k] : null, base = lv, nextLv = (pend || lv) + 1, cost = nextLv <= MAXLV ? PROJ[k].cost[nextLv - 1] : null; return { key: k, n: PROJ[k].n, icon: PROJ[k].icon, desc: PROJ[k].desc, lv, pend, effNow: PROJ[k].eff[lv], effNext: nextLv <= MAXLV ? PROJ[k].eff[nextLv] : null, cost: pend ? null : cost, canBuy: !pend && lv < MAXLV, paid: I ? r1(I.paid[k] || 0) : 0, left }; });
+    return ORDER.map(k => { const lv = this.investLv(k), pend = I && I.queue[k] ? I.queue[k] : null, base = lv, nextLv = (pend || lv) + 1, cost = nextLv <= MAXLV ? PROJ[k].cost[nextLv - 1] : null; return { key: k, n: PROJ[k].n, icon: PROJ[k].icon, desc: PROJ[k].desc, lv, pend, effNow: PROJ[k].eff[lv], effNext: nextLv <= MAXLV ? PROJ[k].eff[nextLv] : null, cost: pend ? null : cost, canBuy: !pend && lv < MAXLV, paid: I ? r1(I.paid[k] || 0) : 0, left, max: MAXLV, inst: I && I.inst && I.inst[k] && pend ? Object.assign({}, I.inst[k]) : null, marg: pend ? null : this.investMarginal(k, lv) }; });
   };
   proto.investEstimate = function (k, lv) {   // 단계 효과의 규모를 현재 상태로 추정(표시용, 읽기 전용)
     const S = this.S, t = S.userTeam;
@@ -55,20 +63,23 @@
   proto.investCheck = function (k) {
     const S = this.S, t = S.userTeam, P = PROJ[k]; if (!P) return '알 수 없는 프로젝트입니다.'; if (!this.finReady()) return '재정 정보가 없습니다.';
     if (S.phase === 'post') return '포스트시즌 중에는 착공할 수 없습니다.';
-    const I = this._inv(false), lv = this.investLv(k); if (I && I.queue[k]) return '이미 공사 중입니다. 다음 시즌 개막 때 완공됩니다.'; if (lv >= MAXLV) return '이미 최고 단계입니다.';
-    const cost = P.cost[lv], left = r1(this.investBudget() - this.investSpent()); if (cost > left + 1e-9) return `올해 투자 예산이 부족합니다(필요 ${cost}억 · 남은 예산 ${left}억).`; return null;
+    const I = this._inv(false), lv = this.investLv(k); if (I && I.queue[k]) { const it = I.inst && I.inst[k]; return it && it.left > 0 ? `이미 공사 중입니다(남은 분할금 ${it.left}회 · ${it.left + 1}시즌 뒤 개막 완공).` : '이미 공사 중입니다. 다음 시즌 개막 때 완공됩니다.'; } if (lv >= MAXLV) return '이미 최고 단계입니다.';
+    const cost = P.cost[lv], first = r1(cost / instYears(cost)), left = r1(this.investBudget() - this.investSpent()); if (first > left + 1e-9) return `올해 투자 예산이 부족합니다(첫 분할금 ${first}억 · 남은 예산 ${left}억).`; return null;
   };
   proto.investBuy = function (k) {
-    const bl = this.investCheck(k); if (bl) return bl; const S = this.S, t = S.userTeam, f = S.fin.teams[t], I = this._inv(true), lv = this.investLv(k), cost = PROJ[k].cost[lv], y = this._finYear();
-    f.evCost = r1((f.evCost || 0) + cost); I.queue[k] = lv + 1; I.paid[k] = r1((I.paid[k] || 0) + cost); I.spent[y] = r1((I.spent[y] || 0) + cost);
-    I.log.unshift({ y: S.year, d: S.day, ph: S.phase, text: `${PROJ[k].n} ${lv + 1}단계 착공 (${cost}억)` }); if (I.log.length > 20) I.log.length = 20;
-    this._news(`구단 투자: ${PROJ[k].n} ${lv + 1}단계 착공 — ${cost}억(올해 손익에 반영), 다음 시즌 개막 때 완공`); this.invalidate(); return null;
+    const bl = this.investCheck(k); if (bl) return bl; const S = this.S, t = S.userTeam, f = S.fin.teams[t], I = this._inv(true), lv = this.investLv(k), cost = PROJ[k].cost[lv], y = this._finYear(), n = instYears(cost), per = r1(cost / n);
+    f.evCost = r1((f.evCost || 0) + per); I.queue[k] = lv + 1; I.paid[k] = r1((I.paid[k] || 0) + per); I.spent[y] = r1((I.spent[y] || 0) + per); (I.inst = I.inst || {})[k] = { n, left: n - 1, per, cost };
+    I.log.unshift({ y: S.year, d: S.day, ph: S.phase, text: `${PROJ[k].n} ${lv + 1}단계 착공 (${cost}억${n > 1 ? `, ${n}시즌 분할 · 연 ${per}억` : ''})` }); if (I.log.length > 20) I.log.length = 20;
+    this._news(`구단 투자: ${PROJ[k].n} ${lv + 1}단계 착공 — ${n > 1 ? `총 ${cost}억을 ${n}시즌에 나눠 냅니다(올해 ${per}억), ${n}시즌 뒤 개막 때 완공` : `${cost}억(올해 손익에 반영), 다음 시즌 개막 때 완공`}`); this.invalidate(); return null;
   };
   proto._investApply = function () {   // 새 시즌 개막: 공사 완료 + 연 유지비 + 팬 경험(관중 보정)
     const S = this.S, I = this._inv(false); if (!I) return; const f = S.fin && S.fin.teams && S.fin.teams[S.userTeam], done = [];
-    I.since = I.since || {}; for (const k of Object.keys(I.queue)) { if (!I.eff[k]) I.since[k] = S.year; I.eff[k] = I.queue[k]; done.push(`${PROJ[k].n} ${I.eff[k]}단계`); delete I.queue[k]; }
+    I.since = I.since || {}; const y = this._finYear ? this._finYear() : S.year;
+    for (const k of Object.keys(I.queue)) { const it = I.inst && I.inst[k];
+      if (it && it.left > 0) { it.left--; if (f) f.evCost = r1((f.evCost || 0) + it.per); I.paid[k] = r1((I.paid[k] || 0) + it.per); I.spent[y] = r1((I.spent[y] || 0) + it.per); done.push(`${PROJ[k].n} ${I.queue[k]}단계 분할금 ${it.per}억 납부(공사 중)`); continue; }   /* 분할 착공: 남은 분할금이 있으면 이번 개막에 내고 공사 계속 */
+      if (!I.eff[k]) I.since[k] = S.year; I.eff[k] = I.queue[k]; done.push(`${PROJ[k].n} ${I.eff[k]}단계 완공`); delete I.queue[k]; if (I.inst) delete I.inst[k]; }
     if (f) { const up = this.investUpkeep(); if (up > 0) f.evCost = r1((f.evCost || 0) + up); const fan = this.investFan(); if (fan > 0) f.attMult = (f.attMult || 1) * (1 + fan); }
-    if (done.length) { I.log.unshift({ y: S.year, d: 0, ph: 'preseason', text: `완공: ${done.join(', ')}` }); this._news(`구단 투자 완공: ${done.join(', ')} — 이번 시즌부터 효과가 적용됩니다`); }
+    if (done.length) { I.log.unshift({ y: S.year, d: 0, ph: 'preseason', text: done.join(', ') }); this._news(`구단 투자: ${done.join(', ')}`); }
     this.invalidate();
   };
   proto._investReset = function () { this.S.invest = null; };
@@ -85,7 +96,7 @@
   const ovrF = (L, p) => { const C = L.S.calib; return p.type === 'B' ? 50 + 10 * (L._runsB(p) - C.bMean) / C.bSd : 50 + 10 * (L._runsP(p) - C.pMean) / C.pSd; };   // 반올림 전 OVR(작은 효과가 정수 반올림에 묻히지 않게)
   proto._invGrowthCF = function (p, mkRng, share) {   // 연말 성장 직전: 투자 효과를 뺀 복제본 2개의 성장 결과(같은 난수)
     if (!this.investLv('train') && !this.investLv('farm')) return null; const run = (off, sh) => { const q = JSON.parse(JSON.stringify(p)); this._invOff = off; try { this.progress(q, mkRng(), sh); } finally { this._invOff = null; } return ovrF(this, q); };
-    const own = this.opsLv ? 0.03 * this.opsLv('dev') : 0;   /* 운영 예산(육성 코치진) 자체 효과는 시설 몫이 아니므로 '투자 안 했다면'에도 남긴다 */
+    const own = this.opsDevOwn ? this.opsDevOwn() : 0;   /* 운영 예산(육성 코치진) 자체 효과는 시설 몫이 아니므로 '투자 안 했다면'에도 남긴다 */
     return { none: run({ train: true, farm: true }, own ? clamp(share + own, 0, 1) : share), noTrain: run({ train: true }, this.investFarm() !== 0 ? clamp(share + this.investFarm(), 0, 1) : share) };
   };
   proto._invGrowthDone = function (p, cf) { if (!cf) return; const A = this._invAcct(); if (!A) return; const o = ovrF(this, p); A.grow.train += o - cf.noTrain; A.grow.farm += cf.noTrain - cf.none; A.grow.n++; };
@@ -105,7 +116,7 @@
   };
   /* 착공의 기회비용: 올해 손익 감소 → 시즌 말 이사회 재정 평가(약정 예산 안·초과) → 내년 허용 적자(=FA 여유자금) 변화 예상 */
   proto.investImpact = function (k) {   // 재정 평가 규칙(budget.js): 약정 예산 안 +1 · 초과 −6 (예전: 흑자 +2 · 적자 −1 · 허용 초과 −6)
-    const S = this.S, t = S.userTeam, P = PROJ[k], lv = this.investLv(k); if (!P || lv >= MAXLV || !this.finReady()) return null; const cost = P.cost[lv], f = S.fin.teams[t], pv = this.finPreview(t), op0 = pv.op, op1 = op0 - cost, allow = this.finAllowed(t);
+    const S = this.S, t = S.userTeam, P = PROJ[k], lv = this.investLv(k); if (!P || lv >= MAXLV || !this.finReady()) return null; const cost = r1(P.cost[lv] / instYears(P.cost[lv])), f = S.fin.teams[t], pv = this.finPreview(t), op0 = pv.op, op1 = op0 - cost, allow = this.finAllowed(t);   /* 올해 부담 = 첫 분할금 */
     const ex = f.boardExtra || 0, td = this._finTrustRule ? (op => op + allow + ex >= 0 ? 1 : -6) : (op => op >= 0 ? 2 : (-op > allow ? -6 : -1)), d0 = td(op0), d1 = td(op1), per = allow / (0.5 + f.trust / 100) / 100;   // 신뢰도 1점당 허용 적자(= FA 여유자금) 변화
     return { cost, op0: r1(op0), op1: r1(op1), room0: r1(op0 + allow + ex), room1: r1(op1 + allow + ex), trust0: d0, trust1: d1, fa: r1((d1 - d0) * per), upkeep: r1(cost * UPKEEP) };   /* room: 약정 예산 여유 */
   };   // 다른 구단으로 옮기면 투자 기록은 이전 구단 것이라 초기화
