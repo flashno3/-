@@ -617,7 +617,7 @@ def load_fa(players):
         p=c[0]
         if r['계약구단'] and TM4.get(r['계약구단'])!=TM4[r['2026소속']] and r['계약구단'] in TM4:
             if r['시작시즌']!='2027': st['skip'].append((r['선수명'],r['2026소속'],'계약구단 '+r['계약구단']+' ≠ 2026 소속(이후 이적·방출, 계약 승계 미확인)'));continue   # 안치홍(한화 계약→2025 방출 후 키움)·임기영: 현 소속 유지, 옛 계약 미적용
-            p['team']=TM4[r['계약구단']];p['moved']=True   # 2027 이적 계약(손아섭 두산→NC)
+            p['faTo']=TM4[r['계약구단']]   # 2027 이적 계약(구자욱 삼성→SSG): 구단 이동은 이름+구단 기준 자료 매칭(드래프트 이력·구단별 WAR·병역 등)이 끝난 뒤 적용
         if status=='종료':   # 옵트아웃으로 시장에 나온 선수(함덕주)
             p['faStart']=True;st['fa'].append(name);continue
         rem=r['2026말_잔여시즌']
@@ -1017,6 +1017,8 @@ for p in players:
     if k in RENAMED: p['ko'],p['name']=RENAMED[k]
 for p in players:
     if p.get('no') not in (None,''): p['noT']=p['team']   # 등번호는 그 번호를 받은 구단에서만 유효(이적하면 새 번호 발표 전까지 미정)
+for p in players:   # 2027 FA 이적 적용(자료 매칭 뒤): 새 구단 등번호는 공식 발표 전 → 미정(노출 번호는 원소속 번호였음)
+    if p.get('faTo'): p['team']=p.pop('faTo'); p['moved']=True; p['noPrev']=p.get('no'); p['no']=None; p.pop('noT',None)
 RSV=load_reserve27(players)   # 모든 자료 매칭(등록·통산·수비 등은 이름+구단 기준)과 개명 반영이 끝난 뒤에 구단 이동·추가를 적용
 out={'alltime':ALLTIME,'awards':AWARDS,'schoolHome':SCHOOLHOME,'coaches':COACHES,'finance':FINANCE,'faclass2027':FACLASS,'foreign2027':FOREIGN27,'draft2027':DRAFT,'teams':TEAMS,'players':players,'league_bat':R['league_bat'],'team_def':R['team_def'],'pf':PK['pf_by_team'],
  'fielding':{'lg':F['lg'],'team_avg_range':F['team_avg_range']},

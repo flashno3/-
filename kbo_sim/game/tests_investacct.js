@@ -19,9 +19,9 @@ const mk = (inv) => { const L = League.create(base, 'Eagles', 4), S = L.S; L.faA
 { const run = cf => { const L = mk(['farm', 'train']); L.setTrainSide('B', 'focus', 'power'); if (!cf) L._invGrowthCF = () => null; L.advance(144, false); L.startOffseason(); return L.players('Eagles').map(p => p.id + ':' + JSON.stringify(p.p)).join('|'); };
   ok(run(true) === run(false), '성과 계산 유무와 무관하게 연말 성장 결과 동일'); }
 // 4) 착공 기회비용: 약정 예산 안이면 재정 평가 변화 없음, 약정을 넘기면 −6 → 내년 FA 여유자금 감소로 표시
-{ const L = mk(null), S = L.S; const m = L.investImpact('med'); ok(m && m.cost === 8 && m.op1 === Math.round((m.op0 - 8) * 10) / 10, '손익 감소 = 착공비');
+{ const L = mk(null), S = L.S; const m = L.investImpact('med'); ok(m && m.cost === 6 && m.op1 === Math.round((m.op0 - 6) * 10) / 10, '손익 감소 = 착공비(5단계표 1단계 6억)');
   const pv = L.finPreview; L.finPreview = t => Object.assign(pv.call(L, t), { op: 3 }); const m2 = L.investImpact('med'); L.finPreview = pv;
-  ok(m2.trust0 === 1 && m2.trust1 === 1 && m2.fa === 0, `흑자 3억 → 적자 −5억(약정 안): 재정 평가 +1 → +1(손익 부호는 평가하지 않음), 내년 FA 여유자금 ${m2.fa}억`);
+  ok(m2.trust0 === 1 && m2.trust1 === 1 && m2.fa === 0, `흑자 3억 → 적자 −3억(약정 안): 재정 평가 +1 → +1(손익 부호는 평가하지 않음), 내년 FA 여유자금 ${m2.fa}억`);
   const al = L.finAllowed('Eagles'); L.finPreview = t => Object.assign(pv.call(L, t), { op: -al + 4 }); const m3 = L.investImpact('med'); L.finPreview = pv;
-  ok(m3.trust0 === 1 && m3.trust1 === -6 && m3.fa < 0, `약정 여유 4억 → 착공 8억으로 초과: +1 → −6, 내년 FA 여유자금 ${m3.fa}억`); }
+  ok(m3.trust0 === 1 && m3.trust1 === -6 && m3.fa < 0, `약정 여유 4억 → 착공 6억으로 초과: +1 → −6, 내년 FA 여유자금 ${m3.fa}억`); }
 console.log('investacct tests ok', n);
