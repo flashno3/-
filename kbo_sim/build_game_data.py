@@ -659,7 +659,7 @@ def load_reserve27(players):
         if c: st['resv']+=1; continue
         allc=[p for p in dom.get(nm,[]) if p['type']==ty and not p.get('foreign')]
         if len(allc)==1 and sum(1 for y in R if y['성명']==nm)==1 and not any(y['성명']==nm and y['구단']==allc[0]['team'] for y in R) and allc[0]['team'] in ('Eagles','Twins','Landers','Bears','Heroes','Wiz','Dinos','Giants','Lions','Tigers'):
-            p=allc[0]; st['move'].append((nm,p['team'],t)); p['resvMove']=p['team']; p['team']=t; st['resv']+=1; continue
+            p=allc[0]; st['move'].append((nm,p['team'],t)); p['resvMove']=p['team']; p['team']=t; p['noPrev']=p.get('no'); p['no']=None; st['resv']+=1; continue   # 새 구단 등번호는 공식 자료 없음 → 미정
         if allc: st['move_amb'].append((nm,t,len(allc))); continue
         k='pitchers' if ty=='P' else 'batters'; cand=[x for x in PR.get(k,[]) if kor(x['name'])==nm and x['team']==t and (x.get('IP',0)>=20 if ty=='P' else x.get('PA',0)>=60)]
         if len(cand)==1 and ty=='P':
@@ -847,6 +847,19 @@ def load_foreign27():
                         bonus=int(r['계약금_달러']) if r['계약금_달러'] else None,opt=int(r['옵션_달러']) if r['옵션_달러'] else None,term=r['기간'],date=r['확정일']))
     return out
 FOREIGN27=load_foreign27()
+# 2027 신인·외국인의 등번호·생년월일·체격(KBO 공식 선수 조회, game/data/kbo_lookup_2027.csv): 구단·포지션·출생연도까지 맞은 선수만. 없는 값은 비워 둔다(게임은 '미정' 표시)
+def load_lookup27():
+    import csv
+    f=D+'game/data/kbo_lookup_2027.csv'; st={'rookie':0,'foreign':0,'miss':[]}
+    if not os.path.exists(f): return st
+    for r in csv.DictReader(l for l in open(f,encoding='utf-8') if not l.startswith('#')):
+        lst=DRAFT if r['구분']=='신인' else FOREIGN27; c=[d for d in lst if d['name']==r['선수명'] and d['team']==r['구단']]
+        if len(c)!=1: st['miss'].append(r['선수명']); continue
+        d=c[0]; sameT={'Eagles':'한화','Twins':'LG','Landers':'SSG','Bears':'두산','Heroes':'키움','Wiz':'KT','Dinos':'NC','Giants':'롯데','Lions':'삼성','Tigers':'KIA'}[r['구단']]==r['조회소속']; d['kbo']={'no':(r['등번호'] or None) if sameT else None,'noNote':None if sameT else '조회 소속('+r['조회소속']+')이 계약 구단과 달라 등번호 미반영','birth':r['생년월일'] or None,'ht':int(r['키_cm']) if r['키_cm'] else None,'wt':int(r['몸무게_kg']) if r['몸무게_kg'] else None,'kid':r['KBO_playerId'] or None}
+        if r['구분']=='신인' and r['생년월일'] and not d.get('birthYear'): d['birthYear']=int(r['생년월일'][:4]); d['byKbo']=True   # 드래프트 자료에 출생연도가 없던 신인
+        st['rookie' if r['구분']=='신인' else 'foreign']+=1
+    return st
+LK27=load_lookup27()
 
 # 2027 FA 승인 선수 22명(KBO 2026-11-16 공시). 상태 '계약'(양의지·오태곤)은 FA 계약 CSV로 이미 반영, '미계약'은 시장에서 시작
 def load_faclass():
@@ -998,6 +1011,8 @@ RENAMED={('Giants','나종덕','67539'):('나균안','Gyun-an Na 나균안')}
 for p in players:
     k=(p['team'],p['ko'],p.get('kid'))
     if k in RENAMED: p['ko'],p['name']=RENAMED[k]
+for p in players:
+    if p.get('no') not in (None,''): p['noT']=p['team']   # 등번호는 그 번호를 받은 구단에서만 유효(이적하면 새 번호 발표 전까지 미정)
 RSV=load_reserve27(players)   # 모든 자료 매칭(등록·통산·수비 등은 이름+구단 기준)과 개명 반영이 끝난 뒤에 구단 이동·추가를 적용
 out={'alltime':ALLTIME,'awards':AWARDS,'schoolHome':SCHOOLHOME,'coaches':COACHES,'finance':FINANCE,'faclass2027':FACLASS,'foreign2027':FOREIGN27,'draft2027':DRAFT,'teams':TEAMS,'players':players,'league_bat':R['league_bat'],'team_def':R['team_def'],'pf':PK['pf_by_team'],
  'fielding':{'lg':F['lg'],'team_avg_range':F['team_avg_range']},
@@ -1033,6 +1048,7 @@ print('외국인 연차 초기화:',RF['n'],'명 | 2년차 이상',len(RF['long'
 
 print('2027 드래프트 지명',len(DRAFT),'명')
 
+print('2027 신인·외국인 KBO 조회 반영: 신인',LK27['rookie'],'외국인',LK27['foreign'],'| 미매칭',LK27['miss'])
 print('2027 보류선수 명단: 보류 매칭',RSV['resv'],'| 제외(자유계약)',len(RSV['out']),'| 제외 중 게임에 없음',RSV['out_miss'],'| 구단 이동',RSV['move'],'| 동명이인 미이동',RSV['move_amb'],'| 추가',RSV['add'],'| 능력치 근거 없어 미추가',RSV['add_miss'])
 print('FA 계약 반영',FAC['ok'],'| 시장 진출',FAC['fa'],'| 매칭 실패',FAC['skip'])
 

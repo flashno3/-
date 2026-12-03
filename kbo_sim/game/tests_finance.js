@@ -42,7 +42,7 @@ console.log('finance tests ok',n);
 // 7) 계약 반영: 조수행(두산 4년 16억, 잔여 3년), 손아섭(NC 복귀 0.5억), 황재균(은퇴·제외)
 {const by=k=>Object.values(League.create(base,'Lions',7).S.players).filter(p=>p.ko===k);
  const c=by('조수행').find(p=>p.contract&&p.contract.total===16);ok(c&&c.team==='Bears'&&c.contract.years===3,'조수행 두산 잔여 3년');
- const s=by('손아섭').find(p=>p.team==='Dinos');ok(s&&s.team==='Dinos'&&Math.abs(s.contract.salary-0.5)<1e-9,'손아섭 NC 0.5억');
+ const s=by('손아섭')[0];ok(s&&s.team==='FA'&&s.faInfo&&s.faInfo.from==='Bears','손아섭: 2027 보류 명단(두산 제외·NC 미포함) → 자유계약, 뉴스 기반 NC 0.5억 계약은 공식 자료와 불일치로 미반영');
  ok(by('황재균').length===0,'황재균 은퇴 제외');// 기준 관중(att0)은 성적에 따라 다음 해로 이어진다: ×clamp(1 + 0.35×(승률−0.5) + 우승 0.03, 0.92, 1.1), 처음 수용량 이내
 {const L=League.create(base,'Lions',5);L.faAdvance(75);L.closeFA();const S=L.S;const a0={};for(const t of Object.keys(S.teams))a0[t]=S.fin.teams[t].att0;
  L.advance(300,false);const P=L.startPostseason();let g=0;while(!P.done&&g++<100){if(L.userInPost()){const c=L.startUserPostGame();c.live.playToEnd();L.finishUserPostGame(c)}else L.simPostGame()}

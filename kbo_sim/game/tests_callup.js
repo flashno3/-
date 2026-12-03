@@ -13,7 +13,7 @@ const plan=L.callupPlan();ok(plan.length===open,'계획 인원 '+plan.length+'/'
 ok(plan.every(x=>{const p=S.players[x.id];return !p.active&&!L.isInj(p)}),'2군 건강 선수만');
 // 부족 그룹(포수·선발) 먼저
 const grpCount={};for(const p of act())grpCount[L.callupGroup(p)]=(grpCount[L.callupGroup(p)]||0)+1;
-if((grpCount.C||0)<2)ok(plan[0].group==='C','포수 부족 시 포수 우선 '+plan[0].group);
+{const need={C:2,SP:5},short=Object.keys(need).filter(k=>(grpCount[k]||0)<need[k]);if(short.length)ok(short.includes(plan[0].group),'부족 그룹(포수·선발) 먼저 '+plan[0].group+' / 부족 '+short.join(','));}
 // 같은 그룹 안에서는 OVR 높은 순
 for(const g of ['C','SP','IF','OF','RP']){const o=plan.filter(x=>x.group===g).map(x=>L.ovr(S.players[x.id]));ok(o.every((v,i)=>i===0||o[i-1]>=v),g+' OVR 내림차순')}
 const r=L.autoCallup();ok(r.done.length===plan.length&&act().length===before+r.done.length,'콜업 실행 '+r.done.length);ok(act().length<=L.activeMax(),'한도 이내');

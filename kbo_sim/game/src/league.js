@@ -326,9 +326,11 @@
     _obpSlg(p) { const q = p.p, obp = q.bb + q.hbp + q.hr + (1 - q.k - q.bb - q.hbp - q.hr) * q.babip * 0.97, slg = obp + 2 * q.hr + q.babip * q.xbh * 0.5; return obp * 2 + slg; }
     /* 팀 초기 설정: 1군 29명, 라인업/로테이션/불펜 자동 */
     initTeam(t) {
-      const pool = this.startPool(t);
+      let pool = this.startPool(t);
+      if (pool.length < ACTIVE_MAX && pool.length >= ACTIVE_MAX - 8) {   // 보류 명단 제외 등으로 실제 1군 명단이 조금 모자라면 건강한 선수를 능력 순으로 보충(2027 보류선수 명단 반영 뒤 삼성 27명)
+        const have = new Set(pool), add = this.players(t).filter(p => !have.has(p) && !this.isInj(p) && p.team !== 'MIL' && !p.rookie).sort((a, b) => this.ovr(b) - this.ovr(a)).slice(0, ACTIVE_MAX + 2 - pool.length); pool = pool.concat(add); }
       if (pool.length >= ACTIVE_MAX) { this.autoActive(t, pool); this.autoSettings(t); return; }   // 실제 2026.10 1군 등록 명단이 있으면 그 안에서 28명 선발
-      const T = this.S.teams[t], H = this.hitters(t).sort((a, b) => b.PA - a.PA), P = this.pitchers(t);
+      const T = this.S.teams[t], H = this.hitters(t).filter(p => !this.isInj(p)).sort((a, b) => b.PA - a.PA), P = this.pitchers(t).filter(p => !this.isInj(p));   // 부상자는 시작 1군에서 제외
       const act = new Set();
       let hs = H.slice(0, 14); if (hs.filter(p => p.pos === 'C').length < 2) { const c = H.find(p => p.pos === 'C' && !hs.includes(p)); if (c) hs[hs.length - 1] = c; }
       hs.forEach(p => act.add(p.id));

@@ -109,7 +109,7 @@
         p = this.makeForeign(r, c.type, c.aq, { name: c.name, fixed: true }); p.virtual = true; p.team = c.team; S.teams[c.team].ids.push(p.id);
       }
       if (!p) continue;
-      p.f27 = { status: c.status, total: c.total, date: c.date, term: c.term }; p.aq = !!c.aq; keep.add(p.id);
+      p.f27 = { status: c.status, total: c.total, date: c.date, term: c.term }; p.aq = !!c.aq; keep.add(p.id); p.f27real = true; if (c.kbo && this._applyKbo) this._applyKbo(p, c.kbo);   // 실제 계약 외국인(가상 아님) · KBO 공식 조회 값
       if (c.total) { const yrs = /2년/.test(c.term) ? 2 : 1, sal = Math.round(c.total / yrs * KRW * 10) / 10; p.contract = { salary: sal, years: 1 };   // 외국인은 계약 기간이 '최대 2년'이어도 1년 단위(다음 해는 구단 옵션·재계약)
          p.salHist = [sal, sal, sal]; p.sal = sal; }
       else p.contract.years = 1;

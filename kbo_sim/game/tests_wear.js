@@ -8,7 +8,8 @@ const mk = seed => { const L = League.create(base, 'Bears', seed); L.faAdvance(7
   const e2 = L._decMood('lose'); L.resolveEvent(e2.id, 'drill'); ok(L.wear() === 13, '특타 +5 → ' + L.wear());
   const p = L.hitters(S.userTeam, true).sort((a, b) => b.age - a.age)[0], e3 = L._decRest(p); L.resolveEvent(e3.id, 'rest'); ok(L.wear() === 9, '휴식 −4 → ' + L.wear());
   const e4 = L._decMood('lose'); L.resolveEvent(e4.id, 'meet'); ok(L.wear() === 9, '미팅은 변화 없음');
-  L.advance(5, false); ok(L.wear() < 9 && L.wear() >= 9 - 0.6 * 5 - 0.01, '하루 0.6씩 회복 ' + L.wear()); }
+  { let ev = 0; const oa = L._wearAdd; L._wearAdd = function (dv) { ev += dv; return oa.apply(this, arguments); };   /* 그사이 자동 처리된 결정 이벤트의 증감은 따로 더한다 */
+    L.advance(5, false); L._wearAdd = oa; const exp = 9 - 0.6 * 5 + ev; ok(Math.abs(L.wear() - Math.max(0, exp)) < 0.6 + 0.01, `하루 0.6씩 회복 ${L.wear()} (이벤트 증감 ${ev}, 기대 ${exp.toFixed(1)})`); } }
 // 2) 높은 피로도: 우리 팀 능력치만 떨어지고(단계), 부상 위험 증가, 낮아지면 회복
 { const L = mk(4), S = L.S, p = L.hitters(S.userTeam, true)[0], q = L.hitters('Tigers', true)[0], k0 = L._modRates(p).k, kq = L._modRates(q).k;
   L._wearAdd(56); const w = L.wearInfo(); ok(w.tier === 3 && w.lv === '높음' && w.inj > 50, '피로도 56: 3단계·부상 위험 ' + JSON.stringify(w));
