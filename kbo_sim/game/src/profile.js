@@ -42,15 +42,18 @@
     for (const t of Object.keys(S.teams)) { const seen = {}; for (const p of this.players(t)) { if (p.no === undefined || p.no === null || p.no === '') continue; const k = String(p.no); if (seen[k]) { const q = (p.virtNo || p.noGame) ? p : seen[k]; q.noPrev = q.no; q.no = null; q.noGame = true; if (q === seen[k]) seen[k] = p; } else seen[k] = p; } }
     for (const p of Object.values(S.players)) if (p.noGame && (p.no === undefined || p.no === null)) this._virtNo(p, true);
   };
-  /* 등번호: 가상 선수(또는 게임 안 이적 선수), 구단에서 비어 있는 번호(투수는 11~69, 야수는 1~69에서 먼저, 없으면 70~99) */
+  /* 등번호: 가상 선수(또는 게임 안 이적 선수), 구단에서 비어 있는 번호(투수는 11~69, 야수는 1~69에서 먼저, 없으면 70~99, 그것도 다 차면 100~199) */
   proto._virtNo = function (p, game) {
     const S = this.S; if (!p || !(p.team in S.teams) || (p.no !== undefined && p.no !== null && p.no !== '') || !(isVirtualPerson(p) || game)) return;
     const used = new Set(this.players(p.team).map(q => q.no).filter(x => x !== undefined && x !== null && x !== '').map(String)), r = rngFor(S.seed, idNum(p.id), 7302);
     const pref = []; for (let n = p.type === 'P' ? 11 : 1; n <= 69; n++) pref.push(n); for (let i = pref.length - 1; i > 0; i--) { const j = Math.floor(r.random() * (i + 1)); [pref[i], pref[j]] = [pref[j], pref[i]]; }
-    const all = pref.concat(Array.from({ length: 30 }, (_, i) => 70 + i)); const n = all.find(x => !used.has(String(x))); if (n !== undefined) { p.no = String(n); p.virtNo = true; p.noT = p.team; }
+    const all = pref.concat(Array.from({ length: 30 }, (_, i) => 70 + i), Array.from({ length: 100 }, (_, i) => 100 + i));   /* 1~99가 다 차면 세 자리(100~199, 실제 육성선수 번호 방식) */ const n = all.find(x => !used.has(String(x))); if (n !== undefined) { p.no = String(n); p.virtNo = true; p.noT = p.team; }
   };
   /* 신인(드래프트 지명) 중 KBO 공식 등번호가 없는 선수: 구단에서 비어 있는 번호를 무작위로 배정(⚠ 게임 배정 — 실제 번호 아님, 화면에 표시). 공식 번호가 있으면 그대로 */
-  proto._rookieNo = function (p) { if (!p || !p.draft || !(p.team in this.S.teams) || (p.no !== undefined && p.no !== null && p.no !== '')) return; p.noRookie = true; this._virtNo(p, true); };
+  /* 국내 실제 선수 중 KBO 등록 자료에 번호가 없는 선수도 같은 방식(⚠ 게임 배정, noAuto 표시). 이적으로 새 번호 발표를 기다리는 선수·외국인은 '미정' 그대로 */
+  proto._rookieNo = function (p) { if (!p || !(p.team in this.S.teams) || (p.no !== undefined && p.no !== null && p.no !== '')) return;
+    if (p.draft) { p.noRookie = true; this._virtNo(p, true); return; }
+    if (p.foreign || p.noPrev || p.resvMove || this.isVirtualPerson(p)) return; p.noAuto = true; this._virtNo(p, true); };
   proto._profileFill = function (initial) { this.S.profInit = true; this._noFix(initial); for (const p of Object.values(this.S.players)) { if (p.retired || p.team === 'RET') continue; this._virtBody(p); this._virtNo(p); this._rookieNo(p); } };
   /* 화면용: 비어 있는 값의 이유 */
   proto.profileNote = function (p) {
