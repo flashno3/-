@@ -788,3 +788,42 @@ svg.mascot { flex: none; }
 .ttbox { display: grid; gap: 8px; margin: 8px 0; padding: 10px; border-radius: 10px; border: 1px solid var(--line, rgba(0,0,0,.12)); }
 .tt-chat { max-height: 320px; overflow-y: auto; }
 @media (max-width: 700px) { .tt-chat { max-height: 46vh; } }
+/* 중계 화면(원근·실제 규격) — fieldview.js */
+.fieldsvg.kview { max-width: 420px; }
+.kview .skyA { stop-color: #9fd0f5; } .kview .skyB { stop-color: #e4f2fb; }
+.kview .sky.day { fill: #cfe7f8; } .kview .sky.night { fill: #0d1628; }
+.kview .standsbg { fill: #39414d; } .kview .sky.night ~ .standsbg { fill: #1d2430; }
+.kview .ofgrass, .kview .ofgrass2 { fill: #3f8f4a; } .kview .mowA { fill: #469b52; } .kview .mowB { fill: #3b8745; } .kview .mow { fill: url(#kfMow); opacity: .55; }
+.kview .sky.night ~ .ofgrass, .kview .sky.night ~ .ofgrass2 { fill: #2f7a3c; }
+.kview .track { fill: #b88a5c; } .kview .wall { fill: #1f4d33; stroke: #163a26; stroke-width: .4; } .kview .walltop { fill: none; stroke: #f2c14e; stroke-width: .7; }
+.kview .infield { fill: #c4976a; } .kview .infield.mnd { fill: #c99f73; stroke: #b0855a; stroke-width: .3; } .kview .igrass { fill: #4c9c57; }
+.kview .chalk { stroke: #fff; stroke-width: .7; opacity: .9; fill: none; } .kview .fpole { stroke: #f2c14e; stroke-width: 1; }
+.kview .rubber { fill: #fff; } .kview .plate { fill: #fff; stroke: none; }
+.kview .base { fill: #fff; stroke: #d9d2c4; stroke-width: .3; } .kview .base.on { fill: #ffd23f; stroke: #c99a00; }
+.kview .pole { stroke: #8a8f98; stroke-width: .8; } .kview .tower { fill: #fff6c2; filter: drop-shadow(0 0 4px #fff3a0); }
+.kview .fan { stroke: none; }
+.kview .ksh { fill: rgba(0,0,0,.28); } .kview .kleg { stroke: #f1efe9; stroke-width: 2.3; stroke-linecap: round; fill: none; }
+.kview .kbody { fill: currentColor; stroke: #fff; stroke-width: .6; } .kview .karm { stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.kview .khead { fill: #e7bf96; } .kview .kcap, .kview .khelm { fill: currentColor; } .kview .kmask { fill: #333; } .kview .kmitt { fill: #8a5a2b; }
+.kview .kump { fill: #23272e; } .kview .kucap { fill: #111; }
+.kview .kbat { stroke: #c8955a; stroke-width: 1.4; stroke-linecap: round; }
+.kview .kswing { transform-box: fill-box; transform-origin: 0% 100%; animation: kswing .16s ease-in both; }
+@keyframes kswing { 0% { transform: rotate(0); } 100% { transform: rotate(-150deg); } }
+.kview .kball { fill: #fff; stroke: #c33; stroke-width: .35; } .kview .kbsh { fill: rgba(0,0,0,.35); }
+.kview .rname { font-size: 7.5px; font-weight: 700; fill: #fff; paint-order: stroke; stroke: rgba(0,0,0,.65); stroke-width: 2px; }
+.kview text.b { font-size: 9px; } .kview text.s { font-size: 6.5px; }
+.kview .kf.run.scored { filter: drop-shadow(0 0 2px #ffd23f); }
+.kview .stamp, .kview .hrban, .kview .flban, .kview .runpop { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .kview .kanim { display: none; } .kview .kswing { animation: none; } }
+/* 포수 시점 투구 장면 */
+.pitchsvg .pgrass { fill: #2b6a39; } .pitchsvg .pdirt2 { fill: #b98c5f; opacity: .9; } .pitchsvg .pmound { fill: #c99f73; }
+.pitchsvg .pbleg { stroke: #eeeae0; stroke-width: 7; stroke-linecap: round; fill: none; } .pitchsvg .pbleg2 { stroke: #eeeae0; stroke-width: 1.6; stroke-linecap: round; }
+.pitchsvg .pbhead { fill: #e7bf96; } .pitchsvg .pbarm { stroke: #e7bf96; stroke-width: 4; stroke-linecap: round; }
+.pitchsvg .ppbody { fill: #dfe3e8; stroke: #fff; stroke-width: .4; } .pitchsvg .pparm { stroke: #dfe3e8; stroke-width: 1.4; stroke-linecap: round; }
+.pitchsvg .ppitch.wind { animation: pwind .55s ease-in both; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes pwind { 0% { transform: translate(80px, 36px) rotate(0); } 45% { transform: translate(80px, 35px) rotate(-6deg); } 80% { transform: translate(80px, 37px) rotate(8deg) scale(1.03); } 100% { transform: translate(80px, 36px) rotate(0); } }
+.pitchsvg .pmitt ellipse { fill: #7a4a22; stroke: #5a3414; stroke-width: 1.2; } .pitchsvg .pmitt { animation: latein .12s ease-out both; }
+.pitchsvg .pbat { stroke: #c8955a; stroke-width: 4; stroke-linecap: round; } .pitchsvg .pbat.sw { transform-origin: 0 0; animation: psw2 .3s ease-in both; transform-box: view-box; }
+/* 스윙: 0~40% 배트가 존을 가로지름(임팩트) → 이후 투수 쪽으로 감기며(짧아 보임) 어깨 뒤로 */
+@keyframes psw2 { 0% { transform: rotate(0); } 40% { transform: rotate(105deg); } 70% { transform: rotate(70deg) scale(.55); } 100% { transform: rotate(-35deg) scale(.8); } }
+@media (prefers-reduced-motion: reduce) { .pitchsvg .ppitch.wind, .pitchsvg .pbat.sw, .pitchsvg .pmitt { animation: none; } }

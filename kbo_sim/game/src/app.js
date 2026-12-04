@@ -2162,6 +2162,7 @@
     lv.halt = false; liveRun('flow'); if (ui.live !== lv || g.finished || lv.duel || lv.halt) return;
     render(); const a = lv.anim, base = +pref('flowMs', '700'); lv.flowT = setTimeout(flowTick, Math.max(base, a && a.end ? Math.round((a.end + 0.35) * 1000) : 0));   /* 연출이 끝날 때까지 기다린다 */
   }
+  const lhb = (b, p) => { const x = b && P(b.id), y = p && P(p.id); return !!(x && (x.bats === 'L' || (x.bats === 'S' && !(y && y.throws === 'L')))); };   /* 좌타석(스위치는 우투 상대 좌타석) */
   function duelGo() {
     const lv = ui.live, d = lv.duel, g = lv.ctx.live; if (!d || !d.done) return;
     const wp0 = usWp(g), l0 = g.log.length, sc0 = L.liveScore(g), f0 = lv.feed.length, bat0 = g.batter, pit0 = g.pitcher, inn0 = `${g.inning}회${g.top ? '초' : '말'}`; lv.duelH[d.role] = d.hist.slice(); lv.duelSkip = g.log.length;
@@ -2169,26 +2170,40 @@
     const pa = g.log.slice(l0).filter(e => e.k === 'PA' && e.b === bat0).pop(), nw = lv.feed.slice(0, Math.max(0, lv.feed.length - f0)), txt = pa ? ((nw.find(x => !x.sys) || {}).t || '') : (nw.filter(x => x.sys).map(x => x.t).reverse()[0] || '타석이 끝나기 전에 상황이 바뀌었습니다'),  U = d.role === 'pit' ? d.edge : -d.edge, ls = L.liveScore(g), us = lv.ctx.userSide, op = us === 'home' ? 'away' : 'home';
     if (pa) lv.duelN = (lv.duelN || 0) + 1;   /* 타석이 안 끝났으면(견제사 등) 경기당 횟수에 넣지 않는다 */
     const good = pa ? (d.role === 'pit' ? !['1B', '2B', '3B', 'HR', 'BB', 'HBP', 'ROE', 'IBB'].includes(pa.e) && !(pa.runs > 0) : ['1B', '2B', '3B', 'HR', 'BB', 'HBP', 'ROE'].includes(pa.e) || pa.runs > 0) : null;
-    lv.duelRes = { role: d.role, U, rows: d.log, txt, e: pa ? pa.e : '', good, seed: d.key * 10 + 9, bcol: (BADGE[bat0.team === g.home ? g.home : g.away] || {}).p || '#555', wp0, wp1: g.finished ? (ls[us] > ls[op] ? 1 : ls[us] === ls[op] ? 0.5 : 0) : usWp(g), b: d.b, s: d.s };
+    lv.duelRes = { role: d.role, U, rows: d.log, txt, e: pa ? pa.e : '', good, seed: d.key * 10 + 9, lefty: lhb(bat0, pit0), bcol: (BADGE[bat0.team === g.home ? g.home : g.away] || {}).p || '#555', wp0, wp1: g.finished ? (ls[us] > ls[op] ? 1 : ls[us] === ls[op] ? 0.5 : 0) : usWp(g), b: d.b, s: d.s };
     (lv.duels = lv.duels || []).push({ inn: d.key, lbl: inn0, role: d.role, U, e: lv.duelRes.e, good, wp0, wp1: lv.duelRes.wp1, me: d.role === 'pit' ? pit0.id : bat0.id, opp: d.role === 'pit' ? bat0.id : pit0.id });
     lv.feed.unshift({ w: lv.lbl || '', t: `⚔ 수 싸움 ${U > 0 ? '우세 +' + U : U < 0 ? '열세 ' + U : '팽팽'} → ${good === null ? '타석이 끝나기 전에 상황이 바뀌었다' : good ? '승부에서 이겼다' : '승부에서 졌다'}`, sys: true, cm: true });
     lv.duel = null; render();
   }
   /* 수 싸움 투구 장면(포수 시점). kind: 0 빠른 공·1 변화구·2 유인구(수 싸움에서 실제로 고른 공), 'final' = 결정구(구종 정보 없음 → 곧은 궤적).
    * res: 'look'(지켜봄)·'whiff'(헛스윙)·'foul'·'ball'·'hit'·'hr'·'weak'·'hbp' — 화면 연출일 뿐 기록에는 남지 않는다 */
-  function pitchSvg(kind, res, label, seed, anim, bcol) {
-    const r = ((seed * 2654435761) >>> 0) % 1000 / 1000, r2 = ((seed * 40503 + 7) >>> 0) % 1000 / 1000;
-    const tgt = res === 'hbp' ? [40, 70] : res === 'ball' || kind === 2 ? [124 + r * 8, 112 + r2 * 14] : kind === 1 ? [64 + r * 24, 96 + r2 * 14] : [70 + r * 22, 56 + r2 * 34];
-    const ctl = kind === 1 ? '104 26' : kind === 2 ? '96 40' : '80 30', dur = kind === 'final' ? 0.6 : kind === 0 ? 0.42 : 0.6, path = `M80 16 Q${ctl} ${tgt[0].toFixed(1)} ${tgt[1].toFixed(1)}`;
+  /* 포수 시점 투구 장면: 마운드의 투수가 와인드업 → 공이 실제 원근(거리에 반비례)으로 커지며 들어오고, 구종에 따라 끝에서 휜다.
+   *  빠른 공: 거의 곧게(140km/h대, 약 0.43초) · 변화구: 마지막 1/3에서 크게 떨어지거나 휨 · 유인구: 존처럼 오다 끝에서 존 밖으로. 시간은 화면용으로 늘림(⚠ 연출) */
+  function pitchSvg(kind, res, label, seed, anim, bcol, lefty) {
+    const r = ((seed * 2654435761) >>> 0) % 1000 / 1000, r2 = ((seed * 40503 + 7) >>> 0) % 1000 / 1000, side = lefty ? -1 : 1;
+    const tgt = res === 'hbp' ? [lefty ? 112 : 48, 74] : res === 'ball' || kind === 2 ? [kind === 2 ? 80 + side * (14 + r * 10) : 80 + side * (26 + r * 6), 104 + r2 * 10] : kind === 1 ? [72 + r * 16, 82 + r2 * 16] : [70 + r * 20, 52 + r2 * 34];
+    const dur = kind === 0 || kind === 'final' ? 0.5 : 0.68, wind = anim ? 0.55 : 0, rel = [80 + side * -3, 33];
     const swing = ['whiff', 'foul', 'hit', 'hr', 'weak'].includes(res), contact = ['foul', 'hit', 'hr', 'weak'].includes(res);
-    const out = contact ? (res === 'hr' ? `M${tgt.join(' ')} Q90 -40 70 -80` : res === 'hit' ? `M${tgt.join(' ')} Q110 0 150 -30` : res === 'foul' ? `M${tgt.join(' ')} Q20 0 -20 -10` : `M${tgt.join(' ')} Q100 120 110 150`) : '';
-    const ball = anim ? `<circle class="pball" r="2"><animateMotion dur="${dur}s" fill="freeze" path="${path}"/><animate attributeName="r" from="1.6" to="6" dur="${dur}s" fill="freeze"/>${contact ? '<set attributeName="opacity" to="0" begin="' + dur + 's" fill="freeze"/>' : ''}</circle>${contact ? `<circle class="pball" r="5" opacity="0"><set attributeName="opacity" to="1" begin="${dur}s" fill="freeze"/><animateMotion begin="${dur}s" dur="0.55s" fill="freeze" path="${out}"/></circle>` : ''}`
+    /* 공 위치(u: 0 투수 손 → 1 홈): 원근 — 화면 크기 ∝ 1/거리, 휨은 u² 또는 u³로 막판에 */
+    const pos = u => { const d = 17 * (1 - u) + 1.2, sc = 1.2 / d, br = kind === 1 ? u * u : kind === 2 ? u * u * u : u; const base = [rel[0] + (tgt[0] - rel[0]) * (kind === 0 || kind === 'final' ? u : 0.35 * u + 0.65 * br), rel[1] + (tgt[1] - rel[1]) * (kind === 0 || kind === 'final' ? u : 0.3 * u + 0.7 * br)]; return [base[0], base[1], Math.max(1.4, Math.min(6.5, 6.5 * sc))]; };
+    const N = 14, us = Array.from({ length: N + 1 }, (_, i) => i / N), ps = us.map(pos), T = wind + dur, kt = us.map(u => ((wind + u * dur) / T).toFixed(3));
+    const vals = j => '0;' + ps.map(p => p[j].toFixed(1)).join(';'), kts = '0;' + kt.join(';');
+    /* 타구(포수 시점): 페어 타구는 투수 쪽(화면 위·멀어지며 작아짐), 당겨 친 공은 우타자 기준 왼쪽. 파울은 옆·뒤로 */
+    const pull = r < 0.6 ? -side : side, out = contact ? (res === 'hr' ? `M${tgt.join(' ')} Q${80 + pull * 12} -10 ${80 + pull * 34} -40` : res === 'hit' ? `M${tgt.join(' ')} Q${80 + pull * 22} 30 ${80 + pull * 48} 24` : res === 'foul' ? `M${tgt.join(' ')} Q${80 - side * 60} 10 ${80 - side * 110} 0` : `M${tgt.join(' ')} Q${80 + pull * 8} 112 ${80 + pull * 14} 70 T ${80 + pull * 20} 40`) : '';
+    const rEnd = res === 'hr' ? 0.8 : res === 'hit' ? 1.4 : res === 'foul' ? 3 : 1.6;
+    const ball = anim ? `<circle class="pball" r="0" cx="${rel[0]}" cy="${rel[1]}"><animate attributeName="cx" dur="${T}s" fill="freeze" values="${rel[0]};${ps.map(p => p[0].toFixed(1)).join(';')}" keyTimes="${kts}"/><animate attributeName="cy" dur="${T}s" fill="freeze" values="${rel[1]};${ps.map(p => p[1].toFixed(1)).join(';')}" keyTimes="${kts}"/><animate attributeName="r" dur="${T}s" fill="freeze" values="0;${ps.map(p => p[2].toFixed(2)).join(';')}" keyTimes="${kts}"/>${contact ? `<set attributeName="opacity" to="0" begin="${T}s" fill="freeze"/>` : ''}</circle>${contact ? `<circle class="pball" r="5.5" opacity="0"><set attributeName="opacity" to="1" begin="${T}s" fill="freeze"/><animateMotion begin="${T}s" dur="0.5s" fill="freeze" path="${out}"/><animate attributeName="r" begin="${T}s" dur="0.5s" from="5.5" to="${rEnd}" fill="freeze"/><animate attributeName="opacity" begin="${(T + 0.6).toFixed(2)}s" dur="0.4s" from="1" to="0" fill="freeze"/></circle>` : ''}`
       : contact || !res ? '' : `<circle class="pball" cx="${tgt[0].toFixed(1)}" cy="${tgt[1].toFixed(1)}" r="6"/>`;
-    const bat = swing ? `<line class="pbat${anim ? ' sw' : ''}" x1="34" y1="60" x2="${anim ? 34 : 72}" y2="${anim ? 20 : 72}" style="animation-delay:${(dur - 0.1).toFixed(2)}s"/>` : `<line class="pbat" x1="34" y1="60" x2="40" y2="22"/>`;
-    return `<svg class="pitchsvg" viewBox="0 0 160 150" aria-hidden="true"><rect class="pbg" x="0" y="0" width="160" height="150"/><path class="pdirt" d="M0 150 L30 112 L130 112 L160 150 Z"/>
-      <rect class="pzone" x="58" y="44" width="44" height="58"/><path class="pgrid" d="M72.7 44v58M87.3 44v58M58 63.3h44M58 82.7h44"/><path class="pplate" d="M66 124h28l-4 8h-20z"/>
-      <g class="pbatter"><circle cx="30" cy="66" r="9" style="fill:${bcol}"/><rect x="22" y="74" width="16" height="30" rx="6" style="fill:${bcol}"/></g>${bat}${ball}
-      ${label ? `<text class="pcall${anim ? ' pop' : ''}" x="80" y="140" text-anchor="middle" style="animation-delay:${(dur + 0.05).toFixed(2)}s">${esc(label)}</text>` : ''}</svg>`;
+    const mitt = !contact && res && res !== 'hbp' ? `<g class="pmitt"${anim ? ` style="animation-delay:${(T - 0.12).toFixed(2)}s"` : ''}><ellipse cx="${tgt[0].toFixed(1)}" cy="${(tgt[1] + 2).toFixed(1)}" rx="8" ry="7"/></g>` : '';
+    /* 타자(포수 시점: 우타자는 왼쪽 타석) — 사람 실루엣 + 배트 */
+    const bx = lefty ? 134 : 26, fl = lefty ? -1 : 1, bc = bcol;
+    const batter = `<g class="pbatter" transform="translate(${bx} 0) scale(${fl} 1)"><path class="pbleg" d="M-6 150 L-3 112 M8 150 L5 112"/><path d="M-9 114 Q-11 86 -4 80 L8 80 Q14 86 11 114 Z" style="fill:${bc}"/><circle cx="2" cy="70" r="9" class="pbhead"/><path d="M-7 70 Q-7 58 2 58 Q12 58 12 70 L15 72 Z" style="fill:${bc}"/><path class="pbarm" d="M8 84 L14 76"/></g>`;
+    const bat = `<g transform="translate(${bx + fl * 14} 76) scale(${fl} 1)"><line class="pbat${anim && swing ? ' sw' : ''}" x1="0" y1="0" x2="${swing && !anim ? 44 : -6}" y2="${swing && !anim ? 6 : -40}" style="animation-delay:${(T - 0.12).toFixed(2)}s"/></g>`;
+    const pitcher = `<g class="ppitch${anim ? ' wind' : ''}" transform="translate(80 36)"><ellipse cx="0" cy="2" rx="9" ry="2.5" class="pmound"/><path d="M-2 1 L-1 -8 M2 1 L1 -8" class="pbleg2"/><path d="M-3 -8 Q-3.5 -15 0 -15.5 Q3.5 -15 3 -8 Z" class="ppbody"/><circle cx="0" cy="-17.5" r="2.2" class="pbhead"/><path class="pparm" d="M${-side * 2.6} -14 L${-side * 6} -19"/></g>`;
+    return `<svg class="pitchsvg" viewBox="0 0 160 150" aria-hidden="true"><defs><linearGradient id="pgSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f1d2c"/><stop offset=".3" stop-color="#1d3a26"/></linearGradient></defs><rect x="0" y="0" width="160" height="150" fill="url(#pgSky)"/>
+      <path class="pgrass" d="M0 26 L160 26 L160 150 L0 150 Z"/><path class="pdirt2" d="M50 26 L110 26 L132 44 L28 44 Z"/><path class="pdirt" d="M0 150 L28 116 L132 116 L160 150 Z"/>
+      ${pitcher}<rect class="pzone" x="58" y="44" width="44" height="58"/><path class="pgrid" d="M72.7 44v58M87.3 44v58M58 63.3h44M58 82.7h44"/><path class="pplate" d="M66 124h28l-4 8h-20z"/>
+      ${batter}${bat}${mitt}${ball}
+      ${label ? `<text class="pcall${anim ? ' pop' : ''}" x="80" y="142" text-anchor="middle" style="animation-delay:${(T + 0.05).toFixed(2)}s">${esc(label)}</text>` : ''}</svg>`;
   }
   const callRes = c => ({ '헛스윙': 'whiff', '파울': 'foul', '볼': 'ball', '스트라이크': 'look' }[c] || 'look');
   const finalRes = e => ({ K: ['whiff', '삼진!'], BB: ['ball', '볼넷'], IBB: ['ball', '고의4구'], HBP: ['hbp', '몸에 맞는 공'], '1B': ['hit', '안타!'], '2B': ['hit', '2루타!'], '3B': ['hit', '3루타!'], HR: ['hr', '홈런!!'], ROE: ['weak', '실책 출루'], OUT: ['weak', '범타'] }[e] || ['weak', '']);
@@ -2205,7 +2220,7 @@
     const lv = ui.live; if (!lv) return ''; const g = lv.ctx.live, us = lv.ctx.userSide;
     if (lv.duelRes) { const r = lv.duelRes, d0 = Math.round((r.wp1 - r.wp0) * 100), fresh = !r.anim; r.anim = true;
       return `<div class="sheet-bg duelbg"><div class="sheet duel ${r.good === null ? '' : r.good ? 'win' : 'lose'}${fresh && r.good === false ? ' shake' : ''}${fresh && r.good ? ' glow' : ''}" role="dialog" aria-label="수 싸움 결과"><div class="dhead${fresh ? ' rv' : ''}">${r.good === null ? '⚔ 승부가 나기 전에 상황이 끝났다' : r.good ? '⚔ 승부에서 이겼다' : '⚔ 승부에서 졌다'}</div>
-        ${r.good === null ? '' : `<div class="dscene">${pitchSvg('final', finalRes(r.e)[0], finalRes(r.e)[1], r.seed || 1, fresh, r.bcol || '#555')}${lamps(r.b, r.s)}</div>`}${fresh ? `<div class="fxflash ${r.good === null ? '' : r.good ? 'win' : 'lose'}" aria-hidden="true"></div>` : ''}
+        ${r.good === null ? '' : `<div class="dscene">${pitchSvg('final', finalRes(r.e)[0], finalRes(r.e)[1], r.seed || 1, fresh, r.bcol || '#555', r.lefty)}${lamps(r.b, r.s)}</div>`}${fresh ? `<div class="fxflash ${r.good === null ? '' : r.good ? 'win' : 'lose'}" aria-hidden="true"></div>` : ''}
         <div class="${fresh ? 'rv' : ''}"><div class="dres">${esc(r.txt)}</div>${duelMeter(r.U)}<div class="dwp"><span>우리 승리 확률</span><b>${pctS(r.wp0)}</b><span>→</span><b class="${d0 >= 0 ? 'pos' : 'neg'}">${pctS(r.wp1)}</b><span class="${d0 >= 0 ? 'pos' : 'neg'}">(${d0 >= 0 ? '+' : ''}${d0}%p)</span></div>
         <ol class="dlog">${r.rows.map(x => `<li><span class="muted small">${x.r}구</span> <b>${esc(r.role === 'pit' ? x.pitLbl : x.batLbl)}</b> vs 상대 <b>${esc(r.role === 'pit' ? x.batLbl : x.pitLbl)}</b> · ${esc(x.call)}</li>`).join('')}</ol>
         </div><p class="help" style="margin:4px 0 0">수 싸움 우세도는 이 타석 확률만 조금 움직입니다. 결과는 선수 능력으로 계산됩니다.</p>
@@ -2224,7 +2239,7 @@
       <div class="dtags"><span class="small muted">상대 성향</span>${d.tags.map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>
       <div class="small muted">이 경기 내 선택(상대가 읽습니다): ${labels.map((l, i) => `${esc(l)} ${cnt[i]}`).join(' · ')}</div>
       ${duelMeter(U)}<div class="dcount"><span>${d.r}/${L.duelTerms().rounds}</span><span>볼 ${d.b} · 스트라이크 ${d.s}</span></div>
-      <div class="dscene">${pitchSvg(last ? last.pi : 0, last ? callRes(last.call) : null, last ? last.call + (last.call === '볼' ? '' : '!') : '', d.key * 10 + (last ? last.r : 0), !!(last && !last.anim), (BADGE[g.batSide === 'home' ? g.home : g.away] || {}).p || '#555')}${lamps(d.b, d.s)}</div>${last ? (last.anim = true, '') : ''}
+      <div class="dscene">${pitchSvg(last ? last.pi : 0, last ? callRes(last.call) : null, last ? last.call + (last.call === '볼' ? '' : '!') : '', d.key * 10 + (last ? last.r : 0), !!(last && !last.anim), (BADGE[g.batSide === 'home' ? g.home : g.away] || {}).p || '#555', lhb(g.batter, g.pitcher))}${lamps(d.b, d.s)}</div>${last ? (last.anim = true, '') : ''}
       ${last ? `<div class="dlast ${((d.role === 'pit') === (last.v > 0)) ? 'pos' : 'neg'}"><div><b>상대: ${esc(d.role === 'pit' ? last.batLbl : last.pitLbl)}</b> → ${esc(last.call)} (${((d.role === 'pit') === (last.v > 0)) ? '+' : '−'}${Math.abs(last.v)})</div><div class="small">${esc(last.txt)}</div></div>` : ''}
       ${d.done ? `<div class="r drow"><button class="primary big" data-act="duelGo">${d.role === 'pit' ? '결정구를 던진다!' : '승부!'}</button></div>` : `<div class="dpick">${labels.map((l, i) => `<button data-act="duelPick" data-a="${i}"><b>${esc(l)}</b><span class="small muted">${DUEL_HELP[d.role][i]}</span></button>`).join('')}</div>`}
       <div class="r drow small">${d.r === 0 ? `<button class="sm" data-act="duelSkip">맡긴다 (평소대로 진행)</button><button class="sm" data-act="duelTac">작전·교체 먼저</button>` : ''}</div>
@@ -2366,10 +2381,7 @@
     const n = g.log.filter(e => e.k === 'PA' && e.e === 'K' && e.p && P(e.p.id) && P(e.p.id).team === U()).length; if (!n) return '';
     return `<div class="kcards" title="이 경기 내 투수 탈삼진 ${n}개">${'<span>K</span>'.repeat(Math.min(n, 20))}${n > 20 ? `<b class="small">+${n - 20}</b>` : ''}</div>`;
   }
-  function fieldScene(g) {
-    const dow = L.dateOf(L.S.day).getUTCDay(), day = dow === 0 || dow === 6, crowd = []; for (let k = 0; k < 34; k++) { const x = 10 + k * 6.6, y = -7 + Math.abs(17 - k) * 0.9 + (k % 2) * 2.6; crowd.push(`<circle class="fan f${k % 4}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.3" style="animation-delay:${(k * 0.035).toFixed(2)}s"/>`); }
-    return `<rect class="sky ${day ? 'day' : 'night'}" x="0" y="-14" width="240" height="206"/>${day ? '' : '<circle class="tower" cx="10" cy="-6" r="4.5"/><circle class="tower" cx="230" cy="-6" r="4.5"/>'}<g class="stands">${crowd.join('')}</g><path class="ofgrass" d="M120 168 L4 62 Q120 -34 236 62 Z"/><path class="track" d="M4 62 Q120 -34 236 62" /><path class="fence" d="M2 60 Q120 -37 238 60"/><path class="infield" d="M120 168 L58 106 Q120 46 182 106 Z"/>`;
-  }
+  function fieldScene(g) { const dow = L.dateOf(L.S.day).getUTCDay(); return KBOField.scene(dow === 0 || dow === 6); }   /* 주말 낮 경기·평일 야간 ⚠ 연출 */
   /* 흐름(최근 타석 결과의 감쇠 합, 홈 + / 원정 −)과 관중 열기(홈 흐름·접전·후반 이닝) — 표시 전용, 경기 결과에는 영향 없음 */
   function flowOf(g) {
     const ev = g.log.filter(e => e.k === 'PA'); let m = 0;
@@ -2383,51 +2395,43 @@
     return `<div class="flowbar"><div class="fb1"><span class="small">${logo(g.away, 18)}</span><div class="fbt" title="최근 타석 결과로 본 흐름(표시 전용)" style="background:linear-gradient(90deg, ${(BADGE[g.away] || {}).p || '#4a6fa5'} 0%, var(--line) 50%, ${(BADGE[g.home] || {}).p || '#c3262b'} 100%)"><i class="fbm" style="left:${pos.toFixed(1)}%"></i></div><span class="small">${logo(g.home, 18)}</span><span class="small muted fbl">${who ? `흐름 ${who}` : '흐름 팽팽'}</span></div>
       <div class="fb1"><span class="small muted">관중</span><div class="fbh" title="홈 관중 열기(표시 전용)"><i style="width:${f.heat}%"></i></div><span class="small fbl">${f.heat >= 80 ? '🔥 ' : ''}${lv}</span></div></div>`;
   }
+  /* 마지막 타석 연출: 엔진이 기록한 결과·주자 이동을 fieldview.js(원근·실제 규격·물리 궤적)로 그린다. 타구 종류·방향은 연출용 */
   function fieldAnim(g) {
-    const a = ui.live && ui.live.anim; if (!a || a.done || a.n !== g.log.length) return ''; a.done = true; const T = a.fast ? 0.6 : 1, PT = 0.32 * T;   /* PT: 투구가 홈에 닿는 시간 */
-    const sd = a.n * 2654435761 >>> 0, dir = ((sd % 2000) / 1000) - 1, side = dir >= 0 ? 1 : -1, H = [120, 168];
-    const tgt = { HR: [120 + dir * 80, -4, -60], '3B': [120 + side * 104, 50, -10], '2B': [120 + dir * 80 + side * 15, 14, -20], '1B': [120 + dir * 62, 62, 40], ROE: [120 + dir * 40, 96, 140], OUT: a.dout >= 2 ? [120 + dir * 30, 92, 150] : (sd % 3 === 0 ? [120 + dir * 38, 100, 150] : [120 + dir * 70, 22, -30]) }[a.e];
-    let out = '';
-    const hold = (path, d0, d1, cls, r, extra) => { const tot = d0 + d1, f = (d0 / tot).toFixed(3); return `<circle class="${cls}" r="${r}" cx="0" cy="0"${extra || ''}><animateMotion dur="${tot.toFixed(2)}s" fill="freeze" calcMode="linear" keyTimes="0;${f};1" keyPoints="0;0;1" path="${path}"/></circle>`; };   /* d0 동안 출발점에 머물렀다가 d1 동안 이동 */
-    out += hold('M120 106 L120 164', 0, PT, 'pitchball', 2.4, ` style="animation:pbfade ${(PT + 0.05).toFixed(2)}s linear both"`);   /* 투구 */
-    if (!['BB', 'IBB', 'HBP'].includes(a.e) && !(a.e === 'K' && (sd % 3) === 0)) out += `<line class="batsw" x1="112" y1="166" x2="100" y2="158" style="animation-delay:${(PT - 0.06).toFixed(2)}s"/>`;   /* 스윙(볼넷·몸에 맞는 공·일부 루킹 삼진 제외) */
-    const fly = (a.e === 'HR' ? 1.1 : 0.75) * T;
-    if (tgt) { const [tx, ty, cy] = tgt, cx = (H[0] + tx) / 2; out += hold(`M${H[0]} ${H[1]} Q${cx.toFixed(1)} ${cy} ${tx.toFixed(1)} ${ty}`, PT, fly, 'ball', 3.2); }
-    /* 주자 이동: 엔진이 기록한 타석 전·후 베이스 상태로만 그린다(득점은 앞선 주자부터, 나머지 사라진 주자는 아웃) */
-    { const BP = [[120, 168], [190, 105], [120, 40], [50, 105], [120, 168]], col = (BADGE[a.bat === 'home' ? g.home : g.away] || {}).p || '#555', dest = {}, b1 = a.bb1 || [null, null, null];
-      b1.forEach((id, i) => { if (id) dest[id] = i + 1; }); let runs = a.runs; const movers = [];
-      for (let i = 2; i >= 0; i--) { const id = (a.bb0 || [])[i]; if (!id) continue; const d = dest[id] !== undefined ? dest[id] : runs > 0 ? (runs--, 4) : -1; movers.push([id, i + 1, d]); }
-      if (dest[a.bt0] !== undefined) movers.push([a.bt0, 0, dest[a.bt0]]); else if (a.e === 'HR') movers.push([a.bt0, 0, 4]);
-      const st = PT + (tgt ? Math.min(fly, 0.5 * T) : 0.1);
-      for (const [id, s0, d] of movers) { const nm2 = P(id) ? esc(shortNm(P(id).ko)) : '';
-        if (d < 0 || d === s0) { if (d < 0) out += `<g class="rout" style="animation-delay:${(st + 0.2).toFixed(2)}s"><circle class="runner" cx="${BP[s0][0]}" cy="${BP[s0][1] - 4}" r="5.5" style="fill:${col}"/></g>`; continue; }
-        const pts = []; for (let k = s0; k <= d; k++) pts.push(BP[k].join(' ')); const run = 0.32 * T * (d - s0);
-        out += `<g class="rmove${d === 4 ? ' scored' : ''}"><g transform="translate(0 -4)">${hold('M' + pts.join(' L'), st, run, 'runner', 5.5, ` style="fill:${col}"`)}</g></g>`;
-        if (d === 4) out += `<text class="scorepop" x="120" y="150" text-anchor="middle" style="animation-delay:${(st + run).toFixed(2)}s">득점 ${nm2}</text>`; }
-      a.end = st + Math.max(0, ...movers.map(m => m[2] > m[1] ? 0.32 * T * (m[2] - m[1]) : 0)); }
-    const stamp = { K: ['K', 'kst'], BB: ['볼넷', 'bst'], IBB: ['고의4구', 'bst'], HBP: ['몸에 맞는 공', 'bst'], '2B': ['2루타', 'hst'], '3B': ['3루타', 'hst'], '1B': ['안타', 'hst'] }[a.e];
-    if (stamp) out += `<text class="stamp ${stamp[1]}" x="120" y="${a.e === 'K' ? 78 : 62}" text-anchor="middle">${stamp[0]}</text>`;   // 마운드·타자 표시와 겹치지 않게 중견수 쪽에
-    if (a.e === 'HR') out += `<g class="hrban"><rect x="40" y="58" width="160" height="34" rx="8"/><text x="120" y="82" text-anchor="middle">HOME RUN!</text></g>`;
-    if (a.runs > 0) out += `<text class="runpop" x="120" y="150" text-anchor="middle">+${a.runs}점</text>`;
+    const a = ui.live && ui.live.anim; if (!a || a.done || a.n !== g.log.length) return null; a.done = true;
+    const sd = a.n * 2654435761 >>> 0, dest = {}, b1 = a.bb1 || [null, null, null]; b1.forEach((id, i) => { if (id) dest[id] = i + 1; });
+    let runs = a.runs; const movers = [];
+    for (let i = 2; i >= 0; i--) { const id = (a.bb0 || [])[i]; if (!id) continue; const d = dest[id] !== undefined ? dest[id] : runs > 0 ? (runs--, 4) : -1; movers.push([id, i + 1, d]); }
+    const bDest = dest[a.bt0] !== undefined ? dest[a.bt0] : a.e === 'HR' ? 4 : (runs > 0 && ['BB', 'HBP', 'IBB', '1B', '2B', '3B', 'ROE'].includes(a.e)) ? 4 : -1;
+    const bp = P(a.bt0), pp = g.pitcher ? P(g.pitcher.id) : null, bats = bp && bp.bats === 'S' ? (pp && pp.throws === 'L' ? 'R' : 'L') : (bp && bp.bats) || 'R';
+    const fc = (BADGE[a.bat === 'home' ? g.away : g.home] || {}).p || '#555', bc = (BADGE[a.bat === 'home' ? g.home : g.away] || {}).p || '#555';
+    const bs0 = (a.bb0 || [null, null, null]).map(x => x ? {} : null), o = { e: a.e, runs: a.runs, dout: a.dout, seed: sd, movers, bt: a.bt0, bDest, bs0, bats, fast: a.fast };
+    const pl = KBOField.play(o), an = KBOField.animSvg(pl, { fc, bc, lefty: bats === 'L', fast: a.fast }), T = an.tBall;
+    let out = an.svg; const H = KBOField.P(0, 0);
+    const stamp = { K: ['K', 'kst'], BB: ['볼넷', 'bst'], IBB: ['고의4구', 'bst'], HBP: ['몸에 맞는 공', 'bst'], '2B': ['2루타', 'hst'], '3B': ['3루타', 'hst'], '1B': ['안타', 'hst'], ROE: ['실책', 'bst'] }[a.e];
+    if (stamp) out += `<text class="stamp ${stamp[1]}" x="120" y="${a.e === 'K' ? 78 : 30}" text-anchor="middle" style="animation-delay:${(a.e === 'K' ? an.tC + 0.1 : Math.min(T, an.end - 0.3)).toFixed(2)}s">${stamp[0]}</text>`;
+    if (a.e === 'HR') out += `<g class="hrban" style="animation-delay:${Math.max(0.5, T - 0.2).toFixed(2)}s"><rect x="40" y="58" width="160" height="34" rx="8"/><text x="120" y="82" text-anchor="middle">HOME RUN!</text></g>`;
+    if (a.e !== 'HR') { const sc = pl.run.filter(r => r.d === 4).sort((x, y) => x.seg.t1 - y.seg.t1), k = an.end / pl.tEnd; sc.forEach((r, i) => { const n = P(r.id) ? esc(shortNm(P(r.id).ko)) : ''; out += `<text class="scorepop" x="120" y="${f1(H[1] - 12 - i * 9)}" text-anchor="middle" style="animation-delay:${(r.seg.t1 * k).toFixed(2)}s">득점 ${n}</text>`; }); }
+    if (a.runs > 0) out += `<text class="runpop" x="120" y="${a.e === 'HR' ? f1(H[1] - 14) : '44'}" text-anchor="middle" style="animation-delay:${Math.max(0.6, an.end - 0.9).toFixed(2)}s">+${a.runs}점</text>`;
     const fl = { walk: ['끝내기!', 'walk'], ahead: ['역전!', 'ahead'], tie: ['동점!', 'tie'], endk: ['삼진! 이닝 종료', 'endk'] }[a.flag];
-    if (fl) out += `<g class="flban ${fl[1]}"><rect x="${fl[1] === 'endk' ? 30 : 50}" y="${a.e === 'HR' ? 100 : 66}" width="${fl[1] === 'endk' ? 180 : 140}" height="36" rx="10"/><text x="120" y="${a.e === 'HR' ? 125 : 91}" text-anchor="middle">${fl[0]}</text></g>`;
-    return `<g class="anim${a.e === 'HR' || a.runs > 0 ? ' cheer' : ''}" style="--late:${(a.end || 0).toFixed(2)}s">${out}</g>`;
+    if (fl) out += `<g class="flban ${fl[1]}" style="animation-delay:${Math.max(0, an.end - 0.6).toFixed(2)}s"><rect x="${fl[1] === 'endk' ? 30 : 50}" y="${a.e === 'HR' ? 100 : 66}" width="${fl[1] === 'endk' ? 180 : 140}" height="36" rx="10"/><text x="120" y="${a.e === 'HR' ? 125 : 91}" text-anchor="middle">${fl[0]}</text></g>`;
+    a.end = an.end;
+    return { svg: `<g class="anim${a.e === 'HR' || a.runs > 0 ? ' cheer' : ''}" style="--late:${an.end.toFixed(2)}s">${out}</g>`, end: an.end };
   }
   function fieldHtml(g, adv) {
     const lv = ui.live, us = lv.ctx.userSide, myBat = g.batSide === us, myField = g.fldSide === us, bs = g.bases, rec = new Set(adv.map(x => recTarget(x.a)).filter(Boolean)), f = g.pitchFatigue(g.fldSide);
-    const pb = P(g.batter.id), pp = P(g.pitcher.id), left = Math.max(0, 100 - Math.round(f.pct * 100));
-    const pos = [[190, 105, 'b0'], [120, 40, 'b1'], [50, 105, 'b2']];
-    const hit = (key, cx, cy, label, on) => `<g class="${on ? 'tap' : ''} ${rec.has(key) ? 'rec' : ''}" ${on ? `role="button" tabindex="0" data-act="livePop" data-a="${key}" aria-label="${esc(label)}"` : ''}><circle class="hit" cx="${cx}" cy="${cy}" r="24"/>`;
-    const base = ([x, y, k], i) => { const r = bs[i], rp = r ? P(r.id) : null; return `${hit(k, x, y, `${BASE_NM[i]} 주자 ${rp ? rp.ko : ''} 지시`, !!r)}<rect class="base ${r ? 'on' : ''}" x="${x - 9}" y="${y - 9}" width="18" height="18" transform="rotate(45 ${x} ${y})"/>${r ? `<text x="${x}" y="${y + 26}" text-anchor="middle">${esc(shortNm(rp ? rp.ko : r.name))}</text>` : ''}</g>`; };
-    const home = `${hit('home', 120, 168, '홈 플레이트 지시', true)}<path class="plate" d="M112 160h16v8l-8 7-8-7z"/><text x="120" y="188" text-anchor="middle">${myBat ? '내 타자' : '상대 타자'}</text></g>`;
-    const bat = `${hit('bat', 168, 163, `${myBat ? '내' : '상대'} 타자 ${pb ? pb.ko : ''} 지시`, true)}<rect class="chipbg" x="140" y="150" width="56" height="26" rx="6"/><text x="168" y="161" text-anchor="middle" class="b">${esc(shortNm(pb ? pb.ko : g.batter.name))}</text><text x="168" y="172" text-anchor="middle" class="s">${g.idx[g.batSide] % 9 + 1}번 타자</text></g>`;
-    const mound = `${hit('pit', 120, 105, `${myField ? '내' : '상대'} 투수 ${pp ? pp.ko : ''} 지시`, true)}<circle class="mound" cx="120" cy="105" r="13"/><text x="120" y="109" text-anchor="middle" class="b">${esc(shortNm(pp ? pp.ko : g.pitcher.name))}</text><rect class="sbar" x="98" y="122" width="44" height="5" rx="2"/><rect class="sfill ${f.over > 0 ? 'dead' : f.pct >= 0.85 ? 'warn' : ''}" x="98" y="122" width="${(44 * left / 100).toFixed(1)}" height="5" rx="2"/></g>`;
-    const an = fieldAnim(g), late = an ? ' late' : '', fc = (BADGE[g.fldSide === 'home' ? g.home : g.away] || {}).p || '#555', bc = (BADGE[g.batSide === 'home' ? g.home : g.away] || {}).p || '#555';
-    const FP = { C: [120, 184], '1B': [176, 90], '2B': [150, 64], SS: [90, 64], '3B': [64, 90], LF: [52, 30], CF: [120, 8], RF: [188, 30] };
-    const fielders = g.assign[g.fldSide].filter(x => FP[x[1]]).map(([pl, ps]) => { const [x, y] = FP[ps], p2 = P(pl.id); return `<g class="fld"><title>${posName[ps]} ${esc(p2 ? p2.ko : pl.name)}</title><circle cx="${x}" cy="${y}" r="4.6" style="fill:${fc}"/><text x="${x}" y="${y + 1.8}" text-anchor="middle" class="fp">${{ C: '포', '1B': '1', '2B': '2', SS: '유', '3B': '3', LF: '좌', CF: '중', RF: '우' }[ps]}</text></g>`; }).join('');
-    const runners = bs.map((r, i) => r ? `<circle class="runner${late}" cx="${pos[i][0]}" cy="${pos[i][1] - 4}" r="5.5" style="fill:${bc}"/>` : '').join('');
-    const batter = `<g class="batfig${late}"><circle cx="108" cy="160" r="5.5" style="fill:${bc}"/><line x1="111" y1="158" x2="117" y2="150" class="batstick"/></g>`;
-    return `<svg class="fieldsvg" viewBox="0 -14 240 206" style="--late:${((ui.live.anim && ui.live.anim.end) || 0).toFixed(2)}s" role="group" aria-label="경기장: 주자·타자·투수를 눌러 지시">${fieldScene(g)}<polygon class="grass" points="120,40 190,105 120,168 50,105"/><path class="chalk" d="M120 168 L2 60 M120 168 L238 60"/>${pos.map(base).join('')}${fielders}${mound}${bat}${home}${runners}${batter}${an}</svg>`;
+    const pb = P(g.batter.id), pp = P(g.pitcher.id), left = Math.max(0, 100 - Math.round(f.pct * 100)), KP = KBOField.P, BPw = KBOField.BP;
+    const bats = pb && pb.bats === 'S' ? (pp && pp.throws === 'L' ? 'R' : 'L') : (pb && pb.bats) || 'R';
+    const hit = (key, cx, cy, label, on, r) => `<g class="${on ? 'tap' : ''} ${rec.has(key) ? 'rec' : ''}" ${on ? `role="button" tabindex="0" data-act="livePop" data-a="${key}" aria-label="${esc(label)}"` : ''}><circle class="hit" cx="${f1(cx)}" cy="${f1(cy)}" r="${r || 14}"/>`;
+    const lateCls = ui.live.anim && ui.live.anim.n === g.log.length && !ui.live.anim.done ? ' late' : '';
+    const base = (i) => { const r = bs[i], rp = r ? P(r.id) : null, [x, y] = KP(BPw[i + 1][0], BPw[i + 1][1]); return `${hit('b' + i, x, y - 4, `${BASE_NM[i]} 주자 ${rp ? rp.ko : ''} 지시`, !!r)}${KBOField.bagHtml(i + 1, !!r)}${r ? `<text class="rname${lateCls}" x="${f1(x + (i === 0 ? 4 : i === 2 ? -4 : 0))}" y="${f1(y + (i === 1 ? -14 : 9))}" text-anchor="${i === 0 ? 'start' : i === 2 ? 'end' : 'middle'}">${esc(shortNm(rp ? rp.ko : r.name))}</text>` : ''}</g>`; };
+    const H = KP(0, 0), M = KP(0, KBOField.MOUND);
+    const home = `${hit('home', H[0], H[1] + 2, '홈 플레이트 지시', true, 12)}</g>`;
+    const bat = `${hit('bat', 200, H[1] + 6, `${myBat ? '내' : '상대'} 타자 ${pb ? pb.ko : ''} 지시`, true, 16)}<rect class="chipbg" x="166" y="${f1(H[1] - 6)}" width="68" height="28" rx="6"/><text x="200" y="${f1(H[1] + 4)}" text-anchor="middle" class="b">${esc(shortNm(pb ? pb.ko : g.batter.name))}</text><text x="200" y="${f1(H[1] + 14)}" text-anchor="middle" class="s">${myBat ? '내 타자' : '상대 타자'} · ${g.idx[g.batSide] % 9 + 1}번 ${bats === 'L' ? '좌' : '우'}타</text></g>`;
+    const mound = `${hit('pit', M[0], M[1] - 4, `${myField ? '내' : '상대'} 투수 ${pp ? pp.ko : ''} 지시`, true, 12)}</g>${hit('pit', 40, H[1] + 6, `${myField ? '내' : '상대'} 투수 ${pp ? pp.ko : ''} 지시`, true, 16)}<rect class="chipbg" x="6" y="${f1(H[1] - 6)}" width="68" height="28" rx="6"/><text x="40" y="${f1(H[1] + 4)}" text-anchor="middle" class="b">${esc(shortNm(pp ? pp.ko : g.pitcher.name))}</text><text x="40" y="${f1(H[1] + 12)}" text-anchor="middle" class="s">${myField ? '내 투수' : '상대 투수'} · ${pp && pp.throws === 'L' ? '좌' : '우'}투</text><rect class="sbar" x="12" y="${f1(H[1] + 15)}" width="56" height="3.5" rx="1.5"/><rect class="sfill ${f.over > 0 ? 'dead' : f.pct >= 0.85 ? 'warn' : ''}" x="12" y="${f1(H[1] + 15)}" width="${(56 * left / 100).toFixed(1)}" height="3.5" rx="1.5"/></g>`;
+    const an = fieldAnim(g), fc = (BADGE[g.fldSide === 'home' ? g.home : g.away] || {}).p || '#555', bc = (BADGE[g.batSide === 'home' ? g.home : g.away] || {}).p || '#555';
+    /* 연출 중에는 수비·주자·타자를 연출 층이 그리고, 끝나면 다음 화면 갱신 때 정지 장면으로 돌아온다 */
+    const still = an ? KBOField.fig('u', 0, -3.2, '#2b2f36', 'ump') : KBOField.stillFigs({ fc, bc, bs, lefty: bats === 'L' });
+    return `<svg class="fieldsvg kview" viewBox="0 -14 240 206" style="--late:${((ui.live.anim && ui.live.anim.end) || 0).toFixed(2)}s" role="group" aria-label="경기장: 주자·타자·투수를 눌러 지시">${fieldScene(g)}${[0, 1, 2].map(base).join('')}${still}${an ? an.svg : ''}${home}${mound}${bat}</svg>`;
   }
   function popSheet() {
     const lv = ui.live; if (!lv || !lv.pop) return ''; lvOrders(lv);
@@ -2890,10 +2894,10 @@
   function ancMark(el) {
     ui._anc = null; if (!L || ui.live || !el || !el.closest || el.closest('.sheet, .modal-bg, .sheet-bg, .modal, nav, .side, .dock')) return;
     const fold = el.closest('details[data-fold]'), key = fold ? { sel: `details[data-fold="${CSS.escape(fold.dataset.fold)}"]`, e: fold } : el.dataset.act && el.dataset.a !== undefined ? { sel: `[data-act="${CSS.escape(el.dataset.act)}"][data-a="${CSS.escape(el.dataset.a)}"]`, e: el } : null;
-    if (key) ui._anc = { sel: key.sel, top: key.e.getBoundingClientRect().top, sig: ancSig(), t: Date.now() };
+    if (key && !key.e.getClientRects().length) return; if (key) ui._anc = { sel: key.sel, top: key.e.getBoundingClientRect().top, sig: ancSig(), t: Date.now() };
   }
   function ancRestore(root) {
-    const a = ui._anc; ui._anc = null; if (!a || a.sig !== ancSig() || ui.modal || Date.now() - a.t > 2000) return; const e = root.querySelector(a.sel); if (!e) return;
+    const a = ui._anc; ui._anc = null; if (!a || a.sig !== ancSig() || ui.modal || Date.now() - a.t > 2000) return; const e = [...root.querySelectorAll(a.sel)].find(x => x.getClientRects().length); if (!e) return;   /* 휴대폰 표 변환으로 숨은 복제본이 있으면 보이는 쪽 기준 */
     const d = e.getBoundingClientRect().top - a.top; if (Math.abs(d) > 1) window.scrollBy(0, d);
   }
   function render() {
