@@ -2171,7 +2171,7 @@
     const pa = g.log.slice(l0).filter(e => e.k === 'PA' && e.b === bat0).pop(), nw = lv.feed.slice(0, Math.max(0, lv.feed.length - f0)), txt = pa ? ((nw.find(x => !x.sys) || {}).t || '') : (nw.filter(x => x.sys).map(x => x.t).reverse()[0] || '타석이 끝나기 전에 상황이 바뀌었습니다'),  U = d.role === 'pit' ? d.edge : -d.edge, ls = L.liveScore(g), us = lv.ctx.userSide, op = us === 'home' ? 'away' : 'home';
     if (pa) lv.duelN = (lv.duelN || 0) + 1;   /* 타석이 안 끝났으면(견제사 등) 경기당 횟수에 넣지 않는다 */
     const good = pa ? (d.role === 'pit' ? !['1B', '2B', '3B', 'HR', 'BB', 'HBP', 'ROE', 'IBB'].includes(pa.e) && !(pa.runs > 0) : ['1B', '2B', '3B', 'HR', 'BB', 'HBP', 'ROE'].includes(pa.e) || pa.runs > 0) : null;
-    lv.duelRes = { role: d.role, U, rows: d.log, txt, e: pa ? pa.e : '', good, seed: d.key * 10 + 9, lefty: lhb(bat0, pit0), bcol: (BADGE[bat0.team === g.home ? g.home : g.away] || {}).p || '#555', pcol: (BADGE[bat0.team === g.home ? g.away : g.home] || {}).p || '#555', pL: !!(P(pit0.id) && P(pit0.id).throws === 'L'), wp0, wp1: g.finished ? (ls[us] > ls[op] ? 1 : ls[us] === ls[op] ? 0.5 : 0) : usWp(g), b: d.b, s: d.s };
+    lv.duelRes = { role: d.role, U, rows: d.log, txt, e: pa ? pa.e : '', good, seed: d.key * 10 + 9, lefty: lhb(bat0, pit0), bcol: (BADGE[bat0.team === g.home ? g.home : g.away] || {}).p || '#555', pcol: (BADGE[bat0.team === g.home ? g.away : g.home] || {}).p || '#555', pL: !!(P(pit0.id) && P(pit0.id).throws === 'L'), pid: pit0.id, wp0, wp1: g.finished ? (ls[us] > ls[op] ? 1 : ls[us] === ls[op] ? 0.5 : 0) : usWp(g), b: d.b, s: d.s };
     (lv.duels = lv.duels || []).push({ inn: d.key, lbl: inn0, role: d.role, U, e: lv.duelRes.e, good, wp0, wp1: lv.duelRes.wp1, me: d.role === 'pit' ? pit0.id : bat0.id, opp: d.role === 'pit' ? bat0.id : pit0.id });
     lv.feed.unshift({ w: lv.lbl || '', t: `⚔ 수 싸움 ${U > 0 ? '우세 +' + U : U < 0 ? '열세 ' + U : '팽팽'} → ${good === null ? '타석이 끝나기 전에 상황이 바뀌었다' : good ? '승부에서 이겼다' : '승부에서 졌다'}`, sys: true, cm: true });
     lv.duel = null; render();
@@ -2180,9 +2180,11 @@
    * res: 'look'(지켜봄)·'whiff'(헛스윙)·'foul'·'ball'·'hit'·'hr'·'weak'·'hbp' — 화면 연출일 뿐 기록에는 남지 않는다 */
   /* 포수 시점 투구 장면: 마운드의 투수가 와인드업 → 공이 실제 원근(거리에 반비례)으로 커지며 들어오고, 구종에 따라 끝에서 휜다.
    *  빠른 공: 거의 곧게(140km/h대, 약 0.43초) · 변화구: 마지막 1/3에서 크게 떨어지거나 휨 · 유인구: 존처럼 오다 끝에서 존 밖으로. 시간은 화면용으로 늘림(⚠ 연출) */
-  function pitchSvg(kind, res, label, seed, anim, bcol, lefty, pcol, pL) {
+  /* 실제 등번호(선수 데이터 no). 없으면 그리지 않는다 */
+  const backNo = id => { const p = id && P(id); return p && p.no !== undefined && p.no !== null && p.no !== '' ? String(p.no) : null; };
+  function pitchSvg(kind, res, label, seed, anim, bcol, lefty, pcol, pL, pid) {
     /* 중계 화면(cast.js): 중견수 쪽 카메라로 투수 와인드업 → 공(구종별 막판 휨) → 타자 스윙·포수 미트. 글자만 SVG 층 */
-    const ps = KBOCast.pitch({ kind, res, seed, anim: !!anim, lefty: !!lefty, bcol, pcol: pcol || '#555', pL: !!pL, day: isDayGame() });
+    const ps = KBOCast.pitch({ kind, res, seed, anim: !!anim, lefty: !!lefty, bcol, pcol: pcol || '#555', pL: !!pL, day: isDayGame(), pno: backNo(pid) });
     return `<div class="pwrap"><canvas class="kcast" data-cast="${ps.key}" aria-hidden="true"></canvas><svg class="pitchsvg pover" viewBox="0 0 160 150" aria-hidden="true">${label ? `<text class="pcall${anim ? ' pop' : ''}" x="80" y="142" text-anchor="middle" style="animation-delay:${(ps.contact + 0.05).toFixed(2)}s">${esc(label)}</text>` : ''}</svg></div>`;
   }
   const callRes = c => ({ '헛스윙': 'whiff', '파울': 'foul', '볼': 'ball', '스트라이크': 'look' }[c] || 'look');
@@ -2200,7 +2202,7 @@
     const lv = ui.live; if (!lv) return ''; const g = lv.ctx.live, us = lv.ctx.userSide;
     if (lv.duelRes) { const r = lv.duelRes, d0 = Math.round((r.wp1 - r.wp0) * 100), fresh = !r.anim; r.anim = true;
       return `<div class="sheet-bg duelbg"><div class="sheet duel ${r.good === null ? '' : r.good ? 'win' : 'lose'}${fresh && r.good === false ? ' shake' : ''}${fresh && r.good ? ' glow' : ''}" role="dialog" aria-label="수 싸움 결과"><div class="dhead${fresh ? ' rv' : ''}">${r.good === null ? '⚔ 승부가 나기 전에 상황이 끝났다' : r.good ? '⚔ 승부에서 이겼다' : '⚔ 승부에서 졌다'}</div>
-        ${r.good === null ? '' : `<div class="dscene">${pitchSvg('final', finalRes(r.e)[0], finalRes(r.e)[1], r.seed || 1, fresh, r.bcol || '#555', r.lefty, r.pcol, r.pL)}${lamps(r.b, r.s)}</div>`}${fresh ? `<div class="fxflash ${r.good === null ? '' : r.good ? 'win' : 'lose'}" aria-hidden="true"></div>` : ''}
+        ${r.good === null ? '' : `<div class="dscene">${pitchSvg('final', finalRes(r.e)[0], finalRes(r.e)[1], r.seed || 1, fresh, r.bcol || '#555', r.lefty, r.pcol, r.pL, r.pid)}${lamps(r.b, r.s)}</div>`}${fresh ? `<div class="fxflash ${r.good === null ? '' : r.good ? 'win' : 'lose'}" aria-hidden="true"></div>` : ''}
         <div class="${fresh ? 'rv' : ''}"><div class="dres">${esc(r.txt)}</div>${duelMeter(r.U)}<div class="dwp"><span>우리 승리 확률</span><b>${pctS(r.wp0)}</b><span>→</span><b class="${d0 >= 0 ? 'pos' : 'neg'}">${pctS(r.wp1)}</b><span class="${d0 >= 0 ? 'pos' : 'neg'}">(${d0 >= 0 ? '+' : ''}${d0}%p)</span></div>
         <ol class="dlog">${r.rows.map(x => `<li><span class="muted small">${x.r}구</span> <b>${esc(r.role === 'pit' ? x.pitLbl : x.batLbl)}</b> vs 상대 <b>${esc(r.role === 'pit' ? x.batLbl : x.pitLbl)}</b> · ${esc(x.call)}</li>`).join('')}</ol>
         </div><p class="help" style="margin:4px 0 0">수 싸움 우세도는 이 타석 확률만 조금 움직입니다. 결과는 선수 능력으로 계산됩니다.</p>
@@ -2219,7 +2221,7 @@
       <div class="dtags"><span class="small muted">상대 성향</span>${d.tags.map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>
       <div class="small muted">이 경기 내 선택(상대가 읽습니다): ${labels.map((l, i) => `${esc(l)} ${cnt[i]}`).join(' · ')}</div>
       ${duelMeter(U)}<div class="dcount"><span>${d.r}/${L.duelTerms().rounds}</span><span>볼 ${d.b} · 스트라이크 ${d.s}</span></div>
-      <div class="dscene">${pitchSvg(last ? last.pi : 0, last ? callRes(last.call) : null, last ? last.call + (last.call === '볼' ? '' : '!') : '', d.key * 10 + (last ? last.r : 0), !!(last && !last.anim), (BADGE[g.batSide === 'home' ? g.home : g.away] || {}).p || '#555', lhb(g.batter, g.pitcher), (BADGE[g.fldSide === 'home' ? g.home : g.away] || {}).p || '#555', !!(P(g.pitcher.id) && P(g.pitcher.id).throws === 'L'))}${lamps(d.b, d.s)}</div>${last ? (last.anim = true, '') : ''}
+      <div class="dscene">${pitchSvg(last ? last.pi : 0, last ? callRes(last.call) : null, last ? last.call + (last.call === '볼' ? '' : '!') : '', d.key * 10 + (last ? last.r : 0), !!(last && !last.anim), (BADGE[g.batSide === 'home' ? g.home : g.away] || {}).p || '#555', lhb(g.batter, g.pitcher), (BADGE[g.fldSide === 'home' ? g.home : g.away] || {}).p || '#555', !!(P(g.pitcher.id) && P(g.pitcher.id).throws === 'L'), g.pitcher.id)}${lamps(d.b, d.s)}</div>${last ? (last.anim = true, '') : ''}
       ${last ? `<div class="dlast ${((d.role === 'pit') === (last.v > 0)) ? 'pos' : 'neg'}"><div><b>상대: ${esc(d.role === 'pit' ? last.batLbl : last.pitLbl)}</b> → ${esc(last.call)} (${((d.role === 'pit') === (last.v > 0)) ? '+' : '−'}${Math.abs(last.v)})</div><div class="small">${esc(last.txt)}</div></div>` : ''}
       ${d.done ? `<div class="r drow"><button class="primary big" data-act="duelGo">${d.role === 'pit' ? '결정구를 던진다!' : '승부!'}</button></div>` : `<div class="dpick">${labels.map((l, i) => `<button data-act="duelPick" data-a="${i}"><b>${esc(l)}</b><span class="small muted">${DUEL_HELP[d.role][i]}</span></button>`).join('')}</div>`}
       <div class="r drow small">${d.r === 0 ? `<button class="sm" data-act="duelSkip">맡긴다 (평소대로 진행)</button><button class="sm" data-act="duelTac">작전·교체 먼저</button>` : ''}</div>
@@ -2231,11 +2233,11 @@
       lvOrders(lv); applyOrders(); if (g.finished) break;
       if (mode !== 'end' && duelOffer(lv, g)) break;   // 승부처: 수 싸움 화면을 띄우고 멈춘다(경기 끝까지는 멈추지 않음)
       const l0 = g.log.length, side0 = g.batSide, us = lv.ctx.userSide, pre = stopState(g, us, lv); lv.lbl = `${g.inning}${g.top ? '초' : '말'}`;
-      const sc0 = L.liveScore(g), bb0 = g.bases.map(r => r ? r.id : null), bt0 = g.batter.id, pt0 = g.pitcher.id, half0 = g.inning * 2 + (g.top ? 0 : 1); g.step(); pushLive(l0, side0, sc0);
+      const sc0 = L.liveScore(g), bb0 = g.bases.map(r => r ? r.id : null), bt0 = g.batter.id, pt0 = g.pitcher.id, o0 = g.outs, half0 = g.inning * 2 + (g.top ? 0 : 1); g.step(); pushLive(l0, side0, sc0);
       const bb1 = g.finished || g.inning * 2 + (g.top ? 0 : 1) !== half0 ? [null, null, null] : g.bases.map(r => r ? r.id : null);
       { const pa = g.log.slice(l0).filter(e => e.k === 'PA').pop(), ls = L.liveScore(g), oth = side0 === 'home' ? 'away' : 'home', d0 = sc0[side0] - sc0[oth], d1 = ls[side0] - ls[oth];
         const flag = pa ? (g.finished && side0 === 'home' && d1 > 0 && d0 <= 0 ? 'walk' : d0 < 0 && d1 > 0 ? 'ahead' : d0 === 0 && d1 > 0 ? 'lead' : d0 < 0 && d1 === 0 ? 'tie' : pa.e === 'K' && pa.outs >= 3 ? 'endk' : null) : null;
-        ui.live.anim = (mode === 'pa' || mode === 'flow') && pa ? { e: pa.e, runs: pa.runs || 0, dout: pa.dout || 0, n: g.log.length, flag, mine: side0 === us, bb0, bb1, bt0, pt0, bat: side0, fast: mode === 'flow' } : null;   // 중계 연출은 한 타석씩 볼 때만
+        ui.live.anim = (mode === 'pa' || mode === 'flow') && pa ? { e: pa.e, runs: pa.runs || 0, dout: pa.dout || 0, n: g.log.length, flag, mine: side0 === us, bb0, bb1, bt0, pt0, o0, bat: side0, fast: mode === 'flow' } : null;   // 중계 연출은 한 타석씩 볼 때만
         if ((mode === 'pa' || mode === 'flow') && pa) { const mine = side0 === us; if (['1B', '2B', '3B', 'HR'].includes(pa.e)) FX.play('crack'); if (pa.e === 'K' && !mine) FX.play('k'); if (pa.runs > 0 && mine) { FX.play('roar'); FX.play('fanfare'); } if (pa.e === 'HR' && mine) FX.vib([40, 60, 40]); } }
       if (g.finished) { lv.feed.unshift({ w: '', t: `경기 종료 ${KO[g.away]} ${g.score.away} : ${g.score.home} ${KO[g.home]}`, sys: true }); if (us === 'home' && g.score.home > g.score.away && !g.top && g.inning >= 9) { const last = g.log.slice(l0).filter(e => e.k === 'PA').pop(); if (last && last.runs > 0) { lv.feed.unshift({ w: '', t: '끝내기 승리', sys: true, cm: true }); FX.play('roar'); FX.play('fanfare'); FX.vib([80, 50, 80, 50, 160]); } } break; }
       if (mode === 'pa') break;
@@ -2384,7 +2386,7 @@
     const bDest = dest[a.bt0] !== undefined ? dest[a.bt0] : a.e === 'HR' ? 4 : (runs > 0 && ['BB', 'HBP', 'IBB', '1B', '2B', '3B', 'ROE'].includes(a.e)) ? 4 : -1;
     const bp = P(a.bt0), pp = g.pitcher ? P(g.pitcher.id) : null, bats = bp && bp.bats === 'S' ? (pp && pp.throws === 'L' ? 'R' : 'L') : (bp && bp.bats) || 'R';
     const fc = (BADGE[a.bat === 'home' ? g.away : g.home] || {}).p || '#555', bc = (BADGE[a.bat === 'home' ? g.home : g.away] || {}).p || '#555';
-    const bs0 = (a.bb0 || [null, null, null]).map(x => x ? {} : null), o = { e: a.e, runs: a.runs, dout: a.dout, seed: sd, movers, bt: a.bt0, bDest, bs0, bats, fast: a.fast };
+    const bs0 = (a.bb0 || [null, null, null]).map(x => x ? {} : null), o = { e: a.e, runs: a.runs, dout: a.dout, seed: sd, movers, bt: a.bt0, bDest, bs0, o0: a.o0, bats, fast: a.fast };
     const pl = KBOField.play(o), cs = KBOCast.field({ pl, e: a.e, fc, bc, lefty: bats === 'L', pL: !!(pp && pp.throws === 'L'), fast: a.fast, day: after.day, seed: sd, after }), an = { tBall: cs.s(pl.tBall), tC: cs.s(pl.tC), end: cs.end }, T = an.tBall;
     let out = an.svg; const H = KBOField.P(0, 0);
     const stamp = { K: ['K', 'kst'], BB: ['볼넷', 'bst'], IBB: ['고의4구', 'bst'], HBP: ['몸에 맞는 공', 'bst'], '2B': ['2루타', 'hst'], '3B': ['3루타', 'hst'], '1B': ['안타', 'hst'], ROE: ['실책', 'bst'] }[a.e];
@@ -2602,7 +2604,7 @@
     const lab = p => p.last && !pending ? (RES_KO[sd.e] || sd.e) : p.call;
     const anim = pending && sd.animI !== sd.i; if (pending) sd.animI = sd.i;
     const bc = BADGE[sd.bside === 'home' ? g.home : g.away] || {}, pc = BADGE[sd.bside === 'home' ? g.away : g.home] || {};
-    const scene = pending ? `<div class="dscene">${pitchSvg(cur.kind, cur.res, cur.call, sd.seed * 31 + cur.n, anim, bc.p || '#555', sd.lefty, pc.p || '#555', sd.pL)}</div>` : '';
+    const scene = pending ? `<div class="dscene">${pitchSvg(cur.kind, cur.res, cur.call, sd.seed * 31 + cur.n, anim, bc.p || '#555', sd.lefty, pc.p || '#555', sd.pL, sd.pa.p.id)}</div>` : '';
     return `<div class="card pitchp${pending ? ' live' : ''}"><div class="row"><h3 style="margin:0">${pending ? `${esc(sd.name)} 타석 · ${shown.length}구` : `직전 타석 · ${esc(sd.name)} — ${esc(RES_KO[sd.e] || sd.e)}`}</h3><span class="sp"></span>${lamps(cnt.b, cnt.s)}</div>
       <div class="pgrid">${scene}${zoneSvg(shown, sd)}<ol class="plist">${shown.map(p => `<li class="${p.res === 'ball' || p.res === 'hbp' ? 'zb' : p.res === 'look' || p.res === 'whiff' ? 'zs' : p.res === 'foul' ? 'zf' : 'zp'}"><span class="pn">${p.n}</span><span class="pk">${PKIND[p.kind] || ''}</span><b>${esc(lab(p))}</b><span class="pc">${p.b}-${p.s}</span></li>`).join('')}</ol></div>
       <div class="small muted">⚠ 볼카운트·구종·코스는 엔진이 정한 타석 결과에 맞춘 연출입니다(투구 수 기록에 들어가지 않음).</div></div>`;

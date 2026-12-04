@@ -99,9 +99,9 @@
     const miss = e === 'BB' || e === 'IBB' ? [lefty ? -0.75 : 0.75, 0, 1.4] : e === 'HBP' ? [lefty ? 0.5 : -0.5, 0.2, 1.1] : [0, -0.9, 0.7];
     ball.push({ t0: tRel, t1: tC, at: t => lerp(rel, miss, (t - tRel) / (tC - tRel)) });
     const bunt = /번트/.test(e), batSide = lefty ? 1 : -1;
-    let tBall = tC, outAt1 = null, catchT = null;
+    let tBall = tC, outAt1 = null, catchT = null, slowGB = false;
     const pickIF = (w) => { let x = R(), acc = 0; for (const [k, p] of w) { acc += p; if (x <= acc) return k; } return w[0][0]; };
-    const groundTo = (k, extra) => { const fp = fld[k][0][1], I = [fp[0] * 0.95 + (R() - 0.5) * 4, fp[1] - 1.5 - R() * 2.5], seg = rollTo(contact, [I[0], I[1], 0], bunt ? 12 : 42 + R() * 6, tC, true); seg.by = k; ball.push(seg); reach(k, I, seg.t1, 6.5); return { I, t: seg.t1 }; };
+    const groundTo = (k, extra) => { const fp = fld[k][0][1], sc = slowGB ? 0.72 : 1, I = [fp[0] * 0.95 * sc + (R() - 0.5) * 4, fp[1] * sc - 1.5 - R() * 2.5], seg = rollTo(contact, [I[0], I[1], 0], bunt ? 12 : slowGB ? 19 + R() * 4 : 42 + R() * 6, tC, true); seg.by = k; ball.push(seg); reach(k, I, seg.t1, 6.5); return { I, t: seg.t1 }; };
     const throwSeq = (fromK, fromP, tStart, toK, toP) => { if (toK) reach(toK, toP, tStart + 0.4, 7); const th = throwTo(fromP, toP, tStart + 0.3, fromK === 'LF' || fromK === 'CF' || fromK === 'RF' ? 36 : 32); th.by = fromK; th.to = toK; ball.push(th); return th.t1; };
     const B1 = [S - 0.3, S + 0.3], B2 = [0.3, 2 * S - 0.4], B3 = [-S + 0.3, S + 0.3], HP = [0, -0.4];
     const OF = ['LF', 'CF', 'RF'];
@@ -113,9 +113,12 @@
       const k = ofFor(th), w = polar(fenceD(th) - 1.5, th); chase(k, tC + 0.3, w, 7.5); events.push(['hr', fly.t1]);
     } else if (e === 'OUT' || e === 'ROE' || bunt) {
       const sf = a.movers.some(m => m[1] === 3 && m[2] === 4), gdp = (a.dout || 0) >= 2;
-      const kind = bunt ? 'bunt' : e === 'ROE' ? 'gb' : gdp ? 'gb' : sf ? 'fly' : (() => { const x = R(); return x < 0.46 ? 'gb' : x < 0.8 ? 'fly' : x < 0.92 ? 'pop' : 'ld'; })();
+      /* 병살 상황(1루 주자·2아웃 미만)인데 엔진이 병살을 주지 않은 아웃: 주자가 1루에 그대로면 땅볼일 수 없다(내야 땅볼이면 최소 선행주자 포스아웃 시도) → 뜬공·직선타로 그린다. 주자가 2루로 갔으면 느린 땅볼(진루타)로 그릴 수 있다 */
+      const dpSit = e === 'OUT' && !gdp && a.bs0 && a.bs0[0] && (a.o0 === undefined || a.o0 < 2), r1 = a.movers.find(m => m[1] === 1), r1Held = dpSit && (!r1 || r1[2] === 1);
+      const kind = bunt ? 'bunt' : e === 'ROE' ? 'gb' : gdp ? 'gb' : sf ? 'fly' : r1Held ? (() => { const x = R(); return x < 0.63 ? 'fly' : x < 0.85 ? 'pop' : 'ld'; })() : (() => { const x = R(); return x < 0.46 ? 'gb' : x < 0.8 ? 'fly' : x < 0.92 ? 'pop' : 'ld'; })();
+      slowGB = dpSit && !r1Held;   /* 느린 땅볼: 2루 승부가 안 돼 1루만 잡는다 */
       if (kind === 'gb' || kind === 'bunt') {
-        const k = kind === 'bunt' ? pickIF([['P', 0.4], ['3B', 0.35], ['1B', 0.25]]) : gdp ? pickIF([['SS', 0.45], ['2B', 0.4], ['3B', 0.15]]) : pickIF([['SS', 0.3], ['2B', 0.26], ['3B', 0.2], ['1B', 0.14], ['P', 0.1]]);
+        const k = kind === 'bunt' ? pickIF([['P', 0.4], ['3B', 0.35], ['1B', 0.25]]) : gdp ? pickIF([['SS', 0.45], ['2B', 0.4], ['3B', 0.15]]) : slowGB ? pickIF([['3B', 0.3], ['P', 0.2], ['1B', 0.25], ['2B', 0.25]]) : pickIF([['SS', 0.3], ['2B', 0.26], ['3B', 0.2], ['1B', 0.14], ['P', 0.1]]);
         const kk = kind === 'bunt' && k === 'P' ? 'P' : k, fp = kind === 'bunt' ? (k === '3B' ? [-5, 8] : k === '1B' ? [5, 8] : [0, 9]) : null;
         let I, t; if (fp) { const seg = rollTo(contact, [fp[0], fp[1], 0], 12, tC, false); ball.push(seg); reach(kk, fp, seg.t1 + 0.2, 6.5); I = fp; t = seg.t1 + 0.2; } else ({ I, t } = groundTo(kk));
         if (e === 'ROE') { const away = [I[0] * 1.3, I[1] * 1.3, 0], seg = rollTo([I[0], I[1], 0.3], away, null, t, false); ball.push(seg); chase(kk, t + 0.2, away, 6.5); tBall = seg.t1 + 0.3; events.push(['err', t]); }

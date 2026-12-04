@@ -196,21 +196,57 @@
     const W = q => [F.pos[0] + (r[0] * q[0] * m + f[0] * q[1]) * sc, F.pos[1] + (r[1] * q[0] * m + f[1] * q[1]) * sc, q[2] * sc];
     const J = {}; for (const k in F.pose) { const q = cm.c(W(F.pose[k])); if (q[2] < NEAR) return; J[k] = cm.s(q); }
     const px = d => sc * cm.fl / d, items = [], jersey = F.col, sleeve = shade(F.col, -0.18), pants = F.pants || '#efede6';
-    const seg = (a, b, w, c) => items.push({ d: (J[a][2] + J[b][2]) / 2, f: ctx => { ctx.strokeStyle = c; ctx.lineWidth = Math.max(0.35, w * px((J[a][2] + J[b][2]) / 2)); ctx.beginPath(); ctx.moveTo(J[a][0], J[a][1]); ctx.lineTo(J[b][0], J[b][1]); ctx.stroke(); } });
-    const dot = (a, rr, c, d0) => items.push({ d: J[a][2] - (d0 || 0), f: ctx => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(J[a][0], J[a][1], Math.max(0.3, rr * px(J[a][2])), 0, Math.PI * 2); ctx.fill(); } });
-    seg('lP', 'lK', .19, pants); seg('lK', 'lF', .15, pants); seg('rP', 'rK', .19, pants); seg('rK', 'rF', .15, pants);
-    dot('lF', .075, '#1b1b1b', -.01); dot('rF', .075, '#1b1b1b', -.01);
-    items.push({ d: (J.pel[2] + J.nck[2]) / 2, f: ctx => { const w = Math.max(0.6, .36 * px(J.pel[2])); ctx.strokeStyle = jersey; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(J.pel[0], J.pel[1]); ctx.lineTo(J.nck[0], J.nck[1]); ctx.stroke(); ctx.lineWidth = Math.max(0.5, .2 * px(J.lS[2])); ctx.beginPath(); ctx.moveTo(J.lS[0], J.lS[1]); ctx.lineTo(J.rS[0], J.rS[1]); ctx.stroke(); ctx.strokeStyle = shade(pants, -0.35); ctx.lineWidth = Math.max(0.3, .06 * px(J.pel[2])); const a = L3(J.pel, J.nck, .08), b2 = L3(J.lP, J.rP, .5); ctx.beginPath(); ctx.moveTo(J.lP[0], J.lP[1] - (a[1] - b2[1]) * 0); ctx.lineTo(J.rP[0], J.rP[1]); ctx.stroke(); } });
-    seg('lS', 'lE', .11, sleeve); seg('lE', 'lH', .085, SKIN); seg('rS', 'rE', .11, sleeve); seg('rE', 'rH', .085, SKIN);
-    items.push({ d: J.hed[2] - .02, f: ctx => {
-      const R0 = .118 * px(J.hed[2]), x = J.hed[0], y = J.hed[1]; ctx.fillStyle = SKIN; ctx.beginPath(); ctx.arc(x, y, Math.max(0.4, R0), 0, Math.PI * 2); ctx.fill();
-      const tc = F.top === 'ump' ? '#16181c' : F.top === 'mask' ? '#2a2d33' : F.top === 'helm' ? shade(jersey, -0.25) : jersey;
-      ctx.fillStyle = tc; ctx.beginPath(); ctx.arc(x, y - R0 * .18, Math.max(0.42, R0 * 1.06), Math.PI * 1.02, Math.PI * 1.98); ctx.fill();
-      if (F.top === 'helm') { ctx.beginPath(); ctx.arc(x, y - R0 * .1, Math.max(0.42, R0 * 1.1), Math.PI * .95, Math.PI * 2.05); ctx.fill(); }
-      if (F.top === 'mask') { ctx.strokeStyle = '#2a2d33'; ctx.lineWidth = Math.max(0.2, R0 * .25); ctx.beginPath(); ctx.arc(x, y + R0 * .1, R0 * .8, 0, Math.PI); ctx.stroke(); }
-      const fw = cm.P(W([F.pose.hed[0], F.pose.hed[1] + .2, F.pose.hed[2] + .05])); if (F.top !== 'mask') { ctx.strokeStyle = tc; ctx.lineWidth = Math.max(0.3, R0 * .35); ctx.beginPath(); ctx.moveTo(x, y - R0 * .5); ctx.lineTo(x + (fw[0] - x) * .75, y - R0 * .5 + (fw[1] - y) * .4); ctx.stroke(); }
+    /* 사람 모양: 관절 사이를 굵기가 변하는 캡슐(허벅지·종아리·팔뚝)로 채우고 가는 윤곽선을 둘러 실루엣을 만든다.
+       유니폼(상의·바지·벨트·스타킹·스파이크)과 피부·모자/헬멧 챙·귀덮개·글러브를 구분해 그린다 */
+    const OL = 'rgba(20,22,28,.55)', olw = d => Math.max(0.25, .016 * px(d));
+    const capsule = (ctx, A, B, ra, rb) => { const an = Math.atan2(B[1] - A[1], B[0] - A[0]), H = Math.PI / 2; ctx.beginPath(); ctx.arc(A[0], A[1], ra, an + H, an + 3 * H); ctx.arc(B[0], B[1], rb, an - H, an + H); ctx.closePath(); };
+    const limbP = (A, B, w0, w1, c, dd) => items.push({ d: dd !== undefined ? dd : (A[2] + B[2]) / 2, f: ctx => { capsule(ctx, A, B, Math.max(0.3, w0 / 2 * px(A[2])), Math.max(0.25, w1 / 2 * px(B[2]))); ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = OL; ctx.lineWidth = olw(A[2]); ctx.stroke(); } });
+    const limb = (a, b, w0, w1, c) => limbP(J[a], J[b], w0, w1, c);
+    const dot = (a, rr, c, d0) => items.push({ d: J[a][2] - (d0 || 0), f: ctx => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(J[a][0], J[a][1], Math.max(0.3, rr * px(J[a][2])), 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = OL; ctx.lineWidth = olw(J[a][2]); ctx.stroke(); } });
+    const ump = F.top === 'ump', sock = ump ? shade(pants, -0.1) : shade(jersey, -0.3), shoe = ump ? '#111' : '#17181b';
+    /* 다리: 허벅지(굵음)→무릎→종아리, 아래쪽 45%는 스타킹. 스파이크는 골반이 향한 쪽으로 길쭉하게 */
+    const hip = [F.pose.rP[0] - F.pose.lP[0], F.pose.rP[1] - F.pose.lP[1]], hl = Math.hypot(hip[0], hip[1]) || 1, fwd = [-hip[1] / hl, hip[0] / hl];
+    for (const s0 of ['l', 'r']) {
+      const P_ = J[s0 + 'P'], K_ = J[s0 + 'K'], F_ = J[s0 + 'F']; limbP(P_, K_, .2, .145, pants); limbP(K_, F_, .14, .095, pants, (K_[2] + F_[2]) / 2 + .001);
+      limbP(L3(K_, F_, .52), F_, .118, .092, sock, (K_[2] + F_[2]) / 2);
+      const fp = F.pose[s0 + 'F'], toe = cm.c(W([fp[0] + fwd[0] * .2, fp[1] + fwd[1] * .2, Math.max(0, fp[2] - .02)])), heel = cm.c(W([fp[0] - fwd[0] * .06, fp[1] - fwd[1] * .06, Math.max(0, fp[2] - .03)]));
+      if (toe[2] > NEAR && heel[2] > NEAR) limbP(cm.s(heel), cm.s(toe), .1, .085, shoe, F_[2] - .01);
+    }
+    const shv = [F.pose.rS[0] - F.pose.lS[0], F.pose.rS[1] - F.pose.lS[1]], shl = Math.hypot(shv[0], shv[1]) || 1, fq = cm.c(W([F.pose.nck[0] - shv[1] / shl * .25, F.pose.nck[1] + shv[0] / shl * .25, F.pose.nck[2] - .2])), frontV = fq[2] < J.nck[2];   /* 가슴이 카메라 쪽이면 단추선 */
+    /* 몸통: 어깨(넓음)→허리(좁음) 사다리꼴 + 옆에서 봐도 두께가 남도록 목→골반 캡슐. 벨트, 등/가슴 구분선 */
+    items.push({ d: (J.pel[2] + J.nck[2]) / 2, f: ctx => {
+      const sw = Math.max(0.3, .05 * px(J.nck[2])), ex = (A, B, u) => [A[0] + (A[0] - B[0]) * u, A[1] + (A[1] - B[1]) * u];
+      const lS = ex(J.lS, J.rS, .06), rS = ex(J.rS, J.lS, .06), lW = L3(J.lP, J.rP, .1), rW = L3(J.rP, J.lP, .1), lC = L3(lS, lW, .45), rC = L3(rS, rW, .45);
+      const tor = () => { ctx.beginPath(); ctx.moveTo(lS[0], lS[1]); ctx.lineTo(rS[0], rS[1]); ctx.lineTo(rC[0], rC[1]); ctx.lineTo(rW[0], rW[1]); ctx.lineTo(lW[0], lW[1]); ctx.lineTo(lC[0], lC[1]); ctx.closePath(); };
+      const r0 = Math.max(0.6, .17 * px(J.pel[2])), r1 = Math.max(0.6, .2 * px(J.nck[2])), nk = L3(J.nck, J.pel, .1);
+      ctx.lineJoin = 'round'; ctx.strokeStyle = OL; ctx.lineWidth = sw * 2 + olw(J.nck[2]) * 2; tor(); ctx.stroke(); capsule(ctx, J.pel, nk, r0, r1); ctx.lineWidth = olw(J.nck[2]) * 2; ctx.stroke();
+      ctx.fillStyle = jersey; ctx.strokeStyle = jersey; ctx.lineWidth = sw * 2; tor(); ctx.fill(); ctx.stroke(); capsule(ctx, J.pel, nk, r0, r1); ctx.fill();
+      /* 그늘: 몸통 아래쪽(허리)을 살짝 어둡게 */
+      ctx.globalAlpha *= .22; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.moveTo(lC[0], lC[1]); ctx.lineTo(rC[0], rC[1]); ctx.lineTo(rW[0], rW[1]); ctx.lineTo(lW[0], lW[1]); ctx.closePath(); ctx.fill(); ctx.globalAlpha /= .22;
+      /* 벨트 */
+      const bw = Math.max(r0 * 2, Math.hypot(J.lP[0] - J.rP[0], J.lP[1] - J.rP[1]) + r0 * .6), b0 = L3(J.pel, J.nck, .02), b1 = L3(J.pel, J.nck, .1);
+      ctx.strokeStyle = ump ? '#0d0e10' : '#1c1d21'; ctx.lineCap = 'butt'; ctx.lineWidth = bw; ctx.beginPath(); ctx.moveTo(b0[0], b0[1]); ctx.lineTo(b1[0], b1[1]); ctx.stroke(); ctx.lineCap = 'round';
+      /* 등번호: 등이 보이고 몸통이 충분히 클 때만(선수 데이터의 실제 번호) */
+      if (F.num && !frontV) { const c0 = L3(L3(lS, rS, .5), L3(lW, rW, .5), .42), hgt = Math.hypot(lS[0] - lW[0], lS[1] - lW[1]), wid = Math.hypot(lS[0] - rS[0], lS[1] - rS[1]); if (hgt > 7 && wid > hgt * .5) { ctx.font = `800 ${Math.max(4, hgt * .42).toFixed(1)}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = Math.max(1, hgt * .04); ctx.strokeStyle = shade(jersey, -0.45); ctx.strokeText(F.num, c0[0], c0[1]); ctx.fillStyle = '#f4f4f0'; ctx.fillText(F.num, c0[0], c0[1]); } }
+      if (!ump && frontV) { ctx.strokeStyle = shade(jersey, .35); ctx.lineWidth = Math.max(0.2, .025 * px(J.nck[2])); ctx.beginPath(); ctx.moveTo(nk[0], nk[1]); const bb = L3(J.pel, J.nck, .12); ctx.lineTo(bb[0], bb[1]); ctx.stroke(); }
     } });
-    if (F.glove) dot('lH', F.top === 'mask' ? .15 : .1, '#7a4a22', .02);
+    /* 팔: 소매(상의 색) → 맨팔 → 손. 타자는 배팅장갑(흰색) */
+    const hand = F.bat ? '#f1f1ee' : SKIN;
+    for (const s0 of ['l', 'r']) { const S_ = J[s0 + 'S'], E_ = J[s0 + 'E'], H_ = J[s0 + 'H'], mid = L3(S_, E_, .55); limbP(S_, E_, .115, .085, SKIN); limbP(S_, mid, .13, .11, sleeve, (S_[2] + E_[2]) / 2 - .001); limbP(E_, H_, .085, .065, SKIN, (E_[2] + H_[2]) / 2); items.push({ d: H_[2] - .005, f: ctx => { ctx.fillStyle = hand; ctx.beginPath(); ctx.arc(H_[0], H_[1], Math.max(0.3, .045 * px(H_[2])), 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = OL; ctx.lineWidth = olw(H_[2]); ctx.stroke(); } }); }
+    /* 목·머리: 타원 얼굴 + 귀, 모자는 정수리 + 앞으로 내민 챙(진한 색), 헬멧은 귀덮개 */
+    items.push({ d: J.hed[2] - .02, f: ctx => {
+      const R0 = Math.max(0.4, .112 * px(J.hed[2])), x = J.hed[0], y = J.hed[1], nk = L3(J.nck, J.hed, .5);
+      ctx.fillStyle = shade(SKIN, -0.12); ctx.beginPath(); ctx.ellipse(nk[0], nk[1], R0 * .55, R0 * .7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = SKIN; ctx.beginPath(); ctx.ellipse(x, y, R0 * .9, R0 * 1.08, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = OL; ctx.lineWidth = olw(J.hed[2]); ctx.stroke();
+      const fw = cm.P(W([F.pose.hed[0], F.pose.hed[1] + .2, F.pose.hed[2] + .05])), dx = (fw[0] - x) / (Math.hypot(fw[0] - x, fw[1] - y) || 1);
+      const tc = ump ? '#16181c' : F.top === 'mask' ? '#2a2d33' : F.top === 'helm' ? shade(jersey, -0.25) : jersey;
+      if (F.top !== 'mask') { ctx.fillStyle = shade(SKIN, -0.18); ctx.beginPath(); ctx.ellipse(x - dx * R0 * .35, y + R0 * .1, R0 * .18, R0 * .26, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = tc; ctx.beginPath(); ctx.ellipse(x, y - R0 * .22, R0 * (F.top === 'helm' ? 1.08 : 1.0), R0 * (F.top === 'helm' ? 1.0 : .9), 0, Math.PI * 1.0, Math.PI * 2.0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      if (F.top === 'helm') { ctx.beginPath(); ctx.ellipse(x - dx * R0 * .3, y + R0 * .05, R0 * .55, R0 * .5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.beginPath(); ctx.ellipse(x - R0 * .3, y - R0 * .6, R0 * .3, R0 * .14, -0.4, 0, Math.PI * 2); ctx.fill(); }
+      if (F.top === 'mask') { ctx.strokeStyle = '#2a2d33'; ctx.lineWidth = Math.max(0.2, R0 * .22); ctx.beginPath(); ctx.arc(x, y + R0 * .1, R0 * .8, 0, Math.PI); ctx.stroke(); ctx.lineWidth = Math.max(0.15, R0 * .12); ctx.beginPath(); ctx.moveTo(x - R0 * .7, y + R0 * .35); ctx.lineTo(x + R0 * .7, y + R0 * .35); ctx.stroke(); }
+      else { ctx.strokeStyle = shade(tc, -0.3); ctx.lineWidth = Math.max(0.3, R0 * .32); ctx.beginPath(); ctx.moveTo(x, y - R0 * .3); ctx.lineTo(x + (fw[0] - x) * .8, y - R0 * .3 + (fw[1] - y) * .4); ctx.stroke(); }
+    } });
+    if (F.glove) items.push({ d: J.lH[2] - .02, f: ctx => { const rr = Math.max(0.5, (F.top === 'mask' ? .16 : .11) * px(J.lH[2])); ctx.fillStyle = '#7a4a22'; ctx.beginPath(); ctx.ellipse(J.lH[0], J.lH[1], rr, rr * 1.15, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#3b230f'; ctx.lineWidth = Math.max(0.25, rr * .14); ctx.stroke(); ctx.fillStyle = '#5c3618'; ctx.beginPath(); ctx.arc(J.lH[0], J.lH[1], rr * .5, 0, Math.PI * 2); ctx.fill(); } });
     if (F.bat) { const a = cm.P(W(F.bat[0])), b = cm.P(W(F.bat[1])); if (a[2] > NEAR && b[2] > NEAR) items.push({ d: Math.min(a[2], b[2]) - .05, f: ctx => { const mm = L3(a, b, .45); ctx.strokeStyle = '#c99a5c'; ctx.lineWidth = Math.max(0.3, .035 * px(a[2])); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(mm[0], mm[1]); ctx.stroke(); ctx.lineWidth = Math.max(0.45, .065 * px(b[2])); ctx.beginPath(); ctx.moveTo(mm[0], mm[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); } }); }
     if (F.top === 'mask' && J.nck) items.push({ d: J.nck[2] - .05, f: ctx => { ctx.strokeStyle = '#2a2d33'; ctx.lineWidth = Math.max(0.5, .3 * px(J.pel[2])); ctx.beginPath(); const a = L3(J.nck, J.pel, .1), b = L3(J.nck, J.pel, .75); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); } });
     items.sort((a, b) => b.d - a.d);
@@ -370,7 +406,7 @@
   }
   function pitchActors(B, t, cm, out) {
     const sp = B.sp, lefty = !!sp.lefty, ball = B.ballAt(t);
-    figItems({ pos: PIT_POS, face: [0, -1], pose: pitcherPose(t, B.tRel), mir: !!sp.pL, col: sp.pcol || '#555', top: 'cap', glove: true }, cm, out, 0);
+    figItems({ pos: PIT_POS, face: [0, -1], pose: pitcherPose(t, B.tRel), mir: !!sp.pL, col: sp.pcol || '#555', top: 'cap', glove: true, num: sp.pno }, cm, out, 0);
     const tgt = B.res === 'hbp' ? null : (ball && t > B.tRel && ball[1] < 4 && t < B.tC + .1 ? ball : B.M), pos = [0, -1.6], lh = tgt ? toLocal(tgt, pos, [0, 1], false) : null, h = lh ? reachTo(CROUCH.lS, lh, .62) : CROUCH.lH;
     figItems({ pos, face: [0, 1], pose: t > B.tRel - .6 ? ov(CROUCH, { lH: h, lE: L3(CROUCH.lS, h, .5) }) : CROUCH, col: sp.pcol || '#555', top: 'mask', glove: true }, cm, out, 0);
     const uPose = B.res === 'look' ? keyed([[B.tC + .2, UMP], [B.tC + .45, UMPCALL], [B.tC + .6, UMPPUNCH]], t) : UMP;

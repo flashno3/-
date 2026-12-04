@@ -11776,9 +11776,9 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
     const miss = e === 'BB' || e === 'IBB' ? [lefty ? -0.75 : 0.75, 0, 1.4] : e === 'HBP' ? [lefty ? 0.5 : -0.5, 0.2, 1.1] : [0, -0.9, 0.7];
     ball.push({ t0: tRel, t1: tC, at: t => lerp(rel, miss, (t - tRel) / (tC - tRel)) });
     const bunt = /번트/.test(e), batSide = lefty ? 1 : -1;
-    let tBall = tC, outAt1 = null, catchT = null;
+    let tBall = tC, outAt1 = null, catchT = null, slowGB = false;
     const pickIF = (w) => { let x = R(), acc = 0; for (const [k, p] of w) { acc += p; if (x <= acc) return k; } return w[0][0]; };
-    const groundTo = (k, extra) => { const fp = fld[k][0][1], I = [fp[0] * 0.95 + (R() - 0.5) * 4, fp[1] - 1.5 - R() * 2.5], seg = rollTo(contact, [I[0], I[1], 0], bunt ? 12 : 42 + R() * 6, tC, true); seg.by = k; ball.push(seg); reach(k, I, seg.t1, 6.5); return { I, t: seg.t1 }; };
+    const groundTo = (k, extra) => { const fp = fld[k][0][1], sc = slowGB ? 0.72 : 1, I = [fp[0] * 0.95 * sc + (R() - 0.5) * 4, fp[1] * sc - 1.5 - R() * 2.5], seg = rollTo(contact, [I[0], I[1], 0], bunt ? 12 : slowGB ? 19 + R() * 4 : 42 + R() * 6, tC, true); seg.by = k; ball.push(seg); reach(k, I, seg.t1, 6.5); return { I, t: seg.t1 }; };
     const throwSeq = (fromK, fromP, tStart, toK, toP) => { if (toK) reach(toK, toP, tStart + 0.4, 7); const th = throwTo(fromP, toP, tStart + 0.3, fromK === 'LF' || fromK === 'CF' || fromK === 'RF' ? 36 : 32); th.by = fromK; th.to = toK; ball.push(th); return th.t1; };
     const B1 = [S - 0.3, S + 0.3], B2 = [0.3, 2 * S - 0.4], B3 = [-S + 0.3, S + 0.3], HP = [0, -0.4];
     const OF = ['LF', 'CF', 'RF'];
@@ -11790,9 +11790,12 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
       const k = ofFor(th), w = polar(fenceD(th) - 1.5, th); chase(k, tC + 0.3, w, 7.5); events.push(['hr', fly.t1]);
     } else if (e === 'OUT' || e === 'ROE' || bunt) {
       const sf = a.movers.some(m => m[1] === 3 && m[2] === 4), gdp = (a.dout || 0) >= 2;
-      const kind = bunt ? 'bunt' : e === 'ROE' ? 'gb' : gdp ? 'gb' : sf ? 'fly' : (() => { const x = R(); return x < 0.46 ? 'gb' : x < 0.8 ? 'fly' : x < 0.92 ? 'pop' : 'ld'; })();
+      /* 병살 상황(1루 주자·2아웃 미만)인데 엔진이 병살을 주지 않은 아웃: 주자가 1루에 그대로면 땅볼일 수 없다(내야 땅볼이면 최소 선행주자 포스아웃 시도) → 뜬공·직선타로 그린다. 주자가 2루로 갔으면 느린 땅볼(진루타)로 그릴 수 있다 */
+      const dpSit = e === 'OUT' && !gdp && a.bs0 && a.bs0[0] && (a.o0 === undefined || a.o0 < 2), r1 = a.movers.find(m => m[1] === 1), r1Held = dpSit && (!r1 || r1[2] === 1);
+      const kind = bunt ? 'bunt' : e === 'ROE' ? 'gb' : gdp ? 'gb' : sf ? 'fly' : r1Held ? (() => { const x = R(); return x < 0.63 ? 'fly' : x < 0.85 ? 'pop' : 'ld'; })() : (() => { const x = R(); return x < 0.46 ? 'gb' : x < 0.8 ? 'fly' : x < 0.92 ? 'pop' : 'ld'; })();
+      slowGB = dpSit && !r1Held;   /* 느린 땅볼: 2루 승부가 안 돼 1루만 잡는다 */
       if (kind === 'gb' || kind === 'bunt') {
-        const k = kind === 'bunt' ? pickIF([['P', 0.4], ['3B', 0.35], ['1B', 0.25]]) : gdp ? pickIF([['SS', 0.45], ['2B', 0.4], ['3B', 0.15]]) : pickIF([['SS', 0.3], ['2B', 0.26], ['3B', 0.2], ['1B', 0.14], ['P', 0.1]]);
+        const k = kind === 'bunt' ? pickIF([['P', 0.4], ['3B', 0.35], ['1B', 0.25]]) : gdp ? pickIF([['SS', 0.45], ['2B', 0.4], ['3B', 0.15]]) : slowGB ? pickIF([['3B', 0.3], ['P', 0.2], ['1B', 0.25], ['2B', 0.25]]) : pickIF([['SS', 0.3], ['2B', 0.26], ['3B', 0.2], ['1B', 0.14], ['P', 0.1]]);
         const kk = kind === 'bunt' && k === 'P' ? 'P' : k, fp = kind === 'bunt' ? (k === '3B' ? [-5, 8] : k === '1B' ? [5, 8] : [0, 9]) : null;
         let I, t; if (fp) { const seg = rollTo(contact, [fp[0], fp[1], 0], 12, tC, false); ball.push(seg); reach(kk, fp, seg.t1 + 0.2, 6.5); I = fp; t = seg.t1 + 0.2; } else ({ I, t } = groundTo(kk));
         if (e === 'ROE') { const away = [I[0] * 1.3, I[1] * 1.3, 0], seg = rollTo([I[0], I[1], 0.3], away, null, t, false); ball.push(seg); chase(kk, t + 0.2, away, 6.5); tBall = seg.t1 + 0.3; events.push(['err', t]); }
@@ -12089,21 +12092,57 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
     const W = q => [F.pos[0] + (r[0] * q[0] * m + f[0] * q[1]) * sc, F.pos[1] + (r[1] * q[0] * m + f[1] * q[1]) * sc, q[2] * sc];
     const J = {}; for (const k in F.pose) { const q = cm.c(W(F.pose[k])); if (q[2] < NEAR) return; J[k] = cm.s(q); }
     const px = d => sc * cm.fl / d, items = [], jersey = F.col, sleeve = shade(F.col, -0.18), pants = F.pants || '#efede6';
-    const seg = (a, b, w, c) => items.push({ d: (J[a][2] + J[b][2]) / 2, f: ctx => { ctx.strokeStyle = c; ctx.lineWidth = Math.max(0.35, w * px((J[a][2] + J[b][2]) / 2)); ctx.beginPath(); ctx.moveTo(J[a][0], J[a][1]); ctx.lineTo(J[b][0], J[b][1]); ctx.stroke(); } });
-    const dot = (a, rr, c, d0) => items.push({ d: J[a][2] - (d0 || 0), f: ctx => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(J[a][0], J[a][1], Math.max(0.3, rr * px(J[a][2])), 0, Math.PI * 2); ctx.fill(); } });
-    seg('lP', 'lK', .19, pants); seg('lK', 'lF', .15, pants); seg('rP', 'rK', .19, pants); seg('rK', 'rF', .15, pants);
-    dot('lF', .075, '#1b1b1b', -.01); dot('rF', .075, '#1b1b1b', -.01);
-    items.push({ d: (J.pel[2] + J.nck[2]) / 2, f: ctx => { const w = Math.max(0.6, .36 * px(J.pel[2])); ctx.strokeStyle = jersey; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(J.pel[0], J.pel[1]); ctx.lineTo(J.nck[0], J.nck[1]); ctx.stroke(); ctx.lineWidth = Math.max(0.5, .2 * px(J.lS[2])); ctx.beginPath(); ctx.moveTo(J.lS[0], J.lS[1]); ctx.lineTo(J.rS[0], J.rS[1]); ctx.stroke(); ctx.strokeStyle = shade(pants, -0.35); ctx.lineWidth = Math.max(0.3, .06 * px(J.pel[2])); const a = L3(J.pel, J.nck, .08), b2 = L3(J.lP, J.rP, .5); ctx.beginPath(); ctx.moveTo(J.lP[0], J.lP[1] - (a[1] - b2[1]) * 0); ctx.lineTo(J.rP[0], J.rP[1]); ctx.stroke(); } });
-    seg('lS', 'lE', .11, sleeve); seg('lE', 'lH', .085, SKIN); seg('rS', 'rE', .11, sleeve); seg('rE', 'rH', .085, SKIN);
-    items.push({ d: J.hed[2] - .02, f: ctx => {
-      const R0 = .118 * px(J.hed[2]), x = J.hed[0], y = J.hed[1]; ctx.fillStyle = SKIN; ctx.beginPath(); ctx.arc(x, y, Math.max(0.4, R0), 0, Math.PI * 2); ctx.fill();
-      const tc = F.top === 'ump' ? '#16181c' : F.top === 'mask' ? '#2a2d33' : F.top === 'helm' ? shade(jersey, -0.25) : jersey;
-      ctx.fillStyle = tc; ctx.beginPath(); ctx.arc(x, y - R0 * .18, Math.max(0.42, R0 * 1.06), Math.PI * 1.02, Math.PI * 1.98); ctx.fill();
-      if (F.top === 'helm') { ctx.beginPath(); ctx.arc(x, y - R0 * .1, Math.max(0.42, R0 * 1.1), Math.PI * .95, Math.PI * 2.05); ctx.fill(); }
-      if (F.top === 'mask') { ctx.strokeStyle = '#2a2d33'; ctx.lineWidth = Math.max(0.2, R0 * .25); ctx.beginPath(); ctx.arc(x, y + R0 * .1, R0 * .8, 0, Math.PI); ctx.stroke(); }
-      const fw = cm.P(W([F.pose.hed[0], F.pose.hed[1] + .2, F.pose.hed[2] + .05])); if (F.top !== 'mask') { ctx.strokeStyle = tc; ctx.lineWidth = Math.max(0.3, R0 * .35); ctx.beginPath(); ctx.moveTo(x, y - R0 * .5); ctx.lineTo(x + (fw[0] - x) * .75, y - R0 * .5 + (fw[1] - y) * .4); ctx.stroke(); }
+    /* 사람 모양: 관절 사이를 굵기가 변하는 캡슐(허벅지·종아리·팔뚝)로 채우고 가는 윤곽선을 둘러 실루엣을 만든다.
+       유니폼(상의·바지·벨트·스타킹·스파이크)과 피부·모자/헬멧 챙·귀덮개·글러브를 구분해 그린다 */
+    const OL = 'rgba(20,22,28,.55)', olw = d => Math.max(0.25, .016 * px(d));
+    const capsule = (ctx, A, B, ra, rb) => { const an = Math.atan2(B[1] - A[1], B[0] - A[0]), H = Math.PI / 2; ctx.beginPath(); ctx.arc(A[0], A[1], ra, an + H, an + 3 * H); ctx.arc(B[0], B[1], rb, an - H, an + H); ctx.closePath(); };
+    const limbP = (A, B, w0, w1, c, dd) => items.push({ d: dd !== undefined ? dd : (A[2] + B[2]) / 2, f: ctx => { capsule(ctx, A, B, Math.max(0.3, w0 / 2 * px(A[2])), Math.max(0.25, w1 / 2 * px(B[2]))); ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = OL; ctx.lineWidth = olw(A[2]); ctx.stroke(); } });
+    const limb = (a, b, w0, w1, c) => limbP(J[a], J[b], w0, w1, c);
+    const dot = (a, rr, c, d0) => items.push({ d: J[a][2] - (d0 || 0), f: ctx => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(J[a][0], J[a][1], Math.max(0.3, rr * px(J[a][2])), 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = OL; ctx.lineWidth = olw(J[a][2]); ctx.stroke(); } });
+    const ump = F.top === 'ump', sock = ump ? shade(pants, -0.1) : shade(jersey, -0.3), shoe = ump ? '#111' : '#17181b';
+    /* 다리: 허벅지(굵음)→무릎→종아리, 아래쪽 45%는 스타킹. 스파이크는 골반이 향한 쪽으로 길쭉하게 */
+    const hip = [F.pose.rP[0] - F.pose.lP[0], F.pose.rP[1] - F.pose.lP[1]], hl = Math.hypot(hip[0], hip[1]) || 1, fwd = [-hip[1] / hl, hip[0] / hl];
+    for (const s0 of ['l', 'r']) {
+      const P_ = J[s0 + 'P'], K_ = J[s0 + 'K'], F_ = J[s0 + 'F']; limbP(P_, K_, .2, .145, pants); limbP(K_, F_, .14, .095, pants, (K_[2] + F_[2]) / 2 + .001);
+      limbP(L3(K_, F_, .52), F_, .118, .092, sock, (K_[2] + F_[2]) / 2);
+      const fp = F.pose[s0 + 'F'], toe = cm.c(W([fp[0] + fwd[0] * .2, fp[1] + fwd[1] * .2, Math.max(0, fp[2] - .02)])), heel = cm.c(W([fp[0] - fwd[0] * .06, fp[1] - fwd[1] * .06, Math.max(0, fp[2] - .03)]));
+      if (toe[2] > NEAR && heel[2] > NEAR) limbP(cm.s(heel), cm.s(toe), .1, .085, shoe, F_[2] - .01);
+    }
+    const shv = [F.pose.rS[0] - F.pose.lS[0], F.pose.rS[1] - F.pose.lS[1]], shl = Math.hypot(shv[0], shv[1]) || 1, fq = cm.c(W([F.pose.nck[0] - shv[1] / shl * .25, F.pose.nck[1] + shv[0] / shl * .25, F.pose.nck[2] - .2])), frontV = fq[2] < J.nck[2];   /* 가슴이 카메라 쪽이면 단추선 */
+    /* 몸통: 어깨(넓음)→허리(좁음) 사다리꼴 + 옆에서 봐도 두께가 남도록 목→골반 캡슐. 벨트, 등/가슴 구분선 */
+    items.push({ d: (J.pel[2] + J.nck[2]) / 2, f: ctx => {
+      const sw = Math.max(0.3, .05 * px(J.nck[2])), ex = (A, B, u) => [A[0] + (A[0] - B[0]) * u, A[1] + (A[1] - B[1]) * u];
+      const lS = ex(J.lS, J.rS, .06), rS = ex(J.rS, J.lS, .06), lW = L3(J.lP, J.rP, .1), rW = L3(J.rP, J.lP, .1), lC = L3(lS, lW, .45), rC = L3(rS, rW, .45);
+      const tor = () => { ctx.beginPath(); ctx.moveTo(lS[0], lS[1]); ctx.lineTo(rS[0], rS[1]); ctx.lineTo(rC[0], rC[1]); ctx.lineTo(rW[0], rW[1]); ctx.lineTo(lW[0], lW[1]); ctx.lineTo(lC[0], lC[1]); ctx.closePath(); };
+      const r0 = Math.max(0.6, .17 * px(J.pel[2])), r1 = Math.max(0.6, .2 * px(J.nck[2])), nk = L3(J.nck, J.pel, .1);
+      ctx.lineJoin = 'round'; ctx.strokeStyle = OL; ctx.lineWidth = sw * 2 + olw(J.nck[2]) * 2; tor(); ctx.stroke(); capsule(ctx, J.pel, nk, r0, r1); ctx.lineWidth = olw(J.nck[2]) * 2; ctx.stroke();
+      ctx.fillStyle = jersey; ctx.strokeStyle = jersey; ctx.lineWidth = sw * 2; tor(); ctx.fill(); ctx.stroke(); capsule(ctx, J.pel, nk, r0, r1); ctx.fill();
+      /* 그늘: 몸통 아래쪽(허리)을 살짝 어둡게 */
+      ctx.globalAlpha *= .22; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.moveTo(lC[0], lC[1]); ctx.lineTo(rC[0], rC[1]); ctx.lineTo(rW[0], rW[1]); ctx.lineTo(lW[0], lW[1]); ctx.closePath(); ctx.fill(); ctx.globalAlpha /= .22;
+      /* 벨트 */
+      const bw = Math.max(r0 * 2, Math.hypot(J.lP[0] - J.rP[0], J.lP[1] - J.rP[1]) + r0 * .6), b0 = L3(J.pel, J.nck, .02), b1 = L3(J.pel, J.nck, .1);
+      ctx.strokeStyle = ump ? '#0d0e10' : '#1c1d21'; ctx.lineCap = 'butt'; ctx.lineWidth = bw; ctx.beginPath(); ctx.moveTo(b0[0], b0[1]); ctx.lineTo(b1[0], b1[1]); ctx.stroke(); ctx.lineCap = 'round';
+      /* 등번호: 등이 보이고 몸통이 충분히 클 때만(선수 데이터의 실제 번호) */
+      if (F.num && !frontV) { const c0 = L3(L3(lS, rS, .5), L3(lW, rW, .5), .42), hgt = Math.hypot(lS[0] - lW[0], lS[1] - lW[1]), wid = Math.hypot(lS[0] - rS[0], lS[1] - rS[1]); if (hgt > 7 && wid > hgt * .5) { ctx.font = `800 ${Math.max(4, hgt * .42).toFixed(1)}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = Math.max(1, hgt * .04); ctx.strokeStyle = shade(jersey, -0.45); ctx.strokeText(F.num, c0[0], c0[1]); ctx.fillStyle = '#f4f4f0'; ctx.fillText(F.num, c0[0], c0[1]); } }
+      if (!ump && frontV) { ctx.strokeStyle = shade(jersey, .35); ctx.lineWidth = Math.max(0.2, .025 * px(J.nck[2])); ctx.beginPath(); ctx.moveTo(nk[0], nk[1]); const bb = L3(J.pel, J.nck, .12); ctx.lineTo(bb[0], bb[1]); ctx.stroke(); }
     } });
-    if (F.glove) dot('lH', F.top === 'mask' ? .15 : .1, '#7a4a22', .02);
+    /* 팔: 소매(상의 색) → 맨팔 → 손. 타자는 배팅장갑(흰색) */
+    const hand = F.bat ? '#f1f1ee' : SKIN;
+    for (const s0 of ['l', 'r']) { const S_ = J[s0 + 'S'], E_ = J[s0 + 'E'], H_ = J[s0 + 'H'], mid = L3(S_, E_, .55); limbP(S_, E_, .115, .085, SKIN); limbP(S_, mid, .13, .11, sleeve, (S_[2] + E_[2]) / 2 - .001); limbP(E_, H_, .085, .065, SKIN, (E_[2] + H_[2]) / 2); items.push({ d: H_[2] - .005, f: ctx => { ctx.fillStyle = hand; ctx.beginPath(); ctx.arc(H_[0], H_[1], Math.max(0.3, .045 * px(H_[2])), 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = OL; ctx.lineWidth = olw(H_[2]); ctx.stroke(); } }); }
+    /* 목·머리: 타원 얼굴 + 귀, 모자는 정수리 + 앞으로 내민 챙(진한 색), 헬멧은 귀덮개 */
+    items.push({ d: J.hed[2] - .02, f: ctx => {
+      const R0 = Math.max(0.4, .112 * px(J.hed[2])), x = J.hed[0], y = J.hed[1], nk = L3(J.nck, J.hed, .5);
+      ctx.fillStyle = shade(SKIN, -0.12); ctx.beginPath(); ctx.ellipse(nk[0], nk[1], R0 * .55, R0 * .7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = SKIN; ctx.beginPath(); ctx.ellipse(x, y, R0 * .9, R0 * 1.08, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = OL; ctx.lineWidth = olw(J.hed[2]); ctx.stroke();
+      const fw = cm.P(W([F.pose.hed[0], F.pose.hed[1] + .2, F.pose.hed[2] + .05])), dx = (fw[0] - x) / (Math.hypot(fw[0] - x, fw[1] - y) || 1);
+      const tc = ump ? '#16181c' : F.top === 'mask' ? '#2a2d33' : F.top === 'helm' ? shade(jersey, -0.25) : jersey;
+      if (F.top !== 'mask') { ctx.fillStyle = shade(SKIN, -0.18); ctx.beginPath(); ctx.ellipse(x - dx * R0 * .35, y + R0 * .1, R0 * .18, R0 * .26, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = tc; ctx.beginPath(); ctx.ellipse(x, y - R0 * .22, R0 * (F.top === 'helm' ? 1.08 : 1.0), R0 * (F.top === 'helm' ? 1.0 : .9), 0, Math.PI * 1.0, Math.PI * 2.0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      if (F.top === 'helm') { ctx.beginPath(); ctx.ellipse(x - dx * R0 * .3, y + R0 * .05, R0 * .55, R0 * .5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.beginPath(); ctx.ellipse(x - R0 * .3, y - R0 * .6, R0 * .3, R0 * .14, -0.4, 0, Math.PI * 2); ctx.fill(); }
+      if (F.top === 'mask') { ctx.strokeStyle = '#2a2d33'; ctx.lineWidth = Math.max(0.2, R0 * .22); ctx.beginPath(); ctx.arc(x, y + R0 * .1, R0 * .8, 0, Math.PI); ctx.stroke(); ctx.lineWidth = Math.max(0.15, R0 * .12); ctx.beginPath(); ctx.moveTo(x - R0 * .7, y + R0 * .35); ctx.lineTo(x + R0 * .7, y + R0 * .35); ctx.stroke(); }
+      else { ctx.strokeStyle = shade(tc, -0.3); ctx.lineWidth = Math.max(0.3, R0 * .32); ctx.beginPath(); ctx.moveTo(x, y - R0 * .3); ctx.lineTo(x + (fw[0] - x) * .8, y - R0 * .3 + (fw[1] - y) * .4); ctx.stroke(); }
+    } });
+    if (F.glove) items.push({ d: J.lH[2] - .02, f: ctx => { const rr = Math.max(0.5, (F.top === 'mask' ? .16 : .11) * px(J.lH[2])); ctx.fillStyle = '#7a4a22'; ctx.beginPath(); ctx.ellipse(J.lH[0], J.lH[1], rr, rr * 1.15, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#3b230f'; ctx.lineWidth = Math.max(0.25, rr * .14); ctx.stroke(); ctx.fillStyle = '#5c3618'; ctx.beginPath(); ctx.arc(J.lH[0], J.lH[1], rr * .5, 0, Math.PI * 2); ctx.fill(); } });
     if (F.bat) { const a = cm.P(W(F.bat[0])), b = cm.P(W(F.bat[1])); if (a[2] > NEAR && b[2] > NEAR) items.push({ d: Math.min(a[2], b[2]) - .05, f: ctx => { const mm = L3(a, b, .45); ctx.strokeStyle = '#c99a5c'; ctx.lineWidth = Math.max(0.3, .035 * px(a[2])); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(mm[0], mm[1]); ctx.stroke(); ctx.lineWidth = Math.max(0.45, .065 * px(b[2])); ctx.beginPath(); ctx.moveTo(mm[0], mm[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); } }); }
     if (F.top === 'mask' && J.nck) items.push({ d: J.nck[2] - .05, f: ctx => { ctx.strokeStyle = '#2a2d33'; ctx.lineWidth = Math.max(0.5, .3 * px(J.pel[2])); ctx.beginPath(); const a = L3(J.nck, J.pel, .1), b = L3(J.nck, J.pel, .75); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); } });
     items.sort((a, b) => b.d - a.d);
@@ -12263,7 +12302,7 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
   }
   function pitchActors(B, t, cm, out) {
     const sp = B.sp, lefty = !!sp.lefty, ball = B.ballAt(t);
-    figItems({ pos: PIT_POS, face: [0, -1], pose: pitcherPose(t, B.tRel), mir: !!sp.pL, col: sp.pcol || '#555', top: 'cap', glove: true }, cm, out, 0);
+    figItems({ pos: PIT_POS, face: [0, -1], pose: pitcherPose(t, B.tRel), mir: !!sp.pL, col: sp.pcol || '#555', top: 'cap', glove: true, num: sp.pno }, cm, out, 0);
     const tgt = B.res === 'hbp' ? null : (ball && t > B.tRel && ball[1] < 4 && t < B.tC + .1 ? ball : B.M), pos = [0, -1.6], lh = tgt ? toLocal(tgt, pos, [0, 1], false) : null, h = lh ? reachTo(CROUCH.lS, lh, .62) : CROUCH.lH;
     figItems({ pos, face: [0, 1], pose: t > B.tRel - .6 ? ov(CROUCH, { lH: h, lE: L3(CROUCH.lS, h, .5) }) : CROUCH, col: sp.pcol || '#555', top: 'mask', glove: true }, cm, out, 0);
     const uPose = B.res === 'look' ? keyed([[B.tC + .2, UMP], [B.tC + .45, UMPCALL], [B.tC + .6, UMPPUNCH]], t) : UMP;
@@ -14558,7 +14597,7 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
     const pa = g.log.slice(l0).filter(e => e.k === 'PA' && e.b === bat0).pop(), nw = lv.feed.slice(0, Math.max(0, lv.feed.length - f0)), txt = pa ? ((nw.find(x => !x.sys) || {}).t || '') : (nw.filter(x => x.sys).map(x => x.t).reverse()[0] || '타석이 끝나기 전에 상황이 바뀌었습니다'),  U = d.role === 'pit' ? d.edge : -d.edge, ls = L.liveScore(g), us = lv.ctx.userSide, op = us === 'home' ? 'away' : 'home';
     if (pa) lv.duelN = (lv.duelN || 0) + 1;   /* 타석이 안 끝났으면(견제사 등) 경기당 횟수에 넣지 않는다 */
     const good = pa ? (d.role === 'pit' ? !['1B', '2B', '3B', 'HR', 'BB', 'HBP', 'ROE', 'IBB'].includes(pa.e) && !(pa.runs > 0) : ['1B', '2B', '3B', 'HR', 'BB', 'HBP', 'ROE'].includes(pa.e) || pa.runs > 0) : null;
-    lv.duelRes = { role: d.role, U, rows: d.log, txt, e: pa ? pa.e : '', good, seed: d.key * 10 + 9, lefty: lhb(bat0, pit0), bcol: (BADGE[bat0.team === g.home ? g.home : g.away] || {}).p || '#555', pcol: (BADGE[bat0.team === g.home ? g.away : g.home] || {}).p || '#555', pL: !!(P(pit0.id) && P(pit0.id).throws === 'L'), wp0, wp1: g.finished ? (ls[us] > ls[op] ? 1 : ls[us] === ls[op] ? 0.5 : 0) : usWp(g), b: d.b, s: d.s };
+    lv.duelRes = { role: d.role, U, rows: d.log, txt, e: pa ? pa.e : '', good, seed: d.key * 10 + 9, lefty: lhb(bat0, pit0), bcol: (BADGE[bat0.team === g.home ? g.home : g.away] || {}).p || '#555', pcol: (BADGE[bat0.team === g.home ? g.away : g.home] || {}).p || '#555', pL: !!(P(pit0.id) && P(pit0.id).throws === 'L'), pid: pit0.id, wp0, wp1: g.finished ? (ls[us] > ls[op] ? 1 : ls[us] === ls[op] ? 0.5 : 0) : usWp(g), b: d.b, s: d.s };
     (lv.duels = lv.duels || []).push({ inn: d.key, lbl: inn0, role: d.role, U, e: lv.duelRes.e, good, wp0, wp1: lv.duelRes.wp1, me: d.role === 'pit' ? pit0.id : bat0.id, opp: d.role === 'pit' ? bat0.id : pit0.id });
     lv.feed.unshift({ w: lv.lbl || '', t: `⚔ 수 싸움 ${U > 0 ? '우세 +' + U : U < 0 ? '열세 ' + U : '팽팽'} → ${good === null ? '타석이 끝나기 전에 상황이 바뀌었다' : good ? '승부에서 이겼다' : '승부에서 졌다'}`, sys: true, cm: true });
     lv.duel = null; render();
@@ -14567,9 +14606,11 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
    * res: 'look'(지켜봄)·'whiff'(헛스윙)·'foul'·'ball'·'hit'·'hr'·'weak'·'hbp' — 화면 연출일 뿐 기록에는 남지 않는다 */
   /* 포수 시점 투구 장면: 마운드의 투수가 와인드업 → 공이 실제 원근(거리에 반비례)으로 커지며 들어오고, 구종에 따라 끝에서 휜다.
    *  빠른 공: 거의 곧게(140km/h대, 약 0.43초) · 변화구: 마지막 1/3에서 크게 떨어지거나 휨 · 유인구: 존처럼 오다 끝에서 존 밖으로. 시간은 화면용으로 늘림(⚠ 연출) */
-  function pitchSvg(kind, res, label, seed, anim, bcol, lefty, pcol, pL) {
+  /* 실제 등번호(선수 데이터 no). 없으면 그리지 않는다 */
+  const backNo = id => { const p = id && P(id); return p && p.no !== undefined && p.no !== null && p.no !== '' ? String(p.no) : null; };
+  function pitchSvg(kind, res, label, seed, anim, bcol, lefty, pcol, pL, pid) {
     /* 중계 화면(cast.js): 중견수 쪽 카메라로 투수 와인드업 → 공(구종별 막판 휨) → 타자 스윙·포수 미트. 글자만 SVG 층 */
-    const ps = KBOCast.pitch({ kind, res, seed, anim: !!anim, lefty: !!lefty, bcol, pcol: pcol || '#555', pL: !!pL, day: isDayGame() });
+    const ps = KBOCast.pitch({ kind, res, seed, anim: !!anim, lefty: !!lefty, bcol, pcol: pcol || '#555', pL: !!pL, day: isDayGame(), pno: backNo(pid) });
     return `<div class="pwrap"><canvas class="kcast" data-cast="${ps.key}" aria-hidden="true"></canvas><svg class="pitchsvg pover" viewBox="0 0 160 150" aria-hidden="true">${label ? `<text class="pcall${anim ? ' pop' : ''}" x="80" y="142" text-anchor="middle" style="animation-delay:${(ps.contact + 0.05).toFixed(2)}s">${esc(label)}</text>` : ''}</svg></div>`;
   }
   const callRes = c => ({ '헛스윙': 'whiff', '파울': 'foul', '볼': 'ball', '스트라이크': 'look' }[c] || 'look');
@@ -14587,7 +14628,7 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
     const lv = ui.live; if (!lv) return ''; const g = lv.ctx.live, us = lv.ctx.userSide;
     if (lv.duelRes) { const r = lv.duelRes, d0 = Math.round((r.wp1 - r.wp0) * 100), fresh = !r.anim; r.anim = true;
       return `<div class="sheet-bg duelbg"><div class="sheet duel ${r.good === null ? '' : r.good ? 'win' : 'lose'}${fresh && r.good === false ? ' shake' : ''}${fresh && r.good ? ' glow' : ''}" role="dialog" aria-label="수 싸움 결과"><div class="dhead${fresh ? ' rv' : ''}">${r.good === null ? '⚔ 승부가 나기 전에 상황이 끝났다' : r.good ? '⚔ 승부에서 이겼다' : '⚔ 승부에서 졌다'}</div>
-        ${r.good === null ? '' : `<div class="dscene">${pitchSvg('final', finalRes(r.e)[0], finalRes(r.e)[1], r.seed || 1, fresh, r.bcol || '#555', r.lefty, r.pcol, r.pL)}${lamps(r.b, r.s)}</div>`}${fresh ? `<div class="fxflash ${r.good === null ? '' : r.good ? 'win' : 'lose'}" aria-hidden="true"></div>` : ''}
+        ${r.good === null ? '' : `<div class="dscene">${pitchSvg('final', finalRes(r.e)[0], finalRes(r.e)[1], r.seed || 1, fresh, r.bcol || '#555', r.lefty, r.pcol, r.pL, r.pid)}${lamps(r.b, r.s)}</div>`}${fresh ? `<div class="fxflash ${r.good === null ? '' : r.good ? 'win' : 'lose'}" aria-hidden="true"></div>` : ''}
         <div class="${fresh ? 'rv' : ''}"><div class="dres">${esc(r.txt)}</div>${duelMeter(r.U)}<div class="dwp"><span>우리 승리 확률</span><b>${pctS(r.wp0)}</b><span>→</span><b class="${d0 >= 0 ? 'pos' : 'neg'}">${pctS(r.wp1)}</b><span class="${d0 >= 0 ? 'pos' : 'neg'}">(${d0 >= 0 ? '+' : ''}${d0}%p)</span></div>
         <ol class="dlog">${r.rows.map(x => `<li><span class="muted small">${x.r}구</span> <b>${esc(r.role === 'pit' ? x.pitLbl : x.batLbl)}</b> vs 상대 <b>${esc(r.role === 'pit' ? x.batLbl : x.pitLbl)}</b> · ${esc(x.call)}</li>`).join('')}</ol>
         </div><p class="help" style="margin:4px 0 0">수 싸움 우세도는 이 타석 확률만 조금 움직입니다. 결과는 선수 능력으로 계산됩니다.</p>
@@ -14606,7 +14647,7 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
       <div class="dtags"><span class="small muted">상대 성향</span>${d.tags.map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>
       <div class="small muted">이 경기 내 선택(상대가 읽습니다): ${labels.map((l, i) => `${esc(l)} ${cnt[i]}`).join(' · ')}</div>
       ${duelMeter(U)}<div class="dcount"><span>${d.r}/${L.duelTerms().rounds}</span><span>볼 ${d.b} · 스트라이크 ${d.s}</span></div>
-      <div class="dscene">${pitchSvg(last ? last.pi : 0, last ? callRes(last.call) : null, last ? last.call + (last.call === '볼' ? '' : '!') : '', d.key * 10 + (last ? last.r : 0), !!(last && !last.anim), (BADGE[g.batSide === 'home' ? g.home : g.away] || {}).p || '#555', lhb(g.batter, g.pitcher), (BADGE[g.fldSide === 'home' ? g.home : g.away] || {}).p || '#555', !!(P(g.pitcher.id) && P(g.pitcher.id).throws === 'L'))}${lamps(d.b, d.s)}</div>${last ? (last.anim = true, '') : ''}
+      <div class="dscene">${pitchSvg(last ? last.pi : 0, last ? callRes(last.call) : null, last ? last.call + (last.call === '볼' ? '' : '!') : '', d.key * 10 + (last ? last.r : 0), !!(last && !last.anim), (BADGE[g.batSide === 'home' ? g.home : g.away] || {}).p || '#555', lhb(g.batter, g.pitcher), (BADGE[g.fldSide === 'home' ? g.home : g.away] || {}).p || '#555', !!(P(g.pitcher.id) && P(g.pitcher.id).throws === 'L'), g.pitcher.id)}${lamps(d.b, d.s)}</div>${last ? (last.anim = true, '') : ''}
       ${last ? `<div class="dlast ${((d.role === 'pit') === (last.v > 0)) ? 'pos' : 'neg'}"><div><b>상대: ${esc(d.role === 'pit' ? last.batLbl : last.pitLbl)}</b> → ${esc(last.call)} (${((d.role === 'pit') === (last.v > 0)) ? '+' : '−'}${Math.abs(last.v)})</div><div class="small">${esc(last.txt)}</div></div>` : ''}
       ${d.done ? `<div class="r drow"><button class="primary big" data-act="duelGo">${d.role === 'pit' ? '결정구를 던진다!' : '승부!'}</button></div>` : `<div class="dpick">${labels.map((l, i) => `<button data-act="duelPick" data-a="${i}"><b>${esc(l)}</b><span class="small muted">${DUEL_HELP[d.role][i]}</span></button>`).join('')}</div>`}
       <div class="r drow small">${d.r === 0 ? `<button class="sm" data-act="duelSkip">맡긴다 (평소대로 진행)</button><button class="sm" data-act="duelTac">작전·교체 먼저</button>` : ''}</div>
@@ -14618,11 +14659,11 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
       lvOrders(lv); applyOrders(); if (g.finished) break;
       if (mode !== 'end' && duelOffer(lv, g)) break;   // 승부처: 수 싸움 화면을 띄우고 멈춘다(경기 끝까지는 멈추지 않음)
       const l0 = g.log.length, side0 = g.batSide, us = lv.ctx.userSide, pre = stopState(g, us, lv); lv.lbl = `${g.inning}${g.top ? '초' : '말'}`;
-      const sc0 = L.liveScore(g), bb0 = g.bases.map(r => r ? r.id : null), bt0 = g.batter.id, pt0 = g.pitcher.id, half0 = g.inning * 2 + (g.top ? 0 : 1); g.step(); pushLive(l0, side0, sc0);
+      const sc0 = L.liveScore(g), bb0 = g.bases.map(r => r ? r.id : null), bt0 = g.batter.id, pt0 = g.pitcher.id, o0 = g.outs, half0 = g.inning * 2 + (g.top ? 0 : 1); g.step(); pushLive(l0, side0, sc0);
       const bb1 = g.finished || g.inning * 2 + (g.top ? 0 : 1) !== half0 ? [null, null, null] : g.bases.map(r => r ? r.id : null);
       { const pa = g.log.slice(l0).filter(e => e.k === 'PA').pop(), ls = L.liveScore(g), oth = side0 === 'home' ? 'away' : 'home', d0 = sc0[side0] - sc0[oth], d1 = ls[side0] - ls[oth];
         const flag = pa ? (g.finished && side0 === 'home' && d1 > 0 && d0 <= 0 ? 'walk' : d0 < 0 && d1 > 0 ? 'ahead' : d0 === 0 && d1 > 0 ? 'lead' : d0 < 0 && d1 === 0 ? 'tie' : pa.e === 'K' && pa.outs >= 3 ? 'endk' : null) : null;
-        ui.live.anim = (mode === 'pa' || mode === 'flow') && pa ? { e: pa.e, runs: pa.runs || 0, dout: pa.dout || 0, n: g.log.length, flag, mine: side0 === us, bb0, bb1, bt0, pt0, bat: side0, fast: mode === 'flow' } : null;   // 중계 연출은 한 타석씩 볼 때만
+        ui.live.anim = (mode === 'pa' || mode === 'flow') && pa ? { e: pa.e, runs: pa.runs || 0, dout: pa.dout || 0, n: g.log.length, flag, mine: side0 === us, bb0, bb1, bt0, pt0, o0, bat: side0, fast: mode === 'flow' } : null;   // 중계 연출은 한 타석씩 볼 때만
         if ((mode === 'pa' || mode === 'flow') && pa) { const mine = side0 === us; if (['1B', '2B', '3B', 'HR'].includes(pa.e)) FX.play('crack'); if (pa.e === 'K' && !mine) FX.play('k'); if (pa.runs > 0 && mine) { FX.play('roar'); FX.play('fanfare'); } if (pa.e === 'HR' && mine) FX.vib([40, 60, 40]); } }
       if (g.finished) { lv.feed.unshift({ w: '', t: `경기 종료 ${KO[g.away]} ${g.score.away} : ${g.score.home} ${KO[g.home]}`, sys: true }); if (us === 'home' && g.score.home > g.score.away && !g.top && g.inning >= 9) { const last = g.log.slice(l0).filter(e => e.k === 'PA').pop(); if (last && last.runs > 0) { lv.feed.unshift({ w: '', t: '끝내기 승리', sys: true, cm: true }); FX.play('roar'); FX.play('fanfare'); FX.vib([80, 50, 80, 50, 160]); } } break; }
       if (mode === 'pa') break;
@@ -14771,7 +14812,7 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
     const bDest = dest[a.bt0] !== undefined ? dest[a.bt0] : a.e === 'HR' ? 4 : (runs > 0 && ['BB', 'HBP', 'IBB', '1B', '2B', '3B', 'ROE'].includes(a.e)) ? 4 : -1;
     const bp = P(a.bt0), pp = g.pitcher ? P(g.pitcher.id) : null, bats = bp && bp.bats === 'S' ? (pp && pp.throws === 'L' ? 'R' : 'L') : (bp && bp.bats) || 'R';
     const fc = (BADGE[a.bat === 'home' ? g.away : g.home] || {}).p || '#555', bc = (BADGE[a.bat === 'home' ? g.home : g.away] || {}).p || '#555';
-    const bs0 = (a.bb0 || [null, null, null]).map(x => x ? {} : null), o = { e: a.e, runs: a.runs, dout: a.dout, seed: sd, movers, bt: a.bt0, bDest, bs0, bats, fast: a.fast };
+    const bs0 = (a.bb0 || [null, null, null]).map(x => x ? {} : null), o = { e: a.e, runs: a.runs, dout: a.dout, seed: sd, movers, bt: a.bt0, bDest, bs0, o0: a.o0, bats, fast: a.fast };
     const pl = KBOField.play(o), cs = KBOCast.field({ pl, e: a.e, fc, bc, lefty: bats === 'L', pL: !!(pp && pp.throws === 'L'), fast: a.fast, day: after.day, seed: sd, after }), an = { tBall: cs.s(pl.tBall), tC: cs.s(pl.tC), end: cs.end }, T = an.tBall;
     let out = an.svg; const H = KBOField.P(0, 0);
     const stamp = { K: ['K', 'kst'], BB: ['볼넷', 'bst'], IBB: ['고의4구', 'bst'], HBP: ['몸에 맞는 공', 'bst'], '2B': ['2루타', 'hst'], '3B': ['3루타', 'hst'], '1B': ['안타', 'hst'], ROE: ['실책', 'bst'] }[a.e];
@@ -14989,7 +15030,7 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
     const lab = p => p.last && !pending ? (RES_KO[sd.e] || sd.e) : p.call;
     const anim = pending && sd.animI !== sd.i; if (pending) sd.animI = sd.i;
     const bc = BADGE[sd.bside === 'home' ? g.home : g.away] || {}, pc = BADGE[sd.bside === 'home' ? g.away : g.home] || {};
-    const scene = pending ? `<div class="dscene">${pitchSvg(cur.kind, cur.res, cur.call, sd.seed * 31 + cur.n, anim, bc.p || '#555', sd.lefty, pc.p || '#555', sd.pL)}</div>` : '';
+    const scene = pending ? `<div class="dscene">${pitchSvg(cur.kind, cur.res, cur.call, sd.seed * 31 + cur.n, anim, bc.p || '#555', sd.lefty, pc.p || '#555', sd.pL, sd.pa.p.id)}</div>` : '';
     return `<div class="card pitchp${pending ? ' live' : ''}"><div class="row"><h3 style="margin:0">${pending ? `${esc(sd.name)} 타석 · ${shown.length}구` : `직전 타석 · ${esc(sd.name)} — ${esc(RES_KO[sd.e] || sd.e)}`}</h3><span class="sp"></span>${lamps(cnt.b, cnt.s)}</div>
       <div class="pgrid">${scene}${zoneSvg(shown, sd)}<ol class="plist">${shown.map(p => `<li class="${p.res === 'ball' || p.res === 'hbp' ? 'zb' : p.res === 'look' || p.res === 'whiff' ? 'zs' : p.res === 'foul' ? 'zf' : 'zp'}"><span class="pn">${p.n}</span><span class="pk">${PKIND[p.kind] || ''}</span><b>${esc(lab(p))}</b><span class="pc">${p.b}-${p.s}</span></li>`).join('')}</ol></div>
       <div class="small muted">⚠ 볼카운트·구종·코스는 엔진이 정한 타석 결과에 맞춘 연출입니다(투구 수 기록에 들어가지 않음).</div></div>`;
