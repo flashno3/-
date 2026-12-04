@@ -49,7 +49,9 @@
     const pref = []; for (let n = p.type === 'P' ? 11 : 1; n <= 69; n++) pref.push(n); for (let i = pref.length - 1; i > 0; i--) { const j = Math.floor(r.random() * (i + 1)); [pref[i], pref[j]] = [pref[j], pref[i]]; }
     const all = pref.concat(Array.from({ length: 30 }, (_, i) => 70 + i)); const n = all.find(x => !used.has(String(x))); if (n !== undefined) { p.no = String(n); p.virtNo = true; p.noT = p.team; }
   };
-  proto._profileFill = function (initial) { this.S.profInit = true; this._noFix(initial); for (const p of Object.values(this.S.players)) { if (p.retired || p.team === 'RET') continue; this._virtBody(p); this._virtNo(p); } };
+  /* 신인(드래프트 지명) 중 KBO 공식 등번호가 없는 선수: 구단에서 비어 있는 번호를 무작위로 배정(⚠ 게임 배정 — 실제 번호 아님, 화면에 표시). 공식 번호가 있으면 그대로 */
+  proto._rookieNo = function (p) { if (!p || !p.draft || !(p.team in this.S.teams) || (p.no !== undefined && p.no !== null && p.no !== '')) return; p.noRookie = true; this._virtNo(p, true); };
+  proto._profileFill = function (initial) { this.S.profInit = true; this._noFix(initial); for (const p of Object.values(this.S.players)) { if (p.retired || p.team === 'RET') continue; this._virtBody(p); this._virtNo(p); this._rookieNo(p); } };
   /* 화면용: 비어 있는 값의 이유 */
   proto.profileNote = function (p) {
     if (!p) return null; const v = isVirtualPerson(p), noMiss = p.no === undefined || p.no === null || p.no === '', bodyMiss = !p.ht;
@@ -57,8 +59,9 @@
     return { virtual: v, no: noMiss ? (v ? null : why) : null, body: bodyMiss ? (v ? null : why) : null };
   };
   /* 연결: 새 게임(시작 선수 전원) · 드래프트 지명 · FA 영입 · 개막 */
+  { const ol = LG.OFFC.League.fromJSON; LG.OFFC.League.fromJSON = function () { const L = ol.apply(this, arguments); try { if (L.S && L.S.profInit) for (const p of Object.values(L.S.players)) if (!p.retired && p.team !== 'RET') L._rookieNo(p); } catch (e) { /* 진행 우선 */ } return L; }; }   /* 이전 저장(신인 번호 미정)도 불러올 때 배정 */
   { const oc = LG.OFFC.League.create; LG.OFFC.League.create = function () { const L = oc.apply(this, arguments); try { L._profileFill(true); } catch (e) { /* 진행 우선 */ } return L; }; }
-  for (const name of ['_draftTake', '_doSign']) { const o = proto[name]; if (!o) continue; proto[name] = function (t, p) { const r = o.apply(this, arguments); try { const q = typeof p === 'string' ? this.S.players[p] : p; if (q && this.S.profInit) { this._virtBody(q); this._noFix(false); this._virtNo(q); } } catch (e) { /* 진행 우선 */ } return r; }; }
+  for (const name of ['_draftTake', '_doSign']) { const o = proto[name]; if (!o) continue; proto[name] = function (t, p) { const r = o.apply(this, arguments); try { const q = typeof p === 'string' ? this.S.players[p] : p; if (q && this.S.profInit) { this._virtBody(q); this._noFix(false); this._virtNo(q); this._rookieNo(q); } } catch (e) { /* 진행 우선 */ } return r; }; }
   for (const name of ['refreshTeam', 'repairSettings']) { const o = proto[name]; if (!o) continue; proto[name] = function () { const r = o.apply(this, arguments); try { if (this.S.profInit && !this._noFixing) { this._noFixing = true; this._noFix(false); this._noFixing = false; } } catch (e) { this._noFixing = false; } return r; }; }   /* 트레이드·영입 뒤 번호 정리 */
   { const o = proto.newSeasonSetup; proto.newSeasonSetup = function () { const r = o.apply(this, arguments); try { this._profileFill(!this.S.profInit); } catch (e) { /* 진행 우선 */ } return r; }; }
 });
