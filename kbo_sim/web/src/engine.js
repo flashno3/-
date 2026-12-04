@@ -92,8 +92,10 @@
   /* 선수별 상성 배수(pls, 리그 평균 1): 실제 좌우 기록(2024~2026)을 리그 평균 쪽으로 축소 추정한 값. 없으면 1(기존과 같음) */
   const platoonMod = (b, p) => { const u0 = platoonUnit(b.hand, p.hand), u = u0 === null ? null : u0 * (b.pls || 1) * (p.pls || 1); return u === null ? null : { u, k: 1 + PL.dk * u, bb: 1 + PL.dbb * u, hr: 1 + PL.dhr * u, babip: 1 + PL.dbabip * u }; };
   // 감독 작전: 타석 확률 배수(트레이드오프가 있다)
-  const BAT_APP = { normal: null, contact: { k: 0.86, hr: 0.82, babip: 1.012, bb: 0.97 }, power: { k: 1.10, hr: 1.15, babip: 0.985, bb: 0.98 }, patient: { bb: 1.18, k: 0.97, hr: 0.90, babip: 0.99 } };
-  const PIT_APP = { normal: null, attack: { bb: 0.82, k: 1.03, hr: 1.08, babip: 1.015 }, careful: { bb: 1.15, hr: 0.90, k: 0.99, babip: 0.995 }, strikeout: { k: 1.08, bb: 1.08, hr: 1.03 } };
+  /* 감독 작전 배율(⚠ 게임 밸런스 값). 모든 타석에 계속 켜 두면 손해이고 상황에 맞게 써야 이득이 되도록 맞췄다(game/ASSUMPTIONS.md 「작전 효과 밸런스」).
+   * 신중: 공을 오래 봐 볼넷↑ 대신 투스트라이크에 몰려 삼진↑. 컨택: 삼진↓ 대신 타구가 약해져 홈런·안타↓(3루 주자 땅볼·뜬공 득점↑는 _mods). */
+  const BAT_APP = { normal: null, contact: { k: 0.86, hr: 0.75, babip: 0.985, bb: 0.94 }, power: { k: 1.10, hr: 1.15, babip: 0.985, bb: 0.98 }, patient: { bb: 1.15, k: 1.07, hr: 0.94, babip: 0.99 } };
+  const PIT_APP = { normal: null, attack: { bb: 0.82, k: 1.03, hr: 1.08, babip: 1.015 }, careful: { bb: 1.15, hr: 0.90, k: 0.99, babip: 0.995 }, strikeout: { k: 1.08, bb: 1.10, hr: 1.04 } };
   const STINT = {
     'Matt Davidson 데이비슨': [['Dinos', 1, 60, 0.93], ['Heroes', 61, 144, 0.81]],
     'Ju-suk Ha 하주석': [['Eagles', 1, 95, 0.25], ['Tigers', 96, 144, 0.96]],
