@@ -182,10 +182,12 @@
     else if (load > 0) h = L3(K[0][1], [.29, -.02, 1.29], load);
     const r = th * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), rot = q => [q[0] * cs - q[1] * sn, q[0] * sn + q[1] * cs, q[2]], rh = th * .55 * Math.PI / 180, ch = Math.cos(rh), shh = Math.sin(rh), rotH = q => [q[0] * ch - q[1] * shh, q[0] * shh + q[1] * ch, q[2]];
     const o = ov(p, { nck: rot(p.nck), hed: rot(p.hed), lS: rot(p.lS), rS: rot(p.rS), lP: rotH(p.lP), rP: rotH(p.rP) });   /* 어깨는 크게, 골반은 절반쯤 돈다 */
-    o.lH = h; o.rH = [h[0] + .03, h[1] - .02, h[2] + .07]; o.lE = L3(o.lS, h, .5); o.lE[2] -= .12; o.rE = L3(o.rS, h, .5); o.rE[2] -= .14; o.rE[0] += .06;
+    o.lH = h; o.lE = L3(o.lS, h, .5); o.lE[2] -= .12; o.rE = L3(o.rS, h, .5); o.rE[2] -= .14; o.rE[0] += .06;
     if (s > .3) { const k = clamp((s - .3) / .4, 0, 1); o.rF = [.36 - .1 * k, .04 * k, .05 + .1 * k]; o.rK = [.3 - .2 * k, .14 + .12 * k, .47 - .03 * k]; }   /* 뒷발 뒤꿈치 들고 무릎이 안쪽으로 */
     const pr = psi * Math.PI / 180, er = el * Math.PI / 180, dir = [Math.cos(pr) * Math.cos(er), Math.sin(pr) * Math.cos(er), Math.sin(er)];
-    return { p: o, bat: [h, [h[0] + dir[0] * .86, h[1] + dir[1] * .86, h[2] + dir[2] * .86]] };
+    /* 두 손은 손잡이를 위아래로 겹쳐 쥔다(아래 손 = h, 위 손 = 배트 방향으로 한 주먹 위). 배트 끝(노브)은 아래 손보다 조금 밑 */
+    o.rH = [h[0] + dir[0] * .09, h[1] + dir[1] * .09, h[2] + dir[2] * .09];
+    return { p: o, bat: [[h[0] - dir[0] * .05, h[1] - dir[1] * .05, h[2] - dir[2] * .05], [h[0] + dir[0] * .81, h[1] + dir[1] * .81, h[2] + dir[2] * .81]] };
   }
 
   /* 인형 그리기 항목 만들기. F: {pos, face, pose, mir, col, pants, top:'cap'|'helm'|'mask'|'ump', glove, bat, alpha, sc} */

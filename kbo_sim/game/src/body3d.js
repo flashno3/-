@@ -152,14 +152,16 @@
         t => t < fA + .27 * (1 - fA) || ump ? top : skin, n(11), Math.max(6, M - 2), 0, 1, [fA + .27 * (1 - fA)]);
       const hd = nrm(sub(H0, E0)), hside = nrm(cross(hd, frU));
       if (o.glove && s === 'l') ellip(add(H0, mul(hd, .06)), hside, nrm(cross(hside, hd)), hd, cat ? [.12, .07, .14] : [.085, .05, .125], (u, ca, sa) => sa > .3 ? [.36, .2, .09, .2] : [.48, .29, .13, .2], n(6), M);
-      else ellip(add(H0, mul(hd, .035)), hside, nrm(cross(hside, hd)), hd, [.042, .032, .055], () => (o.bat ? white : skin), 4, Math.max(6, M - 4));
+      else if (o.bat) { /* 배트를 감싸 쥔 주먹: 배트 축이 주먹 가운데를 지나고, 손가락 마디 쪽이 약간 앞으로 */
+        const bd = nrm(sub(o.bat[1], o.bat[0])), kx = nrm(cross(bd, hd)), ky = nrm(cross(bd, kx)); ellip(add(H0, mul(ky, -.008)), kx, ky, bd, [.044, .05, .046], () => white, 5, Math.max(8, M - 4)); }
+      else ellip(add(H0, mul(hd, .035)), hside, nrm(cross(hside, hd)), hd, [.042, .032, .055], () => skin, 4, Math.max(6, M - 4));
     }
     /* 다리: 엉덩이 → 무릎 → 발목. 무릎 아래 스타킹, 스파이크는 발끝 방향으로 */
     for (const s of ['l', 'r']) {
       /* 다리는 골반 안쪽 높은 곳에서 시작해 엉덩이·허벅지로 이어진다 → 엉덩이 관절에 덩어리가 생기지 않는다 */
-      const P0 = P[s + 'P'], Hin = add(lerp(P0, pel, .55), mul(up, .1)), K0 = P[s + 'K'], F0 = P[s + 'F'], A0 = add(F0, [0, 0, .07]);
+      const P0 = lerp(P[s + 'P'], pel, .18), Hin = add(lerp(P0, pel, .55), mul(up, .1)), K0 = P[s + 'K'], F0 = P[s + 'F'], A0 = add(F0, [0, 0, .07]);
       const lIn = len(sub(P0, Hin)), lLeg = len(sub(K0, P0)) + len(sub(A0, K0)), fL = lIn / (lIn + lLeg), ul = t => (t - fL) / (1 - fL);
-      tube([Hin, P0, K0, A0], t => { const r = t < fL ? .085 + .015 * (t / fL) : prof([[0, .1], [.2, .082], [.47, .056], [.62, .058], [.8, .046], [1, .036]], ul(t)); return [r, r * 1.04]; }, () => frL,
+      tube([Hin, P0, K0, A0], t => { const r = t < fL ? .078 + .01 * (t / fL) : prof([[0, .088], [.2, .078], [.47, .056], [.62, .058], [.8, .046], [1, .036]], ul(t)); return [r, r * 1.04]; }, () => frL,
         t => t < fL + .66 * (1 - fL) ? pants : sock, n(12), Math.max(6, M - 2), 0, 1, [fL + .66 * (1 - fL)]);
       const ft = nrm([frL[0] * .92 + (s === 'l' ? -1 : 1) * hn[0] * .15, frL[1] * .92 + (s === 'l' ? -1 : 1) * hn[1] * .15, 0]), fs = cross(ft, Z);
       ellip(add([F0[0], F0[1], Math.max(.045, F0[2] + .0)], mul(ft, .06)), fs, ft, Z, [.048, .135, .045], (u) => u < -.55 ? [.85, .85, .85, .1] : shoe, n(4), Math.max(6, M - 4));

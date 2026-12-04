@@ -12048,14 +12048,16 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
         t => t < fA + .27 * (1 - fA) || ump ? top : skin, n(11), Math.max(6, M - 2), 0, 1, [fA + .27 * (1 - fA)]);
       const hd = nrm(sub(H0, E0)), hside = nrm(cross(hd, frU));
       if (o.glove && s === 'l') ellip(add(H0, mul(hd, .06)), hside, nrm(cross(hside, hd)), hd, cat ? [.12, .07, .14] : [.085, .05, .125], (u, ca, sa) => sa > .3 ? [.36, .2, .09, .2] : [.48, .29, .13, .2], n(6), M);
-      else ellip(add(H0, mul(hd, .035)), hside, nrm(cross(hside, hd)), hd, [.042, .032, .055], () => (o.bat ? white : skin), 4, Math.max(6, M - 4));
+      else if (o.bat) { /* 배트를 감싸 쥔 주먹: 배트 축이 주먹 가운데를 지나고, 손가락 마디 쪽이 약간 앞으로 */
+        const bd = nrm(sub(o.bat[1], o.bat[0])), kx = nrm(cross(bd, hd)), ky = nrm(cross(bd, kx)); ellip(add(H0, mul(ky, -.008)), kx, ky, bd, [.044, .05, .046], () => white, 5, Math.max(8, M - 4)); }
+      else ellip(add(H0, mul(hd, .035)), hside, nrm(cross(hside, hd)), hd, [.042, .032, .055], () => skin, 4, Math.max(6, M - 4));
     }
     /* 다리: 엉덩이 → 무릎 → 발목. 무릎 아래 스타킹, 스파이크는 발끝 방향으로 */
     for (const s of ['l', 'r']) {
       /* 다리는 골반 안쪽 높은 곳에서 시작해 엉덩이·허벅지로 이어진다 → 엉덩이 관절에 덩어리가 생기지 않는다 */
-      const P0 = P[s + 'P'], Hin = add(lerp(P0, pel, .55), mul(up, .1)), K0 = P[s + 'K'], F0 = P[s + 'F'], A0 = add(F0, [0, 0, .07]);
+      const P0 = lerp(P[s + 'P'], pel, .18), Hin = add(lerp(P0, pel, .55), mul(up, .1)), K0 = P[s + 'K'], F0 = P[s + 'F'], A0 = add(F0, [0, 0, .07]);
       const lIn = len(sub(P0, Hin)), lLeg = len(sub(K0, P0)) + len(sub(A0, K0)), fL = lIn / (lIn + lLeg), ul = t => (t - fL) / (1 - fL);
-      tube([Hin, P0, K0, A0], t => { const r = t < fL ? .085 + .015 * (t / fL) : prof([[0, .1], [.2, .082], [.47, .056], [.62, .058], [.8, .046], [1, .036]], ul(t)); return [r, r * 1.04]; }, () => frL,
+      tube([Hin, P0, K0, A0], t => { const r = t < fL ? .078 + .01 * (t / fL) : prof([[0, .088], [.2, .078], [.47, .056], [.62, .058], [.8, .046], [1, .036]], ul(t)); return [r, r * 1.04]; }, () => frL,
         t => t < fL + .66 * (1 - fL) ? pants : sock, n(12), Math.max(6, M - 2), 0, 1, [fL + .66 * (1 - fL)]);
       const ft = nrm([frL[0] * .92 + (s === 'l' ? -1 : 1) * hn[0] * .15, frL[1] * .92 + (s === 'l' ? -1 : 1) * hn[1] * .15, 0]), fs = cross(ft, Z);
       ellip(add([F0[0], F0[1], Math.max(.045, F0[2] + .0)], mul(ft, .06)), fs, ft, Z, [.048, .135, .045], (u) => u < -.55 ? [.85, .85, .85, .1] : shoe, n(4), Math.max(6, M - 4));
@@ -12253,10 +12255,12 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
     else if (load > 0) h = L3(K[0][1], [.29, -.02, 1.29], load);
     const r = th * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), rot = q => [q[0] * cs - q[1] * sn, q[0] * sn + q[1] * cs, q[2]], rh = th * .55 * Math.PI / 180, ch = Math.cos(rh), shh = Math.sin(rh), rotH = q => [q[0] * ch - q[1] * shh, q[0] * shh + q[1] * ch, q[2]];
     const o = ov(p, { nck: rot(p.nck), hed: rot(p.hed), lS: rot(p.lS), rS: rot(p.rS), lP: rotH(p.lP), rP: rotH(p.rP) });   /* 어깨는 크게, 골반은 절반쯤 돈다 */
-    o.lH = h; o.rH = [h[0] + .03, h[1] - .02, h[2] + .07]; o.lE = L3(o.lS, h, .5); o.lE[2] -= .12; o.rE = L3(o.rS, h, .5); o.rE[2] -= .14; o.rE[0] += .06;
+    o.lH = h; o.lE = L3(o.lS, h, .5); o.lE[2] -= .12; o.rE = L3(o.rS, h, .5); o.rE[2] -= .14; o.rE[0] += .06;
     if (s > .3) { const k = clamp((s - .3) / .4, 0, 1); o.rF = [.36 - .1 * k, .04 * k, .05 + .1 * k]; o.rK = [.3 - .2 * k, .14 + .12 * k, .47 - .03 * k]; }   /* 뒷발 뒤꿈치 들고 무릎이 안쪽으로 */
     const pr = psi * Math.PI / 180, er = el * Math.PI / 180, dir = [Math.cos(pr) * Math.cos(er), Math.sin(pr) * Math.cos(er), Math.sin(er)];
-    return { p: o, bat: [h, [h[0] + dir[0] * .86, h[1] + dir[1] * .86, h[2] + dir[2] * .86]] };
+    /* 두 손은 손잡이를 위아래로 겹쳐 쥔다(아래 손 = h, 위 손 = 배트 방향으로 한 주먹 위). 배트 끝(노브)은 아래 손보다 조금 밑 */
+    o.rH = [h[0] + dir[0] * .09, h[1] + dir[1] * .09, h[2] + dir[2] * .09];
+    return { p: o, bat: [[h[0] - dir[0] * .05, h[1] - dir[1] * .05, h[2] - dir[2] * .05], [h[0] + dir[0] * .81, h[1] + dir[1] * .81, h[2] + dir[2] * .81]] };
   }
 
   /* 인형 그리기 항목 만들기. F: {pos, face, pose, mir, col, pants, top:'cap'|'helm'|'mask'|'ump', glove, bat, alpha, sc} */
