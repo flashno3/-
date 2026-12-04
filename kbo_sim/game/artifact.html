@@ -12008,7 +12008,21 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
   const UMP = ov(CROUCH, { pel: [0, -.05, .72], nck: [0, .25, 1.2], hed: [0, .3, 1.35], lS: [-.21, .22, 1.16], rS: [.21, .22, 1.16], lE: [-.3, .35, .95], rE: [.3, .35, .95], lH: [-.2, .42, .78], rH: [.2, .42, .78], lP: [-.13, -.05, .72], rP: [.13, -.05, .72], lK: [-.3, .25, .45], rK: [.3, .25, .45] });
   const BST = { pel: [0, -.02, .84], nck: [.03, .14, 1.36], hed: [-.02, .18, 1.52], lS: [-.18, .14, 1.32], rS: [.2, .08, 1.34], lE: [-.02, .34, 1.12], rE: [.34, .18, 1.16], lH: [.12, .22, 1.36], rH: [.16, .2, 1.4], lP: [-.11, -.02, .84], rP: [.11, -.02, .84], lK: [-.36, .14, .47], rK: [.3, .14, .47], lF: [-.42, 0, .05], rF: [.36, 0, .05] };
   function mix(a, b, u) { const o = {}; for (const k in a) { const p = a[k], q = b[k] || p; o[k] = [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u]; } return o; }
-  function keyed(keys, t) { if (t <= keys[0][0]) return keys[0][1]; for (let i = 1; i < keys.length; i++) if (t <= keys[i][0]) { const [t0, p0] = keys[i - 1], [t1, p1] = keys[i]; return mix(p0, p1, ss((t - t0) / (t1 - t0 || 1))); } return keys[keys.length - 1][1]; }
+  /* 키 자세 보간: 스플라인(Catmull-Rom/Hermite)으로 속도가 이어지게. 같은 자세가 이어지는 구간(멈춤)은 접선 0으로 흔들림 없이 멈춘다 */
+  function hermite(keys, t, val) {
+    const n = keys.length; if (t <= keys[0][0]) return { i: 0, u: 0 }; if (t >= keys[n - 1][0]) return { i: n - 2, u: 1 };
+    let i = 1; while (i < n - 1 && t > keys[i][0]) i++; i--; const t0 = keys[i][0], t1 = keys[i + 1][0], dt = (t1 - t0) || 1, u = (t - t0) / dt;
+    const same = (a, b) => a >= 0 && b < n && keys[a][1] === keys[b][1];
+    const tan = k => (k <= 0 || k >= n - 1 || same(k - 1, k) || same(k, k + 1)) ? null : [k - 1, k + 1, (keys[k + 1][0] - keys[k - 1][0]) || 1];
+    const u2 = u * u, u3 = u2 * u, h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+    return { i, u, f: (P0, P1, M0, M1) => h00 * P0 + h10 * M0 * dt + h01 * P1 + h11 * M1 * dt, ta: tan(i), tb: tan(i + 1) };
+  }
+  function keyed(keys, t) {
+    const H = hermite(keys, t); if (!H.f) return keys[H.u ? keys.length - 1 : 0][1];
+    const A = keys[H.i][1], B = keys[H.i + 1][1], o = {};
+    for (const k in A) { const p = A[k], q = B[k] || p, r = [0, 0, 0]; for (let c = 0; c < 3; c++) { const m0 = H.ta ? ((keys[H.ta[1]][1][k] || q)[c] - (keys[H.ta[0]][1][k] || p)[c]) / H.ta[2] : 0, m1 = H.tb ? ((keys[H.tb[1]][1][k] || q)[c] - (keys[H.tb[0]][1][k] || p)[c]) / H.tb[2] : 0; r[c] = H.f(p[c], q[c], m0 * .8, m1 * .8); } o[k] = r; }
+    return o;
+  }
   function runPose(ph, sp) {
     const lean = .1 + .1 * clamp(sp / 7, 0, 1), b = .035 * Math.abs(Math.sin(ph)), amp = .25 + .3 * clamp(sp / 7, 0, 1), o = { pel: [0, 0, .93 + b], nck: [0, lean, 1.46 + b], hed: [0, lean + .05, 1.62 + b], lS: [-.2, lean - .02, 1.42 + b], rS: [.2, lean - .02, 1.42 + b], lP: [-.1, 0, .93 + b], rP: [.1, 0, .93 + b] };
     for (const [sd, p] of [['l', ph], ['r', ph + Math.PI]]) { const x = sd === 'l' ? -1 : 1, fy = amp * 1.6 * Math.sin(p), c = Math.cos(p), lift = c > 0 ? .3 * c * (sp > 2 ? 1 : .5) : .02; o[sd + 'F'] = [x * .12, fy, .05 + lift]; o[sd + 'K'] = [x * .12, fy * .5 + .16 * Math.max(0, c) + .06, .5 + lift * .55 + b * .5]; }
@@ -12023,7 +12037,7 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
     const wg = s > 0 || load > .3 ? 0 : Math.sin((wt || 0) * 4.2) * 7;   /* 대기 중 배트를 가볍게 흔든다 */
     const K = [[0, [.24, .02, 1.26], -38, 46 + wg, 0], [.25, [.27, -.02, 1.28], -30, 36, 10], [.45, [-.02, .45, 1.0], 95, -4, 62], [.7, [-.16, .35, 1.2], 150, 15, 92], [1, [-.2, .08, 1.48], 215, 38, 108]];
     let h = K[0][1], psi = K[0][2], el = K[0][3], th = 0;
-    if (s > 0) { for (let i = 1; i < K.length; i++) if (s <= K[i][0] || i === K.length - 1) { const a = K[i - 1], b = K[i], u = clamp((s - a[0]) / (b[0] - a[0]), 0, 1); h = L3(a[1], b[1], u); psi = a[2] + (b[2] - a[2]) * u; el = a[3] + (b[3] - a[3]) * u; th = a[4] + (b[4] - a[4]) * u; break; } }
+    if (s > 0) { const q = keyed(K.map(k => [k[0], { h: k[1], a: [k[2], k[3], k[4]] }]), s); h = q.h; psi = q.a[0]; el = q.a[1]; th = q.a[2]; }   /* 스윙 궤적도 스플라인으로 매끄럽게 */
     else if (load > 0) h = L3(K[0][1], [.29, -.02, 1.29], load);
     const r = th * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), rot = q => [q[0] * cs - q[1] * sn, q[0] * sn + q[1] * cs, q[2]], rh = th * .55 * Math.PI / 180, ch = Math.cos(rh), shh = Math.sin(rh), rotH = q => [q[0] * ch - q[1] * shh, q[0] * shh + q[1] * ch, q[2]];
     const o = ov(p, { nck: rot(p.nck), hed: rot(p.hed), lS: rot(p.lS), rS: rot(p.rS), lP: rotH(p.lP), rP: rotH(p.rP) });   /* 어깨는 크게, 골반은 절반쯤 돈다 */
@@ -12079,7 +12093,7 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
   /* 몸 돌리기: 골반 중심(z축) 기준으로 관절을 a도 회전(지역 좌표). keys가 있으면 그 관절만 */
   function turn(P, a, keys) { if (!a) return P; const r = a * Math.PI / 180, c = Math.cos(r), sn = Math.sin(r), py = P.pel[1], o = Object.assign({}, P); for (const k of keys || Object.keys(P)) { const q = P[k]; if (!q) continue; const x = q[0], y = q[1] - py; o[k] = [x * c - y * sn, py + x * sn + y * c, q[2]]; } return o; }
   const UPPER = ['nck', 'hed', 'lS', 'rS', 'lE', 'rE', 'lH', 'rH'], LOWER = ['pel', 'lP', 'rP', 'lK', 'rK', 'lF', 'rF'];
-  const sKey = (keys, t) => { if (t <= keys[0][0]) return keys[0][1]; for (let i = 1; i < keys.length; i++) if (t <= keys[i][0]) { const [t0, a] = keys[i - 1], [t1, b] = keys[i]; return a + (b - a) * ss((t - t0) / (t1 - t0 || 1)); } return keys[keys.length - 1][1]; };
+  const sKey = (keys, t) => { const H = hermite(keys, t); if (!H.f) return keys[H.u ? keys.length - 1 : 0][1]; const m0 = H.ta ? (keys[H.ta[1]][1] - keys[H.ta[0]][1]) / H.ta[2] : 0, m1 = H.tb ? (keys[H.tb[1]][1] - keys[H.tb[0]][1]) / H.tb[2] : 0; return H.f(keys[H.i][1], keys[H.i + 1][1], m0 * .8, m1 * .8); };
   /* 투수: 옆으로 선 세트 → 다리 들기 → 내딛기(골반이 먼저 열림) → 정면에서 릴리스 → 팔로스루 */
   function pitcherPose(t, tRel) {
     const P0 = keyed([[tRel - 1.25, PSET], [tRel - 1.0, PSET], [tRel - .62, PLIFT], [tRel - .46, PLIFT], [tRel - .14, PSTRIDE], [tRel, PREL], [tRel + .3, PFOL], [tRel + .75, PEND]], t);
@@ -12229,12 +12243,14 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
     out.sort((a, b) => b.d - a.d); for (const it of out) it.f(ctx);
     return done;
   }
-  function size(cv) { const r = cv.getBoundingClientRect(); if (!r.width) return false; const dpr = Math.min(2, (typeof devicePixelRatio !== 'undefined' && devicePixelRatio) || 1), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } return true; }
+  /* 적응형 화질: 프레임이 자주 밀리는 기기(느린 휴대폰)에서는 캔버스 해상도를 낮춰 부드러움을 우선한다 */
+  let QMAX = 2, ema = 16.7, lastF = 0;
+  function size(cv) { const r = cv.getBoundingClientRect(); if (!r.width) return false; const dpr = Math.min(QMAX, (typeof devicePixelRatio !== 'undefined' && devicePixelRatio) || 1), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } return true; }
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   function frame() {
-    raf = 0; let more = false;
+    raf = 0; let more = false; const tn = now(); if (lastF && tn - lastF < 200) { ema = ema * .9 + (tn - lastF) * .1; if (ema > 24 && QMAX > 1) { QMAX = Math.max(1, QMAX - .5); ema = 16.7; for (const sc of scenes.values()) if (sc.cv && sc.cv.isConnected) size(sc.cv); } } lastF = tn;
     for (const sc of scenes.values()) { if (!sc.cv || !sc.cv.isConnected || sc.fin) continue; const el = reduce() ? 1e9 : (now() - sc.t0) / 1000; if (draw(sc, sc.cv, el)) sc.fin = true; else more = true; }
-    if (more) raf = requestAnimationFrame(frame);
+    if (more) raf = requestAnimationFrame(frame); else lastF = 0;
   }
   function mount(root) {
     if (!root || !root.querySelectorAll) return; let any = false;
@@ -14827,8 +14843,9 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
    *  선수 능력·작전·투수 교체·홈 이점은 넣지 않았고 주루는 단순 규칙(⚠ 가정). 경기 엔진·기록에는 아무 영향이 없다(읽기 전용 계산). */
   function winProb(g, side) { const ph = L.wpHome(g); return side === 'home' ? ph : 1 - ph; }   // 모델은 duel.js(wpHomeAt). 지금 이닝에 낸 점수까지 넣어 계산한다
   function wpHtml(g, us) {
-    const lv = ui.live, fin = g.finished, v = fin ? (g.score[us] > g.score[us === 'home' ? 'away' : 'home'] ? 1 : g.score.home === g.score.away ? 0.5 : 0) : winProb(g, us), pct = Math.round(v * 100);
-    const k = g.inning * 2 + (g.top ? 0 : 1) + ':' + g.outs + ':' + g.score.home + ':' + g.score.away, hist = lv.wp = lv.wp || []; if (!hist.length || hist[hist.length - 1].k !== k) hist.push({ k, v });
+    const lv = ui.live, fin = g.finished, k = g.inning * 2 + (g.top ? 0 : 1) + ':' + g.outs + ':' + g.score.home + ':' + g.score.away + ':' + L.liveScore(g)[us] + ':' + g.bases.map(b => b ? 1 : 0).join('') + ':' + fin, hist = lv.wp = lv.wp || [];
+    const v = lv.wpK === k ? lv.wpV : fin ? (g.score[us] > g.score[us === 'home' ? 'away' : 'home'] ? 1 : g.score.home === g.score.away ? 0.5 : 0) : winProb(g, us), pct = Math.round(v * 100); lv.wpK = k; lv.wpV = v;   /* 같은 상황이면 다시 계산하지 않는다(화면을 다시 그릴 때마다 2,000번 시뮬레이션하던 부담 제거) */
+    if (!hist.length || hist[hist.length - 1].k !== k) hist.push({ k, v });
     const W = 220, H = 30, pts = hist.map((x, i) => `${(hist.length < 2 ? W : i * W / (hist.length - 1)).toFixed(1)},${(H - 2 - x.v * (H - 4)).toFixed(1)}`).join(' ');
     return `<div class="wpbox" title="참고용 승리 확률: 지금 상황(이닝·아웃·주자·점수 차)에서 리그 평균 타자·투수로 남은 경기를 2,000번 굴린 값입니다. 선수 능력·작전·투수 교체는 반영하지 않습니다(⚠ 단순 모델)."><span class="small muted">우리 승리 확률</span><b class="${pct >= 50 ? 'pos' : 'neg'}">${pct}%</b><span class="wpbar"><i style="width:${pct}%"></i></span>${hist.length > 1 ? `<svg class="wpline" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="mid"/><polyline points="${pts}"/></svg>` : ''}</div>`;
   }

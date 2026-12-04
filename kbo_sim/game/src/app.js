@@ -2517,8 +2517,9 @@
    *  선수 능력·작전·투수 교체·홈 이점은 넣지 않았고 주루는 단순 규칙(⚠ 가정). 경기 엔진·기록에는 아무 영향이 없다(읽기 전용 계산). */
   function winProb(g, side) { const ph = L.wpHome(g); return side === 'home' ? ph : 1 - ph; }   // 모델은 duel.js(wpHomeAt). 지금 이닝에 낸 점수까지 넣어 계산한다
   function wpHtml(g, us) {
-    const lv = ui.live, fin = g.finished, v = fin ? (g.score[us] > g.score[us === 'home' ? 'away' : 'home'] ? 1 : g.score.home === g.score.away ? 0.5 : 0) : winProb(g, us), pct = Math.round(v * 100);
-    const k = g.inning * 2 + (g.top ? 0 : 1) + ':' + g.outs + ':' + g.score.home + ':' + g.score.away, hist = lv.wp = lv.wp || []; if (!hist.length || hist[hist.length - 1].k !== k) hist.push({ k, v });
+    const lv = ui.live, fin = g.finished, k = g.inning * 2 + (g.top ? 0 : 1) + ':' + g.outs + ':' + g.score.home + ':' + g.score.away + ':' + L.liveScore(g)[us] + ':' + g.bases.map(b => b ? 1 : 0).join('') + ':' + fin, hist = lv.wp = lv.wp || [];
+    const v = lv.wpK === k ? lv.wpV : fin ? (g.score[us] > g.score[us === 'home' ? 'away' : 'home'] ? 1 : g.score.home === g.score.away ? 0.5 : 0) : winProb(g, us), pct = Math.round(v * 100); lv.wpK = k; lv.wpV = v;   /* 같은 상황이면 다시 계산하지 않는다(화면을 다시 그릴 때마다 2,000번 시뮬레이션하던 부담 제거) */
+    if (!hist.length || hist[hist.length - 1].k !== k) hist.push({ k, v });
     const W = 220, H = 30, pts = hist.map((x, i) => `${(hist.length < 2 ? W : i * W / (hist.length - 1)).toFixed(1)},${(H - 2 - x.v * (H - 4)).toFixed(1)}`).join(' ');
     return `<div class="wpbox" title="참고용 승리 확률: 지금 상황(이닝·아웃·주자·점수 차)에서 리그 평균 타자·투수로 남은 경기를 2,000번 굴린 값입니다. 선수 능력·작전·투수 교체는 반영하지 않습니다(⚠ 단순 모델)."><span class="small muted">우리 승리 확률</span><b class="${pct >= 50 ? 'pos' : 'neg'}">${pct}%</b><span class="wpbar"><i style="width:${pct}%"></i></span>${hist.length > 1 ? `<svg class="wpline" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="mid"/><polyline points="${pts}"/></svg>` : ''}</div>`;
   }
