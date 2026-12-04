@@ -28,4 +28,18 @@ const BAD = /undefined|NaN|\[object|null/;
   let changed = 0; for (let k = 0; k < 1; k++) { const before = JSON.stringify(S.coach.mgr); L.startOffseason(); const after = S.coach.mgr; changed = Object.keys(after).filter(t => after[t].name !== JSON.parse(before)[t].name).length; }
   ok(S.coach.mgr.Bears.user, '오프시즌에도 우리 감독 유지'); ok(changed <= 2, 'AI 감독 교체는 하위권 일부 ' + changed);
   if (changed) ok(S.lgnews.some(x => x.cat === '감독' && /경질|교체/.test(x.head)), 'AI 감독 교체 기사'); }
+// 3) 팬 반응 재료(fx): 경기 기록과 맞아야 한다 — 점수 차·결승 이닝·승패 투수·직후 순위/연승연패
+{ const L = League.create(base, 'Twins', 9), S = L.S; L.faAdvance(75); L.closeFA(); L.advance(60, false);
+  const G = S.lgnews.filter(x => x.cat === '경기' && x.sc); ok(G.length >= 30, '경기 기사 ' + G.length);
+  let wl = 0, rec = 0;
+  for (const x of G) { const [a, ra, h, rh] = x.sc, fx = x.fx; ok(fx, '경기 기사에 fx'); ok(fx.k === x.kind && fx.m === Math.abs(ra - rh), '종류·점수 차 일치 ' + x.head);
+    if (ra === rh) continue; const w = rh > ra ? h : a, l = w === h ? a : h;
+    if (fx.go) ok(fx.go.r > 0 && /^\d+회[초말]$/.test(fx.go.t), '결승 이닝 형식 ' + JSON.stringify(fx.go));
+    if (fx.wp && fx.lp) { wl++; ok(fx.wp.id !== fx.lp.id, '승·패 투수 다름'); }
+    if (fx.hits) ok(Object.keys(fx.hits).every(t => (t === a || t === h) && fx.hits[t] >= 0), '팀 안타 구단');
+    if (fx.hero) ok(/^\d+타수 \d+안타/.test(fx.hero.ln), '수훈 타자 줄 ' + fx.hero.ln);
+    if (fx.rec) { rec++; ok(fx.rec[w].s >= 1 && fx.rec[l].s <= -1, '직후 연승/연패 부호 ' + x.head);
+      for (const t of [w, l]) { const g = S.results.filter(r => (r.home === t || r.away === t) && r.day <= x.d), W = g.filter(r => r.home === t ? r.rh > r.ra : r.ra > r.rh).length, Lo = g.filter(r => r.home === t ? r.rh < r.ra : r.ra < r.rh).length; ok(fx.rec[t].w === W && fx.rec[t].l === Lo, `직후 전적 일치 ${t} ${fx.rec[t].w}-${fx.rec[t].l} vs ${W}-${Lo}`); } } }
+  ok(wl > 10 && rec > 10, '승패 투수·순위 재료 ' + wl + '/' + rec);
+  ok(!JSON.stringify(G.map(x => x.fx)).match(/undefined|NaN|null/), 'fx에 오류 값 없음'); }
 console.log('lgnews tests ok', n);

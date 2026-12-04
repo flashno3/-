@@ -118,11 +118,25 @@
     const imp = st.walk || st.comeback >= 4 ? 3 : (st.kind === 'shutout' || st.kind === 'extra' || st.kind === 'blowout') ? 2 : 1;
     return { head, body: sent.join(' '), quotes, st, hero: hero && hero.p.id, imp };
   };
+  /* 팬 반응 재료(실제 경기 기록만): 수훈 타자 줄 · 승/패/세이브 투수 줄 · 결승 이닝 · 팀 안타 · 경기 직후 순위·연승연패. 반응 문구는 이 값만 인용한다 */
+  proto._fanFacts = function (o, st, table) {
+    const S = this.S, box = o.box || {}, P = S.players, fx = { k: st.kind, m: st.margin, n: st.innN, cb: st.comeback || 0 };
+    if (st.tie) return fx;
+    const pl = id => { const b = box.pit && box.pit[id]; return b && (b.outs || b.BF) ? { id, ln: `${ipS(b.outs || 0)} ${b.R || 0}실점`, o: b.outs || 0, r: b.R || 0 } : (P[id] ? { id } : null); };
+    const dec = o.dec || {}, hero = heroOf(this, o, st.win);
+    if (hero) fx.hero = { id: hero.p.id, ln: batLine(hero), hr: hero.b.HR || 0, h: hero.h };
+    if (dec.W) fx.wp = pl(dec.W); if (dec.L) fx.lp = pl(dec.L); if (dec.SV) fx.sv = pl(dec.SV);
+    if (st.go) fx.go = { t: inn(st.go.i, st.go.top), r: st.go.runs };
+    if (st.walk && o.walkBy && P[o.walkBy]) fx.wb = o.walkBy;
+    if (box.bat) { const H = {}; for (const [id, b] of Object.entries(box.bat)) { const p = P[id]; if (!p || (p.team !== o.home && p.team !== o.away)) continue; H[p.team] = (H[p.team] || 0) + (b['1B'] || 0) + (b['2B'] || 0) + (b['3B'] || 0) + (b.HR || 0); } fx.hits = H; }
+    if (S.phase === 'regular' && table) { fx.rec = {}; for (const t of [o.home, o.away]) { const r = table.find(x => x.team === t); if (!r) continue; const g = S.results.filter(x => x.home === t || x.away === t); let n = 0, w = null; for (let i = g.length - 1; i >= 0; i--) { const x = g[i], win = x.home === t ? x.rh > x.ra : x.ra > x.rh; if (x.rh === x.ra) break; if (w === null) w = win; if (win !== w) break; n++; } fx.rec[t] = { rk: r.rank, w: r.w, l: r.l, d: r.d, s: w === null ? 0 : (w ? n : -n), left: Math.max(0, 144 - (r.w + r.l + r.d)) }; } }
+    return fx;
+  };
   proto._reviewDay = function (games, d) {
     const S = this.S, u = S.userTeam, st = this.standings(), rank = Object.fromEntries(st.map(x => [x.team, x.rank]));
     const sc = o => { const s = storyOf(o); return (s.walk ? 5 : 0) + (s.comeback >= 3 ? 4 : 0) + (s.extra ? 3 : 0) + (s.kind === 'shutout' ? 2 : 0) + (s.kind === 'slug' ? 2 : 0) + ((rank[o.home] <= 3 && rank[o.away] <= 3) ? 2 : 0) + (this.isRival && this.isRival(o.home, o.away) ? 2 : 0) + (s.margin === 1 ? 1 : 0); };
     const mine = games.filter(o => o.user || o.home === u || o.away === u), oth = games.filter(o => !mine.includes(o)).map(o => ({ o, s: sc(o) })).sort((a, b) => b.s - a.s);
     const pick = mine.concat(oth.filter((x, i) => i === 0 ? x.s >= 2 : x.s >= 5).slice(0, 2).map(x => x.o));
-    for (const o of pick) { const a = this._gameArticle(o); if (!a) continue; const it = this.lgNews('경기', a.head, a.body, { teams: [o.home, o.away], pid: a.hero, imp: (mine.includes(o) ? Math.max(2, a.imp) : a.imp) }); if (it) { it.q = a.quotes; it.sc = [o.away, o.ra, o.home, o.rh]; it.kind = a.st.kind; } }
+    for (const o of pick) { const a = this._gameArticle(o); if (!a) continue; const it = this.lgNews('경기', a.head, a.body, { teams: [o.home, o.away], pid: a.hero, imp: (mine.includes(o) ? Math.max(2, a.imp) : a.imp) }); if (it) { it.q = a.quotes; it.sc = [o.away, o.ra, o.home, o.rh]; it.kind = a.st.kind; try { it.fx = this._fanFacts(o, a.st, st); } catch (e) { /* 팬 반응 재료는 없어도 기사는 남긴다 */ } } }
   };
 });
