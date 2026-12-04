@@ -66,4 +66,8 @@ ok(!L.isDuelSpot(Object.assign(Object.create(Object.getPrototypeOf(g)), g), T.ma
   /* 연감 요약 */
   { const e = L3._annalSeason(); ok(e && e.duel && e.duel.n === L3.duelRec().n, '연감에 승부처 요약'); }
 }
+/* 팬 충성도 지수가 100을 넘을 때(경기 행사·기자 기사로 최대 105) '+' 효과가 값을 깎지 않는다 */
+{ const L4 = League.create(base, 'Lions', 2027), rr = L4.advance(5, true); if (rr.status === 'userGame') { const cc = L4.startUserGame(rr.game, rr.idx); L4.playAuto(cc); const u = L4.S.userTeam, f = L4.S.fin.teams[u], me = L4.players(u)[0]; me.mood = null; f.fl = 103;
+  cc.duels = [{ lbl: '9회말', role: 'bat', U: 3, e: '1B', good: true, wp0: 0.5, wp1: 0.8, me: me.id, opp: me.id }]; L4.finishUserGame(cc); ok(f.fl === 103, '100 넘은 지수는 그대로 ' + f.fl); ok(L4.duelLast.msgs.some(m => /이미 상한/.test(m)), '실제 변화대로 안내');
+  const e = L4.eventsOpen().find(e => e.data && e.data.topic === 'duelW'); if (e) { const m = L4._pressConResolve(e, 'fans'); ok(f.fl === 103 && /이미 상한/.test(m), '기자회견 팬 답변도 깎지 않음'); } } }
 console.log('duel tests ok', n);

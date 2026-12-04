@@ -128,7 +128,7 @@
       else out.msgs.push(`${me.ko}은(는) 이미 컨디션 변화가 걸려 있어 이번 승부의 여파는 남지 않았습니다.`); }
     if (reg && consistent && me && ad >= DT.big) {
       const vs = op ? `${op.ko}와(과)의 승부` : '승부', head = `[승부처] ${big.lbl} ${me.ko}, ${KO0[opp] || opp} ${vs}에서 ${big.good ? '이겼다' : '졌다'} (승리 확률 ${big.good ? '+' : '−'}${Math.round(ad * 100)}%p)`;
-      const f = S.fin && S.fin.teams && S.fin.teams[t]; if (f) { const v0 = f.fl === undefined ? 100 : f.fl; f.fl = big.good ? Math.min(100, Math.round((v0 + DT.fan) * 10) / 10) : Math.max(0, Math.round((v0 - DT.fan) * 10) / 10); out.msgs.push(`팬 충성도 지수 ${big.good ? '+' : '−'}${DT.fan}`); }
+      const f = S.fin && S.fin.teams && S.fin.teams[t]; if (f) { const v0 = f.fl === undefined ? 100 : f.fl; f.fl = big.good ? Math.max(v0, Math.min(100, Math.round((v0 + DT.fan) * 10) / 10)) : Math.max(0, Math.round((v0 - DT.fan) * 10) / 10); const dv = Math.round((f.fl - v0) * 10) / 10; out.msgs.push(dv ? `팬 충성도 지수 ${dv > 0 ? '+' : '−'}${Math.abs(dv)}` : '팬 충성도 지수는 이미 상한이라 그대로'); }
       if (this._press) this._press('race', { text: head, fan: big.good ? '팬 반응: "오늘 경기는 그 승부 하나로 갈렸다"는 글이 이어집니다.' : '커뮤니티: "그 장면에서 다른 선택은 없었나"라는 아쉬움이 나옵니다.' });
       if (big.good && big.wp1 >= 1 && this.story) this.story('clutch', `${big.lbl} ${me.ko}, 승부처에서 ${KO0[opp] || opp}전을 끝냈다`, 2);
       const P = S.duelPc = S.duelPc && S.duelPc.y === S.year ? S.duelPc : { y: S.year, last: -99 };
@@ -139,7 +139,7 @@
             { k: 'push', label: good ? '한 장면일 뿐이라며 경계한다' : '선택을 공개적으로 짚는다', hint: '50%: 팀 컨디션 +1(7일) / 아니면 라커룸 분위기 −6(14일)' },
             { k: 'fans', label: good ? '팬들의 응원 덕분이라고 말한다' : '팬들에게 사과한다', hint: '팬 충성도 지수 +2' },
             { k: 'quiet', label: '말을 아낀다', hint: '변화 없음' }] });
-        out.msgs.push('기자회견 요청이 들어왔습니다(이벤트 함에서 답변)'); } }
+        out.msgs.push('기자회견 요청이 들어왔습니다(할 일 목록에서 답변)'); } }
     this.duelLast = out; return out;
   };
   for (const [fn, post] of [['finishUserGame', false], ['finishUserPostGame', true]]) { const o = proto[fn]; if (!o) continue;

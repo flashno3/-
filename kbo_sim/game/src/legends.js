@@ -124,7 +124,7 @@
   proto._fanLossResolve = function (e, k) {
     const S = this.S, f = S.fin && S.fin.teams[S.userTeam]; if (!f) return '';
     const up = k === 'apology' ? 5 : k === 'event' ? 2.5 : 0, c = k === 'apology' ? 1.0 : k === 'event' ? 0.4 : 0;
-    if (up && f.fl !== undefined) f.fl = Math.min(100, Math.round((f.fl + up) * 10) / 10); if (c) f.evCost = Math.round(((f.evCost || 0) + c) * 10) / 10;
+    if (up && f.fl !== undefined) f.fl = Math.max(f.fl, Math.min(100, Math.round((f.fl + up) * 10) / 10)); if (c) f.evCost = Math.round(((f.evCost || 0) + c) * 10) / 10;
     return k === 'ignore' ? `${e.data.name} 건에 대응하지 않았습니다(팬 충성도 지수 ${this.fanLoy(S.userTeam).toFixed(0)}, 자연 회복).` : `${k === 'apology' ? '팬 소통 행사' : '팬 감사 이벤트'}를 열었습니다(팬 충성도 지수 +${up}, ${c.toFixed(1)}억 → ${this.fanLoy(S.userTeam).toFixed(0)}).`;
   };
   /* 시즌 전환: 보류된 내 구단 후보는 다음 해 오프시즌에 다시 이벤트로 올린다(이벤트는 한 건씩) */

@@ -64,7 +64,7 @@
     const S = this.S, d = S.day, f = S.fin && S.fin.teams[S.userTeam], good = ['hot', 'in', 'duelW'].includes(e.data.topic); let msg = '', fan = '';
     if (k === 'credit' || k === 'shield') { this._chemAdd(6, 14, '기자회견'); msg = '선수들이 감독의 말에 힘을 얻었습니다(라커룸 분위기 +6, 14일).'; fan = good ? '팬 반응: "선수들 덕분이라는 말이 좋다"는 반응입니다.' : '팬 반응: "선수 탓을 안 해서 다행"이라는 반응과 "그래도 변화가 필요하다"는 의견이 섞였습니다.'; }
     else if (k === 'push') { if (rngFor(S.seed, S.year, d, 7611).random() < 0.5) { S.teamMood = { v: 1, until: d + 7 }; this.invalidate(); msg = '쓴소리가 자극제가 됐습니다(팀 컨디션 +1, 7일).'; fan = '커뮤니티: "감독이 제대로 짚었다"는 글이 늘었습니다.'; } else { this._chemAdd(-6, 14, '기자회견'); msg = '쓴소리에 선수단 분위기가 가라앉았습니다(라커룸 분위기 −6, 14일).'; fan = '커뮤니티: "선수 탓만 한다"는 비판이 나옵니다.'; } }
-    else if (k === 'fans') { if (f) f.fl = Math.min(100, Math.round(((f.fl === undefined ? 100 : f.fl) + 2) * 10) / 10); msg = '팬들에게 진심을 전했습니다(팬 충성도 지수 +2).'; fan = '팬 반응: 감독의 메시지에 응원 댓글이 이어집니다.'; }
+    else if (k === 'fans') { let dv = 0; if (f) { const v0 = f.fl === undefined ? 100 : f.fl; f.fl = Math.max(v0, Math.min(100, Math.round((v0 + 2) * 10) / 10)); dv = Math.round((f.fl - v0) * 10) / 10; } msg = `팬들에게 진심을 전했습니다(${dv ? '팬 충성도 지수 +' + dv : '팬 충성도 지수는 이미 상한이라 그대로'}).`; fan = '팬 반응: 감독의 메시지에 응원 댓글이 이어집니다.'; }
     else msg = '짧게 답하고 자리를 떠났습니다.';
     if (fan && this._press) this._press('race', { text: `[기자회견] ${e.title}`, fan });
     return msg;
@@ -93,6 +93,6 @@
     const S = this.S, t = e.data.t, rec = (S.mgrOffers || []).find(x => x.y === S.year && x.t === t), f = S.fin.teams[S.userTeam]; if (rec) rec.res = k;
     if (k === 'accept') { const old = S.userTeam; if (!this.takeOverTeam(t)) return '지금은 옮길 수 없습니다.'; S.fin.teams[t].trust = 62; this._lnews(`${KO0[old] || old} 감독이 ${KO0[t] || t}의 제의를 받아들여 자리를 옮겼습니다`); return `${KO0[t] || t} 감독으로 취임했습니다(이사회 신뢰도 62).`; }
     if (k === 'leverage') { if (rngFor(S.seed, S.year, 4201 + TEAMS.indexOf(t)).random() < 0.6) { f.trust = clamp(Math.round((f.trust + 6) * 10) / 10, 0, 100); return '이사회가 감독을 붙잡기 위해 힘을 실어 줍니다(신뢰도 +6).'; } f.trust = clamp(Math.round((f.trust - 3) * 10) / 10, 0, 100); return '이사회가 불쾌해합니다(신뢰도 −3).'; }
-    f.trust = clamp(Math.round((f.trust + 3) * 10) / 10, 0, 100); f.fl = Math.min(100, Math.round(((f.fl === undefined ? 100 : f.fl) + 1) * 10) / 10); return '제의를 정중히 거절했습니다(이사회 신뢰도 +3, 팬 충성도 지수 +1).';
+    f.trust = clamp(Math.round((f.trust + 3) * 10) / 10, 0, 100); { const v0 = f.fl === undefined ? 100 : f.fl; f.fl = Math.max(v0, Math.min(100, Math.round((v0 + 1) * 10) / 10)); } return '제의를 정중히 거절했습니다(이사회 신뢰도 +3, 팬 충성도 지수 +1).';
   };
 });
