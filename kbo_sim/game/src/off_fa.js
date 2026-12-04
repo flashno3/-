@@ -156,10 +156,13 @@
   /* AI 구단의 외국인 슬롯 보충: 시장의 외국인 → 없으면 새로 영입 */
   proto._fillForeign = function (t, r, initial) {
     const S = this.S;
-    for (const aq of initial ? [false] : [false, true]) for (let k = 0; k < 4; k++) {   // 최초 상태에서는 아시아쿼터 슬롯을 비워 시장 경쟁(FA 협상 기간)에 맡긴다
+    /* 2027 보류선수 명단에 있는 외국인(데이터에서 resv27 표시 없음)은 원소속 구단이 보류권을 가진다 → 최초 상태에서 다른 구단이 데려가지 않고 원소속으로만 돌아간다(계약 미확정이라 assumed) */
+    const rsv = x => !!(x.faInfo && x.faInfo.from && x.faInfo.from in S.teams && x.resv27 !== 'out' && !x.virtual);
+    for (const aq of [false, true]) for (let k = 0; k < 4; k++) {   // 최초 상태에서 아시아쿼터 슬롯은 원소속 보류 선수만 채우고, 나머지는 비워 시장 경쟁(FA 협상 기간)에 맡긴다
       const have = this.foreignOf(t).filter(x => !!x.aq === aq).length; if (have >= (aq ? 1 : 3)) break;
-      const pool = this.faList().filter(x => x.foreign && !x.deep && !!x.aq === aq && !this._noReturn(x, t) && this.foreignOK(t, x) && this.foreignSignable(x, t)).sort((a, b) => ((b.faInfo && b.faInfo.from === t) ? 1000 : 0) + this.war(b) - (((a.faInfo && a.faInfo.from === t) ? 1000 : 0) + this.war(a)));
+      const pool = this.faList().filter(x => x.foreign && !x.deep && !!x.aq === aq && !this._noReturn(x, t) && this.foreignOK(t, x) && this.foreignSignable(x, t) && !(initial && rsv(x) && x.faInfo.from !== t) && !(initial && aq && !(rsv(x) && x.faInfo.from === t))).sort((a, b) => ((b.faInfo && b.faInfo.from === t) ? 1000 : 0) + this.war(b) - (((a.faInfo && a.faInfo.from === t) ? 1000 : 0) + this.war(a)));
       let cand = pool[0];
+      if (!cand && initial && aq) break;
       if (!cand) { const tp = aq ? (r.random() < 0.7 ? 'P' : 'B') : (this.foreignOf(t).filter(x => !x.aq && x.type === 'P').length >= 2 ? 'B' : (this.foreignOf(t).filter(x => !x.aq && x.type === 'B').length >= 1 ? 'P' : (r.random() < 0.75 ? 'P' : 'B'))); cand = this.makeForeign(r, tp, aq); cand.team = 'FA'; (S.fa = S.fa || []).push(cand.id); }
       if (!this.foreignOK(t, cand)) break;
       if (this.foreignCap(cand, t) < (aq ? 1 : 2)) break;   // 합산 상한 여유가 거의 없으면 채우지 않음

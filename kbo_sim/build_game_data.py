@@ -651,6 +651,15 @@ def load_reserve27(players):
         c=[p for p in dom.get(x['성명'],[]) if p['team']==x['구단'] and p['type']==TY(x['위치'])]
         if len(c)==1: c[0]['resv27']='out'; st['out'].append((x['성명'],x['구단']))
         else: st['out_miss'].append((x['성명'],x['구단'],len(c)))
+    # 외국인: 2027 보류선수 명단에 없는 선수(시즌 중 방출·교체로 이미 떠난 선수 포함)는 원소속 구단이 보류권을 갖지 않는다 → 보류 제외와 같게 처리(원소속 복귀 가정 금지)
+    st['fgone']=[]; st['aqfix']=[]
+    for r in R:   # 보류선수 명단 비고 '아시아쿼터'가 공식 구분 → 연봉 자료 표기((AQ))가 빠진 선수도 아시아쿼터로
+        if (r['비고'] or '').strip()!='아시아쿼터': continue
+        for p in players:
+            if p.get('foreign') and p['team']==r['구단'] and p['ko']==r['성명'] and not p.get('aq'): p['aq']=True; st['aqfix'].append((p['ko'],p['team']))
+    for p in players:
+        if not p.get('foreign') or p.get('resv27')=='out' or p['team'] not in ('Eagles','Twins','Landers','Bears','Heroes','Wiz','Dinos','Giants','Lions','Tigers'): continue
+        if not any(r['구단']==p['team'] and r['성명']==p['ko'] for r in R): p['resv27']='out'; st['fgone'].append((p['ko'],p['team']))
     PR=J('ratings_prev25.json') if os.path.exists(D+'ratings_prev25.json') else {'pitchers':[],'batters':[]}
     for r in R:
         t,nm,ty=r['구단'],r['성명'],TY(r['위치']); m=re.match(r'(\d{4})\.\s*(\d+)\.\s*(\d+)',r['비고'] or ''); bd='%s-%02d-%02d'%(m.group(1),int(m.group(2)),int(m.group(3))) if m else None
@@ -1076,6 +1085,7 @@ print('2027 드래프트 지명',len(DRAFT),'명')
 
 print('2027 신인·외국인 KBO 조회 반영: 신인',LK27['rookie'],'외국인',LK27['foreign'],'| 미매칭',LK27['miss'])
 print('2027 보류선수 명단: 보류 매칭',RSV['resv'],'| 제외(자유계약)',len(RSV['out']),'| 제외 중 게임에 없음',RSV['out_miss'],'| 구단 이동',RSV['move'],'| 동명이인 미이동',RSV['move_amb'],'| 추가',RSV['add'],'| 능력치 근거 없어 미추가',RSV['add_miss'])
+print('2027 보류 명단에 없는 외국인(원소속 복귀 금지)',len(RSV.get('fgone',[])),RSV.get('fgone',[]),'| 아시아쿼터 구분 보정',RSV.get('aqfix'))
 print('FA 계약 반영',FAC['ok'],'| 시장 진출',FAC['fa'],'| 매칭 실패',FAC['skip'])
 
 print('개명 병합(이전이름→현재이름·팀)',len(RENAMED),RENAMED)
