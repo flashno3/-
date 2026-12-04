@@ -195,6 +195,7 @@
     let sc = 1; if (minH) { const hp = 1.85 * cm.fl / base[2]; if (hp < minH) sc = minH / hp; }
     const W = q => [F.pos[0] + (r[0] * q[0] * m + f[0] * q[1]) * sc, F.pos[1] + (r[1] * q[0] * m + f[1] * q[1]) * sc, q[2] * sc];
     const J = {}; for (const k in F.pose) { const q = cm.c(W(F.pose[k])); if (q[2] < NEAR) return; J[k] = cm.s(q); }
+    if (GLS && glFig(F, cm, out, W, J, sc, base)) return;
     const px = d => sc * cm.fl / d, items = [], jersey = F.col, sleeve = shade(F.col, -0.18), pants = F.pants || '#efede6';
     /* 사람 모양: 관절 사이를 굵기가 변하는 캡슐(허벅지·종아리·팔뚝)로 채우고 가는 윤곽선을 둘러 실루엣을 만든다.
        유니폼(상의·바지·벨트·스타킹·스파이크)과 피부·모자/헬멧 챙·귀덮개·글러브를 구분해 그린다 */
@@ -252,6 +253,20 @@
     items.sort((a, b) => b.d - a.d);
     const sh = circ(F.pos[0] + .25 * sc, F.pos[1] - .15 * sc, .42 * sc, 10, 0.01);
     out.push({ d: base[2], f: ctx => { ctx.globalAlpha = (F.alpha === undefined ? 1 : F.alpha); ctx.fillStyle = 'rgba(0,0,0,.28)'; if (polyPath(ctx, cm, sh)) ctx.fill(); ctx.lineCap = 'round'; for (const it of items) it.f(ctx); ctx.globalAlpha = 1; } });
+  }
+  /* 3D 몸(body3d.js, WebGL): 그림자·등번호만 2D로 그리고 몸은 한 장의 WebGL 층에 모아 그린다 */
+  let GLS = null, NOGL = false;
+  function glFig(F, cm, out, W, J, sc, base) {
+    if (!GLS.cm) { if (!KBOBody.begin(GLS.W, GLS.H, cm, GLS.v, GLS.day)) { GLS = null; NOGL = true; return false; } GLS.cm = cm; }
+    const al = F.alpha === undefined ? 1 : F.alpha, sh = circ(F.pos[0] + .3 * sc, F.pos[1] - .2 * sc, .4 * sc, 12, 0.01);
+    out.push({ d: base[2], gr: 1, f: ctx => { ctx.globalAlpha = al * .9; ctx.fillStyle = 'rgba(0,0,0,.3)'; if (polyPath(ctx, cm, sh)) ctx.fill(); ctx.globalAlpha = 1; } });
+    GLS.dmax = Math.max(GLS.dmax, base[2]);
+    KBOBody.fig({ W, pose: F.pose, hp: 1.85 * cm.fl / base[2] * sc * GLS.k, col: F.col, pants: F.pants, top: F.top, glove: F.glove, bat: F.bat ? [F.bat[0], F.bat[1]] : null, alpha: F.alpha });
+    if (F.num && J.lS && J.rS && J.lP && J.rP) {
+      const shv = [F.pose.rS[0] - F.pose.lS[0], F.pose.rS[1] - F.pose.lS[1]], shl = Math.hypot(shv[0], shv[1]) || 1, fq = cm.c(W([F.pose.nck[0] - shv[1] / shl * .25, F.pose.nck[1] + shv[0] / shl * .25, F.pose.nck[2] - .2]));
+      if (fq[2] > J.nck[2]) out.push({ d: J.nck[2] - .3, f: ctx => { const lS = J.lS, rS = J.rS, lW = L3(J.lP, J.rP, .1), rW = L3(J.rP, J.lP, .1), c0 = L3(L3(lS, rS, .5), L3(lW, rW, .5), .4), hgt = Math.hypot(lS[0] - lW[0], lS[1] - lW[1]), wid = Math.hypot(lS[0] - rS[0], lS[1] - rS[1]); if (hgt > 7 && wid > hgt * .5) { ctx.globalAlpha = .92; ctx.font = `800 ${Math.max(4, hgt * .4).toFixed(1)}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = Math.max(1, hgt * .045); ctx.strokeStyle = shade(F.col, -0.5); ctx.strokeText(F.num, c0[0], c0[1]); ctx.fillStyle = '#f4f4f0'; ctx.fillText(F.num, c0[0], c0[1]); ctx.globalAlpha = 1; } } });
+    }
+    return true;
   }
   /* 흙먼지(슬라이딩·포구): 땅 위 점 p, 진행률 u(0~1) */
   function dustItem(cm, p, u, out, big) {
@@ -427,6 +442,7 @@
   function setZ(ctx, k, v, W, H) { const z = ZM.z, cx = W / 2, cy = H / 2; ctx.setTransform(k * z, 0, 0, k * z, (-v.x * k - cx) * z + cx + ZM.dx * W, (-v.y * k - cy) * z + cy + ZM.dy * H); }
   function draw(sc, cv, el) {
     const ctx = cv.getContext('2d'); if (!ctx) return true; const v = VIEW[sc.view], W = cv.width, H = cv.height, k = W / v.w;
+    GLS = !NOGL && !(typeof self !== 'undefined' && self.KBO_NOGL) && typeof KBOBody !== 'undefined' && KBOBody.available() ? { W, H: Math.max(1, Math.round(v.h * k)), v, k, day: !!sc.spec.day, cm: null, dmax: 0 } : null;
     ZM = { z: 1, dx: 0, dy: 0 }; ctx.setTransform(k, 0, 0, k, -v.x * k, -v.y * k); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const day = !!sc.spec.day, out = []; let done = false;
     if (sc.view === 'pitch') {
@@ -444,15 +460,18 @@
       const cm = cam(CAN.pos, CAN.tgt, CAN.fl, v.cx, v.cy); bgCached(ctx, cm, { day, dense: false, v, vn: 'f' }, 'can', W, H, k);
       idleActors(sc.B ? sc.spec.after || {} : sc.spec, cm, out, 16); done = true;
     }
-    out.sort((a, b) => b.d - a.d); for (const it of out) it.f(ctx);
-    return done;
+    out.sort((a, b) => b.d - a.d);
+    const img = GLS && GLS.cm ? KBOBody.end() : null;
+    if (img) { const pre = it => it.gr || it.d > GLS.dmax + 3; for (const it of out) if (pre(it)) it.f(ctx); ctx.drawImage(img, v.x, v.y, v.w, GLS.H / k); for (const it of out) if (!pre(it)) it.f(ctx); }
+    else for (const it of out) it.f(ctx);
+    GLS = null; return done;
   }
-  /* 적응형 화질: 프레임이 자주 밀리는 기기(느린 휴대폰)에서는 캔버스 해상도를 낮춰 부드러움을 우선한다 */
+  /* 적응형 화질: 프레임이 자주 밀리는 기기(느린 휴대폰)에서는 캔버스 해상도를 낮추고, 그래도 느리면 3D 몸을 끄고 2D 그림으로 그린다 */
   let QMAX = 2, ema = 16.7, lastF = 0;
   function size(cv) { const r = cv.getBoundingClientRect(); if (!r.width) return false; const dpr = Math.min(QMAX, (typeof devicePixelRatio !== 'undefined' && devicePixelRatio) || 1), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } return true; }
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   function frame() {
-    raf = 0; let more = false; const tn = now(); if (lastF && tn - lastF < 200) { ema = ema * .9 + (tn - lastF) * .1; if (ema > 24 && QMAX > 1) { QMAX = Math.max(1, QMAX - .5); ema = 16.7; for (const sc of scenes.values()) if (sc.cv && sc.cv.isConnected) size(sc.cv); } } lastF = tn;
+    raf = 0; let more = false; const tn = now(); if (lastF && tn - lastF < 200) { ema = ema * .9 + (tn - lastF) * .1; if (ema > 24 && QMAX > 1) { QMAX = Math.max(1, QMAX - .5); ema = 16.7; for (const sc of scenes.values()) if (sc.cv && sc.cv.isConnected) size(sc.cv); } else if (ema > 26 && QMAX <= 1 && !NOGL) { NOGL = true; ema = 16.7; } } lastF = tn;
     for (const sc of scenes.values()) { if (!sc.cv || !sc.cv.isConnected || sc.fin) continue; const el = reduce() ? 1e9 : (now() - sc.t0) / 1000; if (draw(sc, sc.cv, el)) sc.fin = true; else more = true; }
     if (more) raf = requestAnimationFrame(frame); else lastF = 0;
   }
