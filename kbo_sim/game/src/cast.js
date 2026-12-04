@@ -124,7 +124,7 @@
       c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H });
       const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, -o.v.x * k, -o.v.y * k); drawBg(x, cm, o); BGC.set(id, c); if (BGC.size > 6) BGC.delete(BGC.keys().next().value);
     }
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c, 0, 0); ctx.restore();
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); const z = ZM.z, cx = W / 2, cy = H / 2; if (z === 1 && !ZM.dx && !ZM.dy) ctx.drawImage(c, 0, 0); else ctx.drawImage(c, (0 - cx) * z + cx + ZM.dx * W, (0 - cy) * z + cy + ZM.dy * H, W * z, H * z); ctx.restore();
   }
 
   /* ---------------- 관절 인형 ----------------
@@ -145,6 +145,9 @@
   const CROUCH = { pel: [0, -.1, .52], nck: [0, .12, 1.0], hed: [0, .18, 1.15], lS: [-.22, .1, .96], rS: [.22, .1, .96], lE: [-.3, .35, .82], rE: [.3, .2, .72], lH: [-.12, .58, .82], rH: [.25, .15, .55], lP: [-.15, -.1, .52], rP: [.15, -.1, .52], lK: [-.32, .38, .52], rK: [.32, .38, .52], lF: [-.33, 0, .05], rF: [.33, 0, .05] };
   const UMP = ov(CROUCH, { pel: [0, -.05, .72], nck: [0, .25, 1.2], hed: [0, .3, 1.35], lS: [-.21, .22, 1.16], rS: [.21, .22, 1.16], lE: [-.3, .35, .95], rE: [.3, .35, .95], lH: [-.2, .42, .78], rH: [.2, .42, .78], lP: [-.13, -.05, .72], rP: [.13, -.05, .72], lK: [-.3, .25, .45], rK: [.3, .25, .45] });
   const BST = { pel: [0, -.02, .84], nck: [.03, .14, 1.36], hed: [-.02, .18, 1.52], lS: [-.18, .14, 1.32], rS: [.2, .08, 1.34], lE: [-.02, .34, 1.12], rE: [.34, .18, 1.16], lH: [.12, .22, 1.36], rH: [.16, .2, 1.4], lP: [-.11, -.02, .84], rP: [.11, -.02, .84], lK: [-.36, .14, .47], rK: [.3, .14, .47], lF: [-.42, 0, .05], rF: [.36, 0, .05] };
+  const UMPCALL = ov(UMP, { pel: [0, -.02, .9], nck: [-.04, .1, 1.42], hed: [-.06, .14, 1.58], lS: [-.22, .06, 1.38], rS: [.18, .1, 1.4], lE: [-.3, .2, 1.12], lH: [-.18, .32, 1.0], rE: [.42, .05, 1.5], rH: [.36, .12, 1.78], lP: [-.12, -.02, .9], rP: [.12, -.02, .9], lK: [-.2, .1, .48], rK: [.2, .1, .48] });   /* 루킹 삼진 콜: 일어서며 오른 주먹을 들어 올린다 */
+  const UMPPUNCH = ov(UMPCALL, { rE: [.5, -.12, 1.42], rH: [.62, -.28, 1.38], nck: [.02, .06, 1.42], hed: [.04, .08, 1.58] });
+  const SLIDE = { pel: [0, .1, .28], nck: [0, -.32, .62], hed: [0, -.4, .74], lS: [-.2, -.25, .6], rS: [.2, -.25, .6], lE: [-.32, -.3, .86], rE: [.32, -.3, .86], lH: [-.3, -.18, 1.1], rH: [.3, -.18, 1.1], lP: [-.1, .12, .28], rP: [.1, .12, .28], lK: [-.12, .55, .24], rK: [.14, .42, .38], lF: [-.12, .98, .1], rF: [.14, .7, .12] };   /* 발부터 미끄러지는 슬라이딩 */
   function mix(a, b, u) { const o = {}; for (const k in a) { const p = a[k], q = b[k] || p; o[k] = [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u]; } return o; }
   /* 키 자세 보간: 스플라인(Catmull-Rom/Hermite)으로 속도가 이어지게. 같은 자세가 이어지는 구간(멈춤)은 접선 0으로 흔들림 없이 멈춘다 */
   function hermite(keys, t, val) {
@@ -213,6 +216,18 @@
     items.sort((a, b) => b.d - a.d);
     const sh = circ(F.pos[0] + .25 * sc, F.pos[1] - .15 * sc, .42 * sc, 10, 0.01);
     out.push({ d: base[2], f: ctx => { ctx.globalAlpha = (F.alpha === undefined ? 1 : F.alpha); ctx.fillStyle = 'rgba(0,0,0,.28)'; if (polyPath(ctx, cm, sh)) ctx.fill(); ctx.lineCap = 'round'; for (const it of items) it.f(ctx); ctx.globalAlpha = 1; } });
+  }
+  /* 흙먼지(슬라이딩·포구): 땅 위 점 p, 진행률 u(0~1) */
+  function dustItem(cm, p, u, out, big) {
+    if (u <= 0 || u >= 1) return; const q = cm.c([p[0], p[1], .15]); if (q[2] < NEAR) return; const s0 = cm.s(q), R0 = (big ? .9 : .45) * cm.fl / q[2] * (.4 + u);
+    out.push({ d: q[2] - .3, f: ctx => { ctx.globalAlpha = .55 * (1 - u); ctx.fillStyle = '#c8a27a'; for (let i = 0; i < 5; i++) { const a = i * 1.26 + u; ctx.beginPath(); ctx.arc(s0[0] + Math.cos(a) * R0 * .6, s0[1] - Math.abs(Math.sin(a)) * R0 * .35, Math.max(.6, R0 * (.35 + .1 * (i % 2))), 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = 1; } });
+  }
+  /* 미트 포구 순간: 작은 흰 충격 링 */
+  function popItem(cm, p, u, out) { if (u <= 0 || u >= 1) return; const q = cm.c(p); if (q[2] < NEAR) return; const s0 = cm.s(q), R0 = .25 * cm.fl / q[2] * (.5 + u * 1.5); out.push({ d: q[2] - .5, f: ctx => { ctx.globalAlpha = .8 * (1 - u); ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(.5, R0 * .15); ctx.beginPath(); ctx.arc(s0[0], s0[1], Math.max(1, R0), 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; } }); }
+  /* 홈런: 외야 관중석 카메라 플래시 */
+  function flashItems(cm, t0, t, out, seed) {
+    if (t < t0 || t > t0 + 2.6) return; const R = rnd(seed + Math.floor((t - t0) * 12));
+    out.push({ d: 1e5 - 1, f: ctx => { for (let i = 0; i < 26; i++) { const a = (R() - .5) * 1.7, r = 112 + R() * 22, z = 5 + R() * 14, q = cm.c([Math.sin(a) * r, Math.cos(a) * r, z]); if (q[2] < NEAR) continue; const s0 = cm.s(q), rr = 1.2 + R() * 1.8; ctx.fillStyle = 'rgba(255,255,240,' + (.55 + R() * .45).toFixed(2) + ')'; ctx.beginPath(); ctx.arc(s0[0], s0[1], rr, 0, Math.PI * 2); ctx.fill(); } } });
   }
   function ballItem(cm, p, prev, out, minR) {
     const q = cm.c(p); if (q[2] < NEAR) return; const s = cm.s(q), r = Math.max(minR, .037 * 1.5 * cm.fl / q[2]);
@@ -294,7 +309,10 @@
       }
       figItems({ pos, face, pose, mir, col: fc, top, glove }, cm, out, minH);
     }
-    figItems({ pos: [0, -2.9], face: [0, 1], pose: UMP, col: '#24282f', pants: '#3b4049', top: 'ump' }, cm, out, minH);
+    const kLook = B.e === 'K' && !pl.swing, uPose = kLook ? keyed([[tC + .2, UMP], [tC + .5, UMPCALL], [tC + .68, UMPPUNCH], [tC + 1.3, UMPPUNCH], [tC + 1.6, UMPCALL]], t) : UMP;
+    figItems({ pos: [0, -2.9], face: [0, 1], pose: uPose, col: '#24282f', pants: '#3b4049', top: 'ump' }, cm, out, minH);
+    if (!inPlay) popItem(cm, B.ballAt(tC) || [0, -.9, .8], (t - tC) / .22, out);
+    if (B.e === 'HR') flashItems(cm, tC + .5, t, out, (sp.seed || 1) * 3 + 11);
     /* 타자·주자 */
     const lefty = !!sp.lefty, bx = BAT_X(lefty), bFace = [lefty ? -1 : 1, 0], bEnt = pl.run.find(r => r.isB);
     const load = ss((t - (tC - .62)) / .34), swingS = pl.swing ? clamp((t - (tC - .16)) / .34, 0, 1) : 0;
@@ -304,9 +322,13 @@
       if (r.isB && t < r.seg.t0) return; let alpha = 1;
       if (r.out && t > r.outT) alpha = clamp(1 - (t - r.outT) / .35, 0, 1); if (r.d === 4 && t > r.seg.t1 + .2) alpha = clamp(1 - (t - r.seg.t1 - .2) / .45, 0, 1); if (alpha <= 0) return;
       const tt = clamp(t, r.seg.t0, r.seg.t1), pos = r.seg.at(tt), moving = t > r.seg.t0 && t < r.seg.t1 && r.seg.t1 > r.seg.t0;
-      let pose, face; if (moving) { const q = r.seg.at(Math.max(r.seg.t0, tt - .05)); face = [pos[0] - q[0], pos[1] - q[1]]; if (Math.hypot(face[0], face[1]) < 1e-3) face = [1, 0]; const vv = Math.hypot(face[0], face[1]) / .05; pose = runPose((B.runL[i] * (tt - r.seg.t0) / ((r.seg.t1 - r.seg.t0) || 1)) / 1.15 * Math.PI, vv); }
+      const end = r.seg.at(r.seg.t1), close = r.seg.t1 - r.seg.t0 > .6 && B.throws.some(th => Math.abs(th.t1 - r.seg.t1) < .45 && d2(th.at(th.t1), end) < 3.5), sl = close ? clamp((t - (r.seg.t1 - .32)) / .18, 0, 1) : 0;   /* 접전: 송구와 비슷하게 도착하면 슬라이딩 */
+      let pose, face; if (moving) { const q = r.seg.at(Math.max(r.seg.t0, tt - .05)); face = [pos[0] - q[0], pos[1] - q[1]]; if (Math.hypot(face[0], face[1]) < 1e-3) face = [1, 0]; const vv = Math.hypot(face[0], face[1]) / .05; pose = runPose((B.runL[i] * (tt - r.seg.t0) / ((r.seg.t1 - r.seg.t0) || 1)) / 1.15 * Math.PI, vv); if (sl > 0) pose = mix(pose, SLIDE, ss(sl)); }
+      else if (close && t >= r.seg.t1 && t < r.seg.t1 + .5) { const q = r.seg.at(r.seg.t1 - .05); face = [end[0] - q[0], end[1] - q[1]]; pose = SLIDE; }
+      if (close) dustItem(cm, end, (t - (r.seg.t1 - .2)) / .7, out, true);
       else { face = [0 - pos[0], MOUND - pos[1]]; pose = t < r.seg.t0 && t > tRel - .5 ? READY : EASY; }
-      figItems({ pos: [pos[0] + (moving ? 0 : 0.6), pos[1] + (moving ? 0 : -0.5)], face, pose, col: bc, top: 'helm', alpha }, cm, out, minH);
+      const still = !moving && !(close && t >= r.seg.t1 && t < r.seg.t1 + .5);
+      figItems({ pos: [pos[0] + (still ? 0.6 : 0), pos[1] + (still ? -0.5 : 0)], face, pose, col: bc, top: 'helm', alpha }, cm, out, minH);
     });
     if (ball) ballItem(cm, ball, B.ballAt(t - 0.03), out, minH ? 1.1 : 0.6);
   }
@@ -351,7 +373,9 @@
     figItems({ pos: PIT_POS, face: [0, -1], pose: pitcherPose(t, B.tRel), mir: !!sp.pL, col: sp.pcol || '#555', top: 'cap', glove: true }, cm, out, 0);
     const tgt = B.res === 'hbp' ? null : (ball && t > B.tRel && ball[1] < 4 && t < B.tC + .1 ? ball : B.M), pos = [0, -1.6], lh = tgt ? toLocal(tgt, pos, [0, 1], false) : null, h = lh ? reachTo(CROUCH.lS, lh, .62) : CROUCH.lH;
     figItems({ pos, face: [0, 1], pose: t > B.tRel - .6 ? ov(CROUCH, { lH: h, lE: L3(CROUCH.lS, h, .5) }) : CROUCH, col: sp.pcol || '#555', top: 'mask', glove: true }, cm, out, 0);
-    figItems({ pos: [0, -2.9], face: [0, 1], pose: UMP, col: '#24282f', pants: '#3b4049', top: 'ump' }, cm, out, 0);
+    const uPose = B.res === 'look' ? keyed([[B.tC + .2, UMP], [B.tC + .45, UMPCALL], [B.tC + .6, UMPPUNCH]], t) : UMP;
+    figItems({ pos: [0, -2.9], face: [0, 1], pose: uPose, col: '#24282f', pants: '#3b4049', top: 'ump' }, cm, out, 0);
+    if (['ball', 'look', 'whiff'].includes(B.res)) popItem(cm, B.M, (t - B.tC) / .22, out);
     const load = ss((t - (B.tC - .62)) / .34), sw = B.swing ? clamp((t - (B.tC - .16)) / .34, 0, 1) : 0, bp = batPose(load, sw, t);
     figItems({ pos: [BAT_X(lefty), 0.05], face: [lefty ? -1 : 1, 0], pose: bp.p, mir: lefty, col: sp.bcol || '#555', top: 'helm', bat: bp.bat }, cm, out, 0);
     if (ball) ballItem(cm, ball, t > B.tRel + .03 ? B.ballAt(t - .04) : null, out, 1.1);
@@ -361,18 +385,24 @@
   const scenes = new Map(); let seq = 0, raf = 0;
   const reduce = () => { try { return !!(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } };
   function add(sc) { const key = 'k' + (++seq); scenes.set(key, sc); while (scenes.size > 10) scenes.delete(scenes.keys().next().value); return key; }
+  /* 중계 카메라 느낌: 투구 동안 천천히 당겨 잡고(줌), 손으로 든 듯 아주 작게 흔들린다. 2D 변환이라 배경 캐시를 그대로 쓴다 */
+  let ZM = { z: 1, dx: 0, dy: 0 };
+  const camFeel = (t, t0, punch) => { const u = ss(clamp((t - t0) / 1.3, 0, 1)), z = 1.03 + .07 * u + (punch || 0), d = (z - 1) * .35; return { z, dx: Math.sin(t * .9) * .006 * d / .04, dy: Math.sin(t * 1.3 + 1) * .004 * d / .04 }; };
+  function setZ(ctx, k, v, W, H) { const z = ZM.z, cx = W / 2, cy = H / 2; ctx.setTransform(k * z, 0, 0, k * z, (-v.x * k - cx) * z + cx + ZM.dx * W, (-v.y * k - cy) * z + cy + ZM.dy * H); }
   function draw(sc, cv, el) {
     const ctx = cv.getContext('2d'); if (!ctx) return true; const v = VIEW[sc.view], W = cv.width, H = cv.height, k = W / v.w;
-    ctx.setTransform(k, 0, 0, k, -v.x * k, -v.y * k); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ZM = { z: 1, dx: 0, dy: 0 }; ctx.setTransform(k, 0, 0, k, -v.x * k, -v.y * k); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const day = !!sc.spec.day, out = []; let done = false;
     if (sc.view === 'pitch') {
       const B = sc.B, t = !B.res ? B.tW : Math.min(B.g(el), B.g(B.end)); done = el >= B.end; const cm = cam(CFC.pos, [0, 0, 0.75], CFC.fl, v.cx, v.cy);   /* 수 싸움 화면은 작으므로 더 당겨서 투수·타자를 크게 */
-      bgCached(ctx, cm, { day, dense: true, v, vn: 'p' }, 'cfp', W, H, k);
+      ZM = camFeel(t, B.tW, 0); bgCached(ctx, cm, { day, dense: true, v, vn: 'p' }, 'cfp', W, H, k); setZ(ctx, k, v, W, H);
       const zq = [[-.216, .2, .48], [.216, .2, .48], [.216, .2, 1.05], [-.216, .2, 1.05]].map(cm.P); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = .7; ctx.beginPath(); zq.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke();
       pitchActors(B, t, cm, out);
     } else if (sc.B && el < sc.B.end + 0.5) {
       const B = sc.B, t = B.g(Math.min(el, B.end)); const cc = camAt(B, t, v);
+      if (cc.key === 'cf') ZM = camFeel(t, B.tW, 0);
       if (cc.key) bgCached(ctx, cc.c, { day, dense: !!cc.dense, v, vn: 'f' }, cc.key, W, H, k); else drawBg(ctx, cc.c, { day, dense: false, v });
+      if (cc.key === 'cf') setZ(ctx, k, v, W, H);
       fieldActors(B, t, cc.c, out, cc.key === 'cf' ? 0 : 16);
     } else {
       const cm = cam(CAN.pos, CAN.tgt, CAN.fl, v.cx, v.cy); bgCached(ctx, cm, { day, dense: false, v, vn: 'f' }, 'can', W, H, k);

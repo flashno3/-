@@ -923,3 +923,32 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
 .fieldsvg .early { pointer-events: none; animation: lateout .2s ease-in var(--late, 0s) both; }
 @keyframes lateout { from { opacity: 1; } to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .fieldsvg .early { animation: none; display: none; } }
+/* 휴대폰 경기 화면: 위는 얇게, 경기장·조작을 크게 */
+.mscore, .osc { display: none; }
+@media (max-width: 1099px) {
+  body:has(.ogrid) .lvstick .card.score, body:has(.ogrid) .flowwrap { display: none; }
+  .osc { display: flex; order: 3; } .om { order: 4; } .of { order: 5; } .ob { order: 6; }
+  .mscore { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; font-variant-numeric: tabular-nums; }
+  .mscore .mt { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+  .mscore .mt .logo { height: 20px !important; width: 26px !important; }
+  .mscore .mr { font-size: 18px; color: #FFD45C; min-width: 14px; text-align: center; }
+  .mscore .minn { font-weight: 700; font-size: 13px; margin-left: auto; }
+  .mscore .outs i { width: 9px; height: 9px; margin-right: 2px; }
+  .mscore .diamond { width: 34px; height: 28px; flex: none; }
+  .mscore .mwp { font-weight: 700; font-size: 13px; }
+  body:has(.ogrid) .lvstick { padding: 4px 0 4px; gap: 4px; }
+  body:has(.ogrid) .lastplay { min-height: 0; padding: 4px 10px; }
+  body:has(.ogrid) .lastplay .t { font-size: 13.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  body:has(.ogrid) .lastplay .w { font-size: 11px; min-width: 2.4em; }
+  body:has(.ogrid) .lvhead { flex-wrap: nowrap; gap: 6px; padding-top: 6px; }
+  body:has(.ogrid) .lvhead > b { font-size: 14px !important; white-space: nowrap; }
+  body:has(.ogrid) .lvhead .logo { height: 20px !important; width: 26px !important; }
+  body:has(.ogrid) .lvhead > .muted, body:has(.ogrid) .lvhead > .chip { display: none; }
+  body:has(.ogrid) .lvhead .warn.sm { padding: 3px 8px; font-size: 12px; min-height: 28px; }
+  .occ > .card:first-child { padding: 4px; }
+  .occ > .card:first-child > .row { display: none; }
+  .livedock { padding-top: 6px !important; }
+  .livedock .r { gap: 6px; } .livedock .r button { min-height: 42px; font-size: 14px; padding: 4px 4px; }
+  .livedock .r2 button, .livedock .r2 .unitseg button { min-height: 32px; font-size: 12.5px; }
+  .livedock .r + .r { margin-top: 5px; }
+}
