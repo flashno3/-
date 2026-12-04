@@ -1033,16 +1033,34 @@
   function playerRow(p, checked, act, extra) {
     return `<tr><td class="l"><label class="row" style="gap:6px"><input type="checkbox" data-act="${act}" data-a="${p.id}" ${checked ? 'checked' : ''}>${esc(p.ko)}</label></td><td class="l">${pos(p)}</td><td class="n">${p.age}</td><td>${ovrChip(L.ovr(p))}</td><td class="n">${money(p.contract.salary)}</td><td class="n">${money(L.marketValue(p))}</td></tr>`;
   }
+  /* 트레이드 협상 패널: 단장 대화 · 호감도/인내심 · 현금 · 행동 버튼 · 합의 후 실행 */
+  function ttPanel(T, tt, give, get, dealSame) {
+    if (!L.ttStart) return '';
+    if (!tt || tt.state === 'closed') { const bl = L.ttBlock(T.team); return `<div class="row"><button class="primary" data-act="ttStart" ${bl ? 'disabled' : ''}>${esc(KO[T.team])} 단장과 협상 시작</button></div>${bl ? `<p class="small neg">${esc(bl)}</p>` : ''}`; }
+    const chat = tt.log.map(x => x.who === 'sys' ? `<div class="nb sys ${x.k || ''}">${esc(x.text)}</div>` : x.who === 'me' ? `<div class="nb me"><span class="nw">감독</span>${esc(x.text)}</div>` : `<div class="nb them"><span class="nw">${esc(KO[tt.ai])} 단장</span>${esc(x.text)}</div>`).join('');
+    const bar = (v, lab) => { const lv = v >= 60 ? 'good' : v >= 35 ? 'mid' : 'low'; return `<span class="gauge ${lv}"><span class="gbar"><i style="width:${Math.max(3, Math.min(100, v))}%"></i></span><span class="gtxt">${lab} ${Math.round(v)}</span></span>`; };
+    const head = `<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap">${bar(tt.mood, '단장 호감도')}${bar(Math.max(0, tt.pat), '인내심')}<span class="small muted">${tt.state === 'open' ? `기회 ${Math.max(0, tt.max - tt.round)}번 남음` : tt.state === 'agreed' ? '합의' : '결렬'}</span></div>`;
+    let act = '';
+    if (tt.state === 'open') {
+      const cm = L.ttCashMax(), u = tt.used || {};
+      act = `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><label class="small">현금 얹기(억) <input class="num" type="number" step="0.5" min="0" max="${cm}" data-sel="ttcash" value="${+T.cash || 0}"></label><span class="small muted">최대 ${cm}억 · 상대 평가에는 현금 1억 = 가치 0.6</span></div>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><button class="primary" data-act="ttPropose" ${give.length && get.length ? '' : 'disabled'}>이 조건으로 제안</button>${tt.counter ? '<button class="primary" data-act="ttAccept">역제안 수락</button>' : ''}<button class="sm" data-act="ttDo" data-a="counter" ${get.length || tt.last ? '' : 'disabled'} title="상대가 원하는 조건을 직접 말하게 합니다(인내심 −6, 기회 1번)">역제안 요청</button><button class="sm" data-act="ttDo" data-a="needs" ${u.needs ? 'disabled' : ''} title="상대 구단의 급한 자리를 실제 전력으로 알려 줍니다">필요 포지션 묻기</button><button class="sm" data-act="ttDo" data-a="rapport" ${u.rapport ? 'disabled' : ''} title="호감도 +6(라이벌 +3). 호감도가 높을수록 요구 차액이 줄어듭니다">관계 다지기</button><button class="sm" data-act="ttDo" data-a="bluff" ${u.bluff ? 'disabled' : ''} title="상대 필요 포지션 선수가 내 제안에 있으면 요구 차액 −4%p, 없으면 역효과(호감도 −8·인내심 −15)">다른 구단 언급</button><button class="sm" data-act="ttLeave">협상 마치기</button></div>`;
+    } else if (tt.state === 'agreed') act = `<div class="row" style="gap:6px"><button class="primary" data-act="doTrade" ${dealSame ? '' : 'disabled'}>합의한 조건으로 트레이드 실행</button><button class="sm" data-act="ttLeave">취소</button></div>${dealSame ? '' : '<p class="small neg">선택한 선수·현금이 합의한 조건과 다릅니다. 합의 조건으로 되돌리거나 다시 협상하세요.</p>'}`;
+    else act = `<div class="row"><button class="sm" data-act="ttLeave">닫기</button></div>`;
+    return `<div class="ttbox">${head}<div class="neg-chat tt-chat" aria-live="polite">${chat}</div>${act}</div>`;
+  }
   function screenTrade() {
     const S = L.S, ais = TEAMS.filter(t => t !== U()); if (!ui.trade.team) ui.trade.team = ais[0];
     const T = ui.trade, mine = L.players(U()).sort((a, b) => L.marketValue(b) - L.marketValue(a)), theirs = L.players(T.team).sort((a, b) => L.marketValue(b) - L.marketValue(a));
     const give = [...T.give].filter(id => P(id) && P(id).team === U()), get = [...T.get].filter(id => P(id) && P(id).team === T.team);
     const ev = give.length && get.length ? L.evaluateTrade(T.team, give, get) : null;
     const th = '<thead><tr><th class="l">선수</th><th class="l">포지션</th><th>나이</th><th>OVR</th><th>연봉</th><th>가치</th></tr></thead>';
-    const msg = !L.canTrade() ? '<p class="neg">지금은 트레이드할 수 없습니다(트레이드 마감 또는 포스트시즌).</p>' : ev ? (ev.ok ? `<p class="pos">상대 구단이 수락할 수 있는 제안입니다. (상대가 받는 가치 ${ev.vGive} ≥ 요구 ${ev.need})</p>` : `<p class="neg">${esc(ev.why)}</p>`) : '<p class="muted">내 선수와 상대 선수를 하나 이상씩 고르면 상대 구단의 평가를 보여줍니다.</p>';
+    const tt = L.ttDeal !== undefined && L.S.tt && L.S.tt.ai === T.team ? (L._ttLive(), L.S.tt) : null, deal = tt && tt.state === 'agreed' ? tt.deal : null, dealSame = deal && deal.give.length === give.length && deal.give.every(x => give.includes(x)) && deal.get.length === get.length && deal.get.every(x => get.includes(x)) && (+T.cash || 0) === deal.cash;
+    const msg = !L.canTrade() ? '<p class="neg">지금은 트레이드할 수 없습니다(트레이드 마감 또는 포스트시즌).</p>' : ev ? (ev.vGive === undefined ? `<p class="neg">${esc(ev.why)}</p>` : `<p class="small muted">시장 가치 기준 참고: 상대가 받는 가치 ${ev.vGive} / 기본 요구 ${ev.need}. 실제 수락 여부는 단장과의 협상(필요 포지션·운영 성향·호감도·현금)으로 정해집니다.</p>`) : '<p class="muted">내 선수와 상대 선수를 고른 뒤 단장과 협상하세요.</p>';
+    const talk = ttPanel(T, tt, give, get, dealSame);
     return `<div class="card"><div class="row"><h2>트레이드</h2><span class="sp"></span><label class="small muted">상대 구단 <select data-sel="ttteam">${ais.map(t => `<option value="${t}" ${t === T.team ? 'selected' : ''}>${KO[t]}</option>`).join('')}</select></label></div>
-      <p class="small muted" style="margin:6px 0">가치는 능력치·나이·잠재력을 반영한 시장 가치(억 원)입니다. 상대 구단은 자기 선수를 높게 평가해서 보통 12% 이상의 차액과 핵심 선수에는 추가 대가를 요구합니다. 시즌 중에는 ${110}일차까지 가능합니다. 영입한 선수는 2군으로 들어오므로 1군에 등록해야 합니다.</p>${msg}
-      <div class="row"><button class="primary" data-act="doTrade" ${ev && ev.ok ? '' : 'disabled'}>트레이드 실행</button><button data-act="clearTrade">선택 해제</button></div></div>
+      <p class="small muted" style="margin:6px 0">가치는 능력치·나이·잠재력을 반영한 시장 가치(억 원)입니다. 상대 단장은 자기 선수를 높게 평가해 보통 12% 안팎의 차액을 요구하고(호감도에 따라 4~20%), 팀 핵심 2명에는 훨씬 큰 대가를, 필요한 자리·성향에 맞는 선수에는 더 높은 값을 쳐 줍니다. 시즌 중에는 ${110}일차까지 가능합니다. 영입한 선수는 2군으로 들어오므로 1군에 등록해야 합니다.</p>${msg}
+      ${talk}<div class="row"><button data-act="clearTrade">선택 해제</button></div></div>
       <div class="grid two"><div class="card"><h2>내 선수 (내보냄)</h2><div class="tablewrap tall"><table>${th}<tbody>${mine.map(p => playerRow(p, T.give.has(p.id), 'tgive')).join('')}</tbody></table></div></div>
       <div class="card"><h2>${KO[T.team]} 선수 (영입)</h2><div class="tablewrap tall"><table>${th}<tbody>${theirs.map(p => playerRow(p, T.get.has(p.id), 'tget')).join('')}</tbody></table></div></div></div>`;
   }
@@ -2570,7 +2588,7 @@
     const T = ui.trade, give = [...T.give].filter(id => P(id) && P(id).team === U()), get = [...T.get].filter(id => P(id) && P(id).team === T.team), ev = L.evaluateTrade(T.team, give, get);
     const sal = ids => ids.reduce((a, id) => a + P(id).contract.salary, 0), n0 = L.S.teams[U()].ids.length, act = give.filter(id => P(id).active).length, d = sal(get) - sal(give), n1 = n0 - give.length + get.length;
     askConfirm({ title: `${KO[T.team]}와 트레이드`, ok: '트레이드 실행', disabled: !(ev && ev.ok) || n1 < 44 || n1 > 130,
-      rows: [['보내는 선수', plist(give)], ['받는 선수', plist(get)], ['연봉 합계 변화', `${sal(give).toFixed(1)}억 → ${sal(get).toFixed(1)}억 (<b class="${d > 0 ? 'neg' : 'pos'}">${d >= 0 ? '+' : ''}${d.toFixed(1)}억</b>)`], ['1군에서 빠지는 선수', `${act}명`], ['로스터 인원', `${n0}명 → <b class="${n1 < 44 || n1 > 130 ? 'neg' : ''}">${n1}명</b> (44~130명)`], ['상대가 받는 가치', ev && ev.ok ? `${ev.vGive} (요구 ${ev.need})` : '-']],
+      rows: [['보내는 선수', plist(give)], ['받는 선수', plist(get)], ['연봉 합계 변화', `${sal(give).toFixed(1)}억 → ${sal(get).toFixed(1)}억 (<b class="${d > 0 ? 'neg' : 'pos'}">${d >= 0 ? '+' : ''}${d.toFixed(1)}억</b>)`], ['1군에서 빠지는 선수', `${act}명`], ['로스터 인원', `${n0}명 → <b class="${n1 < 44 || n1 > 130 ? 'neg' : ''}">${n1}명</b> (44~130명)`], ...(L.ttDeal && L.ttDeal() && L.ttDeal().cash ? [['현금 지급', `<b class="neg">${L.ttDeal().cash.toFixed(1)}억</b> (올해 구단 비용으로 반영)`]] : []), ['상대가 받는 가치', ev && ev.ok ? `${ev.vGive} (요구 ${ev.need})` : '-']],
       notes: [{ t: '영입한 선수는 2군으로 들어옵니다. 1군 등록은 직접 하세요. 확정하면 되돌릴 수 없습니다(실행 직전 상태는 되돌리기 ↶ 로 복구할 수 있습니다).' }, ...(n1 < 44 || n1 > 130 ? [{ t: '로스터 인원이 한도를 벗어나 실행할 수 없습니다.', cls: 'neg' }] : [])],
       run: () => A.doTradeNow() });
   }
@@ -3005,8 +3023,13 @@
     mtab(a) { ui.market = a; render(); },
     tgive(a, el) { ui.trade.give[el.checked ? 'add' : 'delete'](a); render(); }, tget(a, el) { ui.trade.get[el.checked ? 'add' : 'delete'](a); render(); },
     clearTrade() { ui.trade.give.clear(); ui.trade.get.clear(); render(); },
+    ttStart() { const r = L.ttStart(ui.trade.team); if (!r.ok) toast(r.msg); ui.trade.cash = 0; autosave(); render(); },
+    ttPropose() { const T = ui.trade, r = L.ttPropose([...T.give], [...T.get], +T.cash || 0); if (!r.ok && r.msg) toast(r.msg); autosave(); render(); },
+    ttDo(a) { const T = ui.trade, r = L.ttAction(a, { give: [...T.give], get: [...T.get], cash: +T.cash || 0 }); if (!r.ok && r.msg) toast(r.msg); autosave(); render(); },
+    ttAccept() { const tt = L.S.tt, c = tt && tt.counter; if (!c) return; const r = L.ttAcceptCounter(); if (r.agreed) { ui.trade.give = new Set(c.give); ui.trade.get = new Set(c.get); ui.trade.cash = c.cash; } else if (r.msg) toast(r.msg); autosave(); render(); },
+    ttLeave() { L.ttLeave(); autosave(); render(); },
     doTrade() { confirmTrade(); },
-    doTradeNow() { const T = ui.trade, r = L.executeTrade(T.team, [...T.give], [...T.get]); if (r.ok) { toast('트레이드가 성사되었습니다. 영입한 선수는 2군에 있으니 1군에 등록하세요.'); T.give.clear(); T.get.clear(); autosave(); } else toast(r.why || '트레이드가 거절되었습니다.'); render(); },
+    doTradeNow() { const T = ui.trade, r = L.executeTrade(T.team, [...T.give], [...T.get]); if (r.ok) { toast(`트레이드가 성사되었습니다${r.cash ? ` (현금 ${r.cash}억 지급)` : ''}. 영입한 선수는 2군에 있으니 1군에 등록하세요.`); T.give.clear(); T.get.clear(); T.cash = 0; autosave(); } else toast(r.why || '트레이드가 거절되었습니다.'); render(); },
     openFAMarket() { ui.screen = 'market'; ui.market = 'fa'; render(); window.scrollTo(0, 0); },
     takeOver(a) { if (L.takeOverTeam(a)) { toast(`${KO[a]} 감독으로 취임했습니다.`); ui.screen = 'home'; ui.viewTeam = null; autosave(); } render(); window.scrollTo(0, 0); },
     plan(a) { const [k, v] = a.split(':'), val = v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? +v : v; if (L.setPlan(k, val)) { autosave(); render(); } },
@@ -3272,7 +3295,8 @@
     else if (sel === 'stshare') { ui.stShare = +el.value; render(); }
     else if (sel === 'recyear') { ui.rec.year = el.value ? +el.value : null; ui.rec.n = 50; render(); }
     else if (sel === 'recteam') { ui.rec.team = el.value; ui.rec.n = 50; render(); }
-    else if (sel === 'ttteam') { ui.trade.team = el.value; ui.trade.get.clear(); render(); }
+    else if (sel === 'ttteam') { ui.trade.team = el.value; ui.trade.get.clear(); ui.trade.cash = 0; render(); }
+    else if (sel === 'ttcash') { ui.trade.cash = Math.max(0, Math.round((+el.value || 0) * 10) / 10); render(); }
     else if (sel === 'fasort') { ui.faSort = el.value; render(); }
     else if (sel === 'gmstyle') { L.setGm('style', el.value); autosave(); render(); }
     else if (sel === 'capg') { L.S.cbt.growth = +el.value; L.invalidate(); autosave(); render(); }
