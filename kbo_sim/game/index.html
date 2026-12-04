@@ -5996,7 +5996,7 @@ svg.mascot { flex: none; }
     const E = { type: 'unrest', ttl: 8, data: { pid: p.id, stage } };
     if (stage === 'meeting') return this._evAdd(Object.assign(E, { title: `${p.ko} 면담 요구`, def: 'ignore', rec: benched ? 'play' : 'talk', text: `${p.ko}(${T}, OVR ${this.ovr(p)})이(가) 면담을 요청했습니다. 불만 ${v}/100 — ${c}. 방치하면 이적 요청으로 번질 수 있습니다.`, choices: [
       { k: 'talk', label: '면담으로 달랜다', hint: `성공 ${pct(prTalk(0.35))}: 불만 −30·충성도 +2 / 실패: 불만 +6·충성도 −1` },
-      ...(core ? [] : [{ k: 'play', label: p.active ? '출전 기회를 늘려 준다' : '1군에 올려 기회를 준다', hint: '불만 −25 · 충성도 +1(1군에 올릴 수 있을 때)' }]),
+      ...(core ? [] : [{ k: 'play', label: p.active ? '출전 기회를 늘려 준다' : '1군에 올려 기회를 준다', hint: '불만 −25 · 충성도 +1 · 타자는 선발 라인업, 투수는 로테이션·불펜에 바로 기용(1군에 올릴 수 있을 때)' }]),
       { k: 'raise', label: '대우 개선 약속(0.3억)', hint: '불만 −15 · 충성도 +3' }, { k: 'ignore', label: '그대로 둔다', hint: '불만 +5' }] }));
     if (stage === 'request') return this._evAdd(Object.assign(E, { title: `${p.ko} 이적 요청`, def: 'refuse', rec: 'talk', text: `${p.ko}이(가) 구단에 공식적으로 이적을 요청했습니다(불만 ${v}/100 — ${c}). 규약상 선수에게 이적을 요구할 권리는 없지만, 거부하면 태업이나 무단이탈로 번질 위험이 있습니다.`, choices: [
       { k: 'trade', label: '요청 수락 — 맞교환 트레이드 추진', hint: '조건에 맞는 팀이 있으면 즉시 트레이드(없으면 불만 −10)' },
@@ -6016,6 +6016,40 @@ svg.mascot { flex: none; }
       { k: 'allow', label: '복귀 허가', hint: '불만 −30 · 1군 복귀는 2군 조정 뒤' }, { k: 'extend', label: '정지 14일 연장', hint: '연봉 감액 계속 · 불만 +3' },
       { k: 'release', label: '계약 해지', hint: '선수 귀책 해지(총재 승인)' }] }));
   };
+  /* '출전 기회를 준다': 2군이면 1군에 올리고(엔트리가 차 있으면 라인업·로테이션·필승조 밖의 같은 유형 중 가장 약한 선수와 맞교환),
+   * 타자는 선발 라인업에 넣는다(그 선수가 소화할 수 있는 자리 중 기존 선발과의 기량 차이가 가장 작은 자리, 타순은 그대로), 투수는 선발형이면 로테이션의 가장 약한 선발과, 아니면 중간계투 맨 앞에 넣는다.
+   * 반환 { ok, what(바뀐 내용) } 또는 { ok:false, why } */
+  proto._giveChance = function (p) {
+    const S = this.S, t = p.team; if (t !== S.userTeam) return { ok: false, why: '우리 팀 선수가 아니어서' }; if (this.isInj(p)) return { ok: false, why: `${p.ko}은(는) 부상·이탈 중이라` };
+    const set = S.teams[t].set, nm = id => (S.players[id] ? S.players[id].ko : '선수'), done = [];
+    if (!p.active) {
+      let err = this.moveActive(p.id, true);
+      if (err && this.players(t).filter(x => x.active).length >= this.activeMax()) {
+        const bp = set.bullpen || {}, keep = new Set(set.lineup.map(x => x.id).concat(set.rotation, [bp.closer], bp.setup || []));
+        const dn = this.players(t).filter(x => x.active && x.type === p.type && !keep.has(x.id) && x.id !== p.id && !(x.pos === 'C' && p.pos !== 'C')).sort((a, b) => this.ovr(a) - this.ovr(b))[0];
+        err = dn ? this.swapActive(p.id, dn.id) : '1군 엔트리를 비울 수 있는 같은 유형 선수가 없습니다.'; if (!err) done.push(`1군 등록(${dn.ko} 2군행)`);
+      } else if (!err) done.push('1군 등록');
+      if (err) return { ok: false, why: String(err).replace(/[.。]\s*$/, '') + ' —' };
+    }
+    if (p.type === 'B') {
+      const L0 = set.lineup; if (!L0.some(x => x.id === p.id)) {
+        const can = pos => pos === 'DH' || p.pos === pos || (p.gs && p.gs[pos] >= 20);
+        const c = L0.map((x, i) => ({ i, x, loss: this.posScore(S.players[x.id], x.pos) - this.posScore(p, x.pos) })).filter(o => can(o.x.pos)).sort((a, b) => a.loss - b.loss)[0];
+        if (!c) return { ok: done.length > 0, what: done.join(' · ') + ' · 맡을 수 있는 수비 자리가 없어 벤치 대기', why: '맡을 수 있는 자리가 없어' };
+        done.push(`선발 라인업 ${c.i + 1}번 ${c.x.pos} 기용(${nm(c.x.id)} 대신)`); L0[c.i] = { id: p.id, pos: c.x.pos };
+      } else done.push('이미 선발 라인업');
+    } else {
+      const bp = set.bullpen || (set.bullpen = { closer: null, setup: [], middle: [], long: [] });
+      if (set.rotation.includes(p.id)) done.push('이미 선발 로테이션');
+      else if (p.role === 'SP' && set.rotation.length) {
+        const w = set.rotation.map((id, i) => ({ id, i, v: this._runsP(S.players[id]) })).sort((a, b) => a.v - b.v)[0];
+        for (const k of ['setup', 'middle', 'long']) bp[k] = (bp[k] || []).filter(id => id !== p.id); if (bp.closer === p.id) bp.closer = null;
+        set.rotation[w.i] = p.id; bp.middle = [w.id].concat(bp.middle || []).slice(0, 5); done.push(`선발 로테이션 합류(${nm(w.id)} 불펜행)`);
+      } else if (bp.closer === p.id || (bp.setup || []).includes(p.id)) done.push('이미 필승조');
+      else { bp.long = (bp.long || []).filter(id => id !== p.id); bp.middle = [p.id].concat((bp.middle || []).filter(id => id !== p.id)); done.push('중간계투 첫 순서 기용'); }
+    }
+    this.invalidate(); this.repairSettings(t); return { ok: true, what: done.join(' · ') };
+  };
   proto._unrestApply = function (p, t, k, stage) {
     const S = this.S, d = S.day, u = p.unrest || {}, f = S.fin && S.fin.teams[t], cost = c => { if (f && c > 0) f.evCost = r1((f.evCost || 0) + c); };
     const adj = v => { p.loyAdj = clamp((p.loyAdj || 0) + v, -15, 15); }, down = v => { p.grv = r1(Math.max(0, (p.grv || 0) - v)); }, up = v => { p.grv = r1(Math.min(100, (p.grv || 0) + v)); };
@@ -6024,7 +6058,7 @@ svg.mascot { flex: none; }
     const tradeNow = () => { const off = this._offerFor ? this._offerFor(p, rngFor(S.seed, S.year, d, 9300 + (parseInt(String(p.id).slice(1)) || 0))) : null; if (!off) return false; const ev = this.executeTrade(off.t, [p.id], [off.y.id]); if (!ev.ok) return false; delete p.unrest; delete p.grv; p.unrestCool = d + 90; this._unrestLog(p, t, `${p.ko}의 요청을 받아들여 ${KO0[off.t]}와 트레이드했습니다(${off.y.ko} 영입)`, 3); return true; };
     if (stage === 'meeting') {
       if (k === 'talk') { if (talk(0.35)) { down(30); adj(2); this._unrestCool(p, d, 45); return `${p.ko}과(와) 면담으로 불만을 풀었습니다(불만 −30, 충성도 +2).`; } up(6); adj(-1); delete p.unrest; p.unrestCool = d + 12; return `면담이 겉돌았습니다(불만 +6, 충성도 −1).`; }
-      if (k === 'play') { let ok = true; if (!p.active && !this.isInj(p)) ok = !this.moveActive(p.id, true); if (ok) { down(25); adj(1); this._unrestCool(p, d, 45); return `${p.ko}에게 출전 기회를 주기로 했습니다(불만 −25, 충성도 +1).`; } up(3); delete p.unrest; p.unrestCool = d + 12; return `지금은 1군에 올릴 수 없어 기회를 약속하지 못했습니다(불만 +3).`; }
+      if (k === 'play') { const r = this._giveChance(p); if (r.ok) { down(25); adj(1); this._unrestCool(p, d, 45); return `${p.ko}에게 출전 기회를 주었습니다 — ${r.what}(불만 −25, 충성도 +1).`; } up(3); delete p.unrest; p.unrestCool = d + 12; return `${r.why} 기회를 약속하지 못했습니다(불만 +3).`; }
       if (k === 'raise') { cost(0.3); down(15); adj(3); this._unrestCool(p, d, 45); return `대우 개선을 약속했습니다(불만 −15, 충성도 +3, 0.3억).`; }
       up(5); delete p.unrest; p.unrestCool = d + 12; return `그대로 두었습니다(불만 +5).`;
     }

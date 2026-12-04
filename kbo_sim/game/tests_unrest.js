@@ -44,4 +44,12 @@ for (const seed of [1, 2, 3]) { const L = mk(seed), S = L.S; while (S.day < S.sc
 ok(aiAny >= 1, `AI 구단에서도 불만 에스컬레이션 발생(면담 단계 포함) ${aiAny}건 · 이적요청 ${aiReq} · 태업 ${aiSlack}`);
 // 7) 저장/불러오기, 시즌 전환
 { const L = mk(3), S = L.S, t = S.userTeam; const p = pick(L, t); p.grv = 70; p.unrest = { stage: 'slack', since: S.day, y: S.year, t }; const L2 = League.fromJSON(JSON.parse(JSON.stringify(S))); ok(L2.S.players[p.id].unrest.stage === 'slack' && L2.S.players[p.id].grv === 70, '저장 후 유지'); L._unrestRollover(); ok(p.grv === 35 && p.unrest.since === 0, '시즌 전환: 불만 절반'); }
+// 8) '출전 기회를 준다': 2군 타자는 1군 등록 + 선발 라인업, 1군 벤치 타자는 라인업, 2군 선발투수는 로테이션 — 엔트리 수는 그대로
+{ const L = mk(5), S = L.S, t = S.userTeam, set = S.teams[t].set, act = () => L.players(t).filter(x => x.active).length, inL = id => set.lineup.some(x => x.id === id);
+  const a0 = act(), b2 = L.players(t).filter(x => !x.active && x.type === 'B' && !L.isInj(x) && !(S.day < (x.lockUntil || 0))).sort((a, b) => L.ovr(b) - L.ovr(a))[0];
+  const msg = L._unrestApply(b2, t, 'play', 'meeting'); ok(b2.active && inL(b2.id) && act() === a0 && set.lineup.length === 9 && new Set(set.lineup.map(x => x.id)).size === 9 && /선발 라인업/.test(msg), '2군 타자 → 1군·라인업 ' + msg);
+  ok(set.lineup.every(x => S.players[x.id].active && !L.isInj(S.players[x.id])), '라인업 전원 1군·건강');
+  const b1 = L.players(t).find(x => x.active && x.type === 'B' && !inL(x.id) && !L.isInj(x)); if (b1) { const r = L._giveChance(b1); ok(r.ok && inL(b1.id) && act() === a0, '1군 벤치 타자 → 라인업 ' + r.what); }
+  const sp = L.players(t).filter(x => !x.active && x.type === 'P' && x.role === 'SP' && !L.isInj(x) && !(S.day < (x.lockUntil || 0)))[0]; if (sp) { const r = L._giveChance(sp); ok(r.ok && set.rotation.includes(sp.id) && set.rotation.length === 5 && act() === a0, '2군 선발투수 → 로테이션 ' + r.what); }
+  const inj = L.players(t).find(x => L.isInj(x)); if (inj) ok(!L._giveChance(inj).ok, '부상 선수는 불가'); }
 console.log('unrest tests ok', n, `(AI 이적요청 ${aiReq}·태업 ${aiSlack} / 내 구단 ${userIncidents})`);
