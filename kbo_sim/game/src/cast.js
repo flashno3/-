@@ -240,9 +240,10 @@
     if (!inPlay) return e === 'K' || t < tC + 0.6 ? { c: mk(CFC), key: 'cf', dense: true } : { c: mk(CAN), key: 'can' };
     let fx = 0, fy = 0, fz = 0, n = 0; for (let k = 0; k < 7; k++) { const p = B.ballAt(t - k * 0.08); if (p) { fx += p[0]; fy += p[1]; fz += p[2]; n++; } }
     if (!n) { const p = B.ballAt(B.tEndG) || [0, 30, 0]; fx = p[0]; fy = p[1]; fz = p[2]; n = 1; }
-    const F = [fx / n, Math.max(8, fy / n), fz / n * 0.55], D = Math.hypot(F[0], F[1]);
-    const pos = [F[0] * 0.3, -34 + F[1] * 0.25, 36 + D * 0.15 + F[2] * 0.3], Wm = 26 + 0.5 * D + F[2] * 0.4, fl = v.w * Math.hypot(pos[0] - F[0], pos[1] - F[1], pos[2] - F[2]) / Wm;
-    const b = ss((t - (tEndG - 1.0)) / 0.9), P2 = L3(pos, CAN.pos, b), T2 = L3(F, CAN.tgt, b);
+    /* 타구 추적: 홈 뒤 높은 중계석 카메라(정지 화면과 같은 자리)에서 공 쪽으로 돌리고 조금 당긴다 — 위에서 내려다보거나 잔디만 꽉 차는 화면을 피한다 */
+    const F = [fx / n, Math.max(8, fy / n), 0], D = Math.hypot(F[0], F[1]), u = Math.min(1, D / 110), w0 = ss(Math.min(1, (t - tC - 0.16) / 0.5));
+    const tg = [F[0] * 0.55 * w0, CAN.tgt[1] + (F[1] - CAN.tgt[1]) * 0.55 * w0, 0], pos = [CAN.pos[0] + F[0] * 0.12 * w0, CAN.pos[1], CAN.pos[2]], fl = CAN.fl * (1 + (0.45 - 0.2 * u) * w0);
+    const b = ss((t - (tEndG - 1.0)) / 0.9), P2 = L3(pos, CAN.pos, b), T2 = L3(tg, CAN.tgt, b);
     return { c: cam(P2, T2, fl + (CAN.fl - fl) * b, v.cx, v.cy), key: b >= 1 ? 'can' : null };
   }
   function fieldActors(B, t, cm, out, minH) {
