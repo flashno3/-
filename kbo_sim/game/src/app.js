@@ -175,8 +175,8 @@
   }
   function chemChip() { if (!L.chemistry || L.S.phase === 'offseason') return ''; const c = L.chemistry(); return `<button class="hchip chem" data-act="go" data-a="mood" title="${esc(`라커룸 분위기 ${c.v}/100 — ${c.items.map(x => `${x[0]} ${x[1] > 0 ? '+' : ''}${x[1]}`).join(' · ') || '기본 50'}${c.mood ? ` · 선수 컨디션 ${c.mood > 0 ? '+1' : '−1'}` : ''}`)}">라커룸 ${c.v} · ${c.tag}</button>`; }
   function celebrate() {   // 큰 순간은 한 번만(브라우저에 기록): 가을야구 확정·우승
-    const S = L.S; if (S.clinch && S.clinch.y === S.year && S.clinch.k === 'in') FX.once(`clinch_${S.seed}_${S.year}`, () => { FX.confetti(100); FX.play('fanfare'); FX.vib([60, 40, 120]); });
-    if (S.post && S.post.champion === U()) FX.once(`champ_${S.seed}_${S.year}`, () => { FX.confetti(180); setTimeout(() => FX.confetti(120), 900); FX.play('roar'); FX.play('fanfare'); FX.vib([100, 60, 100, 60, 240]); ui.champEnd = true; render(); });
+    const S = L.S; if (S.clinch && S.clinch.y === S.year && S.clinch.k === 'in') FX.once(`clinch_${S.seed}_${S.year}`, () => { FX.play('fanfare'); FX.vib([60, 40, 120]); });
+    if (S.post && S.post.champion === U()) FX.once(`champ_${S.seed}_${S.year}`, () => { FX.play('roar'); FX.play('fanfare'); FX.vib([100, 60, 100, 60, 240]); ui.champEnd = true; render(); });
   }
   /* ---------------- 기념의 순간: 신문 1면 · 선수 카드 · 앨범 ---------------- */
   const wrapKo = (t, n) => { const out = []; let cur = ''; for (const w of String(t).split(' ')) { if ((cur + ' ' + w).trim().length > n && cur) { out.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); } if (cur) out.push(cur); return out.slice(0, 3); };
@@ -194,14 +194,15 @@
     const p = L.S.players[c.pid] || { id: c.pid, ko: c.ko, team: c.team, age: c.age }, tc = BADGE[c.team] ? BADGE[c.team].p : '#555';
     return `<div class="pcardx ${c.rarity}${isNew ? ' new' : ''}" style="--tc:${tc}${delay ? `;animation-delay:${delay}s` : ''}"><div class="pcin"><div class="pcfront"><div class="pctop"><span>${c.y}</span><span>${esc(KO[c.team] || '')}</span></div>${avatar(p, 92, { mood: 2 })}<b>${esc(c.ko)}</b><span class="pct">${esc(c.title)}</span><span class="pcl">${esc(c.line || '')}</span><span class="pcr">${{ holo: '홀로그램', gold: '골드', silver: '실버', common: '일반' }[c.rarity] || ''}</span></div><div class="pcback"><span>KBO 감독 모드</span></div></div></div>`;
   }
-  function champEnding() {   // 우승 엔딩: 퍼레이드(연출) + 시즌 요약(실제 기록)
+  function champEnding() {   // 우승 엔딩: 중계 그래픽형 우승 패널(한국시리즈 실제 전적·경기 점수) + 시즌 요약(실제 기록)
     const S = L.S, t = U(), tc = BADGE[t] ? BADGE[t].p : '#c3262b', me = L.standings().find(x => x.team === t), best = L.players(t).slice().sort((a, b) => L.war(b) - L.war(a)).slice(0, 3), fr = (S.front || []).filter(f => f.y === S.year), wo = fr.filter(f => f.kind === 'walkoff').length;
-    const crowd = Array.from({ length: 26 }, (_, i) => `<circle class="pfan" cx="${12 + i * 13}" cy="${150 + (i % 2) * 6}" r="5" style="animation-delay:${(i * 0.05).toFixed(2)}s"/>`).join('');
-    const parade = `<svg class="parade" viewBox="0 0 340 170"><rect width="340" height="170" fill="#bfe3ff"/><rect y="118" width="340" height="52" fill="#8a8f98"/>${crowd}<g class="pfloat"><rect x="0" y="78" width="120" height="40" rx="8" fill="${tc}"/><text x="60" y="104" text-anchor="middle" font-size="16" font-weight="900" fill="#fff">${esc(KO[t])} 우승!</text><circle cx="22" cy="120" r="9" fill="#333"/><circle cx="98" cy="120" r="9" fill="#333"/>${best.map((p, i) => avatar(p, 34, { mood: 2 }).replace('<svg class="avatar"', `<svg x="${8 + i * 38}" y="44"`)).join('')}<text x="60" y="40" text-anchor="middle" font-size="22">🏆</text></g></svg>`;
-    return `<div class="sheet-bg" data-act="champClose"><div class="sheet champsheet" data-stop="1" role="dialog" aria-label="우승"><div class="grabber"></div><h2 style="text-align:center">🏆 ${esc(KO[t])}, ${S.year} 한국시리즈 우승!</h2>${parade}
-      <div class="kpis small3" style="margin-top:8px"><div class="kpi"><div class="l">정규시즌</div><div class="v">${me.w}승 ${me.l}패</div></div><div class="kpi"><div class="l">순위</div><div class="v">${me.rank}위</div></div><div class="kpi"><div class="l">끝내기 승</div><div class="v">${wo}번</div></div></div>
+    const ks = S.post && (S.post.rounds || []).filter(r => r && r.name === '한국시리즈' && r.winner === t).pop(), opp = ks ? (ks.hi === t ? ks.lo : ks.hi) : null, w = ks && ks.w ? ks.w[t] || 0 : null, l = ks && ks.w && opp ? ks.w[opp] || 0 : null, dr = ks ? (ks.games || []).filter(g => g.draw).length : 0;
+    const games = ks ? (ks.games || []).map((g, i) => { const my = g.home === t ? g.rh : g.ra, op = g.home === t ? g.ra : g.rh; return `<span class="cg ${my > op ? 'w' : my < op ? 'l' : ''}"><i>${i + 1}차전</i>${my}:${op}</span>`; }).join('') : '';
+    const panel = `<div class="champpanel" style="--tc:${tc}"><div class="cprule"></div><div class="cpk">${S.year} KBO 한국시리즈</div><div class="cpt">${esc(KO[t])} 우승</div>${ks ? `<div class="cps">${w}승 ${l}패${dr ? ` ${dr}무` : ''} · 상대 ${esc(KO[opp] || '')}</div>${games ? `<div class="cpg">${games}</div>` : ''}` : ''}</div>`;
+    return `<div class="sheet-bg" data-act="champClose"><div class="sheet champsheet" data-stop="1" role="dialog" aria-label="우승"><div class="grabber"></div>${panel}
+      <div class="kpis small3" style="margin-top:8px"><div class="kpi"><div class="l">정규시즌</div><div class="v">${me.w}승 ${me.l}패${me.d ? ' ' + me.d + '무' : ''}</div></div><div class="kpi"><div class="l">순위</div><div class="v">${me.rank}위</div></div><div class="kpi"><div class="l">끝내기 승</div><div class="v">${wo}번</div></div></div>
       <div class="small" style="margin-top:8px"><b>올해의 주역</b> ${best.map(p => `${esc(p.ko)} WAR ${L.war(p).toFixed(1)}`).join(' · ')}</div>${fr.length ? `<div class="small muted" style="margin-top:4px">올해의 1면: ${fr.slice(0, 5).map(f => esc(f.head)).join(' / ')}</div>` : ''}
-      <button class="primary" style="width:100%;margin-top:10px" data-act="champClose">우승의 기억을 간직하고 계속</button></div></div>`;
+      <button class="primary" style="width:100%;margin-top:10px" data-act="champClose">계속</button></div></div>`;
   }
   function momentSheet() {
     if (!L || ui.live || ui.modal || ui.comp || ui.sheet) return ''; if (ui.screen !== 'home' && !ui.frontView) return '';   // 새 1면·카드·우승 엔딩은 대시보드에서만(다른 화면 작업을 가로막지 않게), 앨범에서 고른 1면은 어디서나
@@ -2163,7 +2164,7 @@
         const flag = pa ? (g.finished && side0 === 'home' && d1 > 0 && d0 <= 0 ? 'walk' : d0 <= 0 && d1 > 0 ? 'ahead' : d0 < 0 && d1 === 0 ? 'tie' : pa.e === 'K' && pa.outs >= 3 ? 'endk' : null) : null;
         ui.live.anim = (mode === 'pa' || mode === 'flow') && pa ? { e: pa.e, runs: pa.runs || 0, dout: pa.dout || 0, n: g.log.length, flag, mine: side0 === us, bb0, bb1, bt0, bat: side0, fast: mode === 'flow' } : null;   // 중계 연출은 한 타석씩 볼 때만
         if ((mode === 'pa' || mode === 'flow') && pa) { const mine = side0 === us; if (['1B', '2B', '3B', 'HR'].includes(pa.e)) FX.play('crack'); if (pa.e === 'K' && !mine) FX.play('k'); if (pa.runs > 0 && mine) { FX.play('roar'); FX.play('fanfare'); } if (pa.e === 'HR' && mine) FX.vib([40, 60, 40]); } }
-      if (g.finished) { lv.feed.unshift({ w: '', t: `경기 종료 ${KO[g.away]} ${g.score.away} : ${g.score.home} ${KO[g.home]}`, sys: true }); if (us === 'home' && g.score.home > g.score.away && !g.top && g.inning >= 9) { const last = g.log.slice(l0).filter(e => e.k === 'PA').pop(); if (last && last.runs > 0) { lv.feed.unshift({ w: '', t: '🎉 끝내기 승리!', sys: true, cm: true }); FX.confetti(120); FX.play('roar'); FX.play('fanfare'); FX.vib([80, 50, 80, 50, 160]); } } break; }
+      if (g.finished) { lv.feed.unshift({ w: '', t: `경기 종료 ${KO[g.away]} ${g.score.away} : ${g.score.home} ${KO[g.home]}`, sys: true }); if (us === 'home' && g.score.home > g.score.away && !g.top && g.inning >= 9) { const last = g.log.slice(l0).filter(e => e.k === 'PA').pop(); if (last && last.runs > 0) { lv.feed.unshift({ w: '', t: '끝내기 승리', sys: true, cm: true }); FX.play('roar'); FX.play('fanfare'); FX.vib([80, 50, 80, 50, 160]); } } break; }
       if (mode === 'pa') break;
       { const post = stopState(g, us, lv); if ((post.fat && !pre.fat) || (post.risp && !pre.risp)) { lv.feed.unshift({ w: lv.lbl || '', t: post.fat && !pre.fat ? `⏸ 멈춤: ${P(g.pitcher.id) ? P(g.pitcher.id).ko : '투수'}의 남은 체력 ${fatLeft(g)}% (설정 ${lv.stops.fat}% 이하)` : '⏸ 멈춤: 득점권 주자가 나갔습니다', sys: true, cm: true }); lv.halt = true; break; } }
       if (mode === 'flow') break;
