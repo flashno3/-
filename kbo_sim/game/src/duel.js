@@ -13,7 +13,7 @@
   else factory(root.KBOLeague);
 })(typeof self !== 'undefined' ? self : this, function (LG) {
   'use strict';
-  const { proto, rngFor, clamp } = LG.OFFC;
+  const { proto, rngFor, clamp, KO0 } = LG.OFFC;
   const PIT = ['fast', 'brk', 'lure'], BAT = ['sitF', 'sitB', 'take'];
   const M = [[-2, 1, 1], [1, -2, 1], [1, 1, -2]];   /* 투수 쪽 득실: 가로 = 투수 선택, 세로 = 타자 선택 */
   const LBL = { fast: '빠른 공 정면 승부', brk: '변화구 승부', lure: '유인구', sitF: '빠른 공 노림', sitB: '변화구 노림', take: '기다리기' };
@@ -101,4 +101,51 @@
   /* 우세도 → 타석 확률 보정(엔진 h.mod 에 곱해진다) */
   proto.duelMod = function (edge) { const e = edge; if (!e) return null; return { k: 1 + K.k * e, bb: 1 - K.bb * e, hr: 1 - K.hr * e, babip: 1 - K.babip * e }; };
   proto.duelLabels = function (role) { return (role === 'pit' ? PIT : BAT).map(k => LBL[k]); };
+  /* ---------------- 판단의 여파(경기 플레이 3단계) ----------------
+   *  경기 화면에서 직접 한 수 싸움(ctx.duels: 앱이 타석이 끝난 승부만 넘긴다)을 경기 뒤에 기록하고, 그 경기의 '결정적 승부' 하나만 여파를 남긴다.
+   *  - 기록(S.duel, 시즌별): 승부 수·이긴 수·승리 확률 변화 합(내 쪽 기준)·선수별 합. 승리 확률은 화면의 참고 모델 값이다.
+   *  - 결정적 승부 = 승리 확률 변화(절댓값)가 가장 큰 승부. 결과(이김/짐)와 승리 확률 변화 방향이 다르면(희생플라이 등) 여파를 남기지 않는다.
+   *  - 컨디션(⚠ 게임 설정): 변화 10%p 이상이면 그 승부의 내 선수 — 이기면 +1(5일), 지면 −1(3일). 이미 걸린 컨디션이 있으면 덮지 않는다. 정규시즌만.
+   *  - 기자회견·팬(⚠ 게임 설정): 변화 15%p 이상이면 팬 반응 기사 + 팬 충성도 지수 ±0.3, 그리고 7일에 한 번(다른 기자회견이 열려 있지 않을 때) 승부처 기자회견. 정규시즌만. */
+  const DT = { mood: 0.10, big: 0.15, pcGap: 7, fan: 0.3, keep: 30 };
+  proto.duelAfterTerms = function () { return Object.assign({}, DT); };
+  const r3 = x => Math.round(x * 1000) / 1000;
+  proto.duelRec = function (y) { const S = this.S, D = S.duel; return D && D.y === (y || S.year) && D.team === S.userTeam ? D : null; };
+  proto._duelAfter = function (ctx, d0, post) {
+    const S = this.S, t = S.userTeam, raw = ctx && Array.isArray(ctx.duels) ? ctx.duels : []; this.duelLast = null;
+    const list = raw.filter(x => x && (x.good === true || x.good === false) && typeof x.wp0 === 'number' && typeof x.wp1 === 'number' && isFinite(x.wp0) && isFinite(x.wp1)); if (!list.length) return null;
+    const g = ctx.live, us = ctx.userSide, opp = us === 'home' ? g.away : g.home;
+    let D = this.duelRec(); if (!D) D = S.duel = { y: S.year, team: t, n: 0, w: 0, wpa: 0, byP: {}, games: [] };
+    for (const x of list) { const dw = x.wp1 - x.wp0; D.n++; if (x.good) D.w++; D.wpa = r3(D.wpa + dw);
+      if (x.me) { const b = D.byP[x.me] = D.byP[x.me] || { n: 0, w: 0, wpa: 0, role: x.role }; b.n++; if (x.good) b.w++; b.wpa = r3(b.wpa + dw); } }
+    const big = list.reduce((a, x) => Math.abs(x.wp1 - x.wp0) > Math.abs(a.wp1 - a.wp0) ? x : a, list[0]), dw = big.wp1 - big.wp0, consistent = big.good ? dw > 0 : dw < 0;
+    const me = big.me ? S.players[big.me] : null, op = big.opp ? S.players[big.opp] : null, out = { n: list.length, w: list.filter(x => x.good).length, big: { lbl: big.lbl || '', good: big.good, dw: r3(dw), me: me ? me.ko : '', opp: op ? op.ko : '' }, msgs: [] };
+    D.games.unshift({ d: d0, post: !!post, opp, n: out.n, w: out.w, wpa: r3(list.reduce((a, x) => a + x.wp1 - x.wp0, 0)), big: out.big }); if (D.games.length > DT.keep) D.games.length = DT.keep;
+    const reg = !post && (S.phase === 'regular' || S.phase === 'regular_done'), ad = Math.abs(dw);
+    if (reg && consistent && me && me.team === t && !me.retired && ad >= DT.mood) {
+      if (!(me.mood && S.day < me.mood.until)) { me.mood = big.good ? { v: 1, until: S.day + 5 } : { v: -1, until: S.day + 3 }; this.invalidate();
+        const m = big.good ? `${me.ko}, 승부처 승리로 자신감 상승 — 컨디션 +1(5일)` : `${me.ko}, 승부처 패배로 위축 — 컨디션 −1(3일)`; out.msgs.push(m); if (this._news) this._news(`승부처: ${m}`); }
+      else out.msgs.push(`${me.ko}은(는) 이미 컨디션 변화가 걸려 있어 이번 승부의 여파는 남지 않았습니다.`); }
+    if (reg && consistent && me && ad >= DT.big) {
+      const vs = op ? `${op.ko}와(과)의 승부` : '승부', head = `[승부처] ${big.lbl} ${me.ko}, ${KO0[opp] || opp} ${vs}에서 ${big.good ? '이겼다' : '졌다'} (승리 확률 ${big.good ? '+' : '−'}${Math.round(ad * 100)}%p)`;
+      const f = S.fin && S.fin.teams && S.fin.teams[t]; if (f) { const v0 = f.fl === undefined ? 100 : f.fl; f.fl = big.good ? Math.min(100, Math.round((v0 + DT.fan) * 10) / 10) : Math.max(0, Math.round((v0 - DT.fan) * 10) / 10); out.msgs.push(`팬 충성도 지수 ${big.good ? '+' : '−'}${DT.fan}`); }
+      if (this._press) this._press('race', { text: head, fan: big.good ? '팬 반응: "오늘 경기는 그 승부 하나로 갈렸다"는 글이 이어집니다.' : '커뮤니티: "그 장면에서 다른 선택은 없었나"라는 아쉬움이 나옵니다.' });
+      if (big.good && big.wp1 >= 1 && this.story) this.story('clutch', `${big.lbl} ${me.ko}, 승부처에서 ${KO0[opp] || opp}전을 끝냈다`, 2);
+      const P = S.duelPc = S.duelPc && S.duelPc.y === S.year ? S.duelPc : { y: S.year, last: -99 };
+      if (this._evAdd && d0 - P.last >= DT.pcGap && !(this.eventsOpen ? this.eventsOpen() : []).some(e => e.type === 'presscon')) { P.last = d0; const good = big.good, topic = good ? 'duelW' : 'duelL';
+        this._evAdd({ type: 'presscon', ttl: 4, def: 'quiet', rec: good ? 'credit' : 'shield', data: { topic, who: me.ko }, title: good ? '승부처 기자회견' : '승부처 패배 기자회견',
+          text: `${big.lbl} ${me.ko}의 ${vs}(승리 확률 ${good ? '+' : '−'}${Math.round(ad * 100)}%p)에 대해 ${good ? '"그 장면에서 무엇을 노렸나"' : '"그 선택이 맞았나"'}는 질문이 이어집니다. 어떤 메시지를 낼까요? 선택은 라커룸 분위기·팬·이사회에 작게 반영됩니다.`, choices: [
+            { k: good ? 'credit' : 'shield', label: good ? `${me.ko}에게 공을 돌린다` : `${me.ko}을(를) 감싼다`, hint: '라커룸 분위기 +6(14일)' },
+            { k: 'push', label: good ? '한 장면일 뿐이라며 경계한다' : '선택을 공개적으로 짚는다', hint: '50%: 팀 컨디션 +1(7일) / 아니면 라커룸 분위기 −6(14일)' },
+            { k: 'fans', label: good ? '팬들의 응원 덕분이라고 말한다' : '팬들에게 사과한다', hint: '팬 충성도 지수 +2' },
+            { k: 'quiet', label: '말을 아낀다', hint: '변화 없음' }] });
+        out.msgs.push('기자회견 요청이 들어왔습니다(이벤트 함에서 답변)'); } }
+    this.duelLast = out; return out;
+  };
+  for (const [fn, post] of [['finishUserGame', false], ['finishUserPostGame', true]]) { const o = proto[fn]; if (!o) continue;
+    proto[fn] = function (ctx) { const d0 = this.S.day, res = o.apply(this, arguments); try { this._duelAfter(ctx, d0, post); } catch (e) { /* 진행 우선 */ } return res; }; }
+  /* 한 번에 기자회견 하나: 승부처 기자회견이 열려 있으면 연승·연패 기자회견은 다음 날로 */
+  { const o = proto._pressConDay; if (o) proto._pressConDay = function () { if (this.eventsOpen && this.eventsOpen().some(e => e.type === 'presscon')) return; return o.apply(this, arguments); }; }
+  /* 연감: 시즌 승부처 요약 */
+  { const o = proto._annalSeason; if (o) proto._annalSeason = function () { const e = o.apply(this, arguments); try { const D = this.duelRec(); if (e && D && D.n) { let best = null; for (const id in D.byP) { const b = D.byP[id]; if (!best || b.wpa > best.wpa) best = Object.assign({ id }, b); } const bp = best && best.wpa > 0 ? this.S.players[best.id] : null; e.duel = { n: D.n, w: D.w, wpa: D.wpa, star: bp ? { name: bp.ko, wpa: best.wpa } : null }; } } catch (x) { /* 진행 우선 */ } return e; }; }
 });

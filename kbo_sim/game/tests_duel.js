@@ -39,4 +39,31 @@ ok(!L.isDuelSpot(Object.assign(Object.create(Object.getPrototypeOf(g)), g), T.ma
 { const rr = L.advance(5, true); if (rr.status === 'userGame') { const cc = L.startUserGame(rr.game, rr.idx), gg = cc.live; let empty = 0; while (!gg.finished) { const l0 = gg.log.length; gg.step(); if (gg.log.length === l0) empty++; }
   const pas = gg.log.filter(e => e.k === 'PA'); ok(empty === 0, '빈 타석 진행 없음'); ok(pas.length === gg.stats.PA, '로그 타석 수 = 기록 타석 수 ' + pas.length + '/' + gg.stats.PA); ok(pas.filter(e => e.outs >= 3).length >= gg.inns.length * 2 - 2, '이닝 마지막 타석이 로그에 남음');
   const bfSum = Object.values(gg.bf).reduce((a, x) => a + x, 0); ok(bfSum === pas.length, '투수 상대 타자 수 합 = 타석 수 ' + bfSum); L.finishUserGame(cc); } }
+/* 판단의 여파(3단계): 기록·컨디션·기자회견·팬 */
+{ const L3 = League.create(base, 'Lions', 2027), A = L3.duelAfterTerms(); ok(A.mood === 0.10 && A.big === 0.15 && A.pcGap === 7 && A.fan === 0.3, '여파 설정값');
+  let rr = L3.advance(5, true); ok(rr.status === 'userGame', '내 경기(여파)'); let cc = L3.startUserGame(rr.game, rr.idx); L3.playAuto(cc);
+  const u = L3.S.userTeam, mine = L3.players(u).filter(p => !p.retired && L3.S.teams[u].ids.includes(p.id)), me = mine[0], me2 = mine[1], opp = L3.players(cc.live.home === u ? cc.live.away : cc.live.home)[0];
+  me.mood = null; me2.mood = { v: -2, until: L3.S.day + 30 }; const f = L3.S.fin.teams[u]; f.fl = 50; const ev0 = L3.eventsOpen().filter(e => e.type === 'presscon').length, press0 = (L3.S.press || []).length;
+  cc.duels = [{ lbl: '8회말', role: 'bat', U: 3, e: '2B', good: true, wp0: 0.40, wp1: 0.62, me: me.id, opp: opp.id }, { lbl: '6회초', role: 'pit', U: -3, e: 'K', good: true, wp0: 0.45, wp1: 0.50, me: me2.id, opp: opp.id }, { lbl: '7회초', role: 'pit', U: 0, e: '', good: null, wp0: 0.5, wp1: 0.5, me: me2.id, opp: opp.id }];
+  const d0 = L3.S.day; L3.finishUserGame(cc); const D = L3.duelRec(), o = L3.duelLast;
+  ok(D && D.n === 2 && D.w === 2, '타석이 끝난 승부만 기록 ' + (D && D.n)); ok(Math.abs(D.wpa - 0.27) < 1e-9, '승리 확률 합 = 변화의 합'); ok(D.byP[me.id].n === 1 && Math.abs(D.byP[me.id].wpa - 0.22) < 1e-9, '선수별 기록');
+  ok(o.big.me === me.ko && Math.abs(o.big.dw - 0.22) < 1e-9, '결정적 승부 = 변화가 가장 큰 승부');
+  ok(me.mood && me.mood.v === 1 && me.mood.until === L3.S.day + 5, '이긴 결정적 승부: 컨디션 +1(5일)'); ok(me2.mood.v === -2, '결정적 승부가 아니면 컨디션 그대로');
+  ok(f.fl === 50.3, '팬 충성도 +0.3 ' + f.fl); ok((L3.S.press || []).length === press0 + 1, '팬 반응 기사 1건');
+  ok(L3.eventsOpen().filter(e => e.type === 'presscon').length === ev0 + 1 && L3.eventsOpen().some(e => e.data && e.data.topic === 'duelW'), '승부처 기자회견');
+  ok(D.games[0].d === d0 && D.games[0].n === 2, '경기 기록');
+  /* 기자회견 답변: 이긴 승부는 공 돌리기(credit) 쪽이 기본 추천, 해결 경로는 기존 기자회견과 같다 */
+  { const e = L3.eventsOpen().find(e => e.data && e.data.topic === 'duelW'); ok(e.rec === 'credit' && e.choices.map(c => c.k).join() === 'credit,push,fans,quiet', '선택지 키'); const msg = L3._pressConResolve(e, 'fans'); ok(/팬 충성도/.test(msg) && f.fl === 52.3, '답변 효과(팬 +2) ' + f.fl); e.status = 'done'; }
+  /* 다음 경기: 진 결정적 승부 — 이미 걸린 컨디션은 덮지 않고, 기자회견은 7일 간격 */
+  rr = L3.advance(5, true); if (rr.status === 'userGame') { cc = L3.startUserGame(rr.game, rr.idx); L3.playAuto(cc); const fl0 = f.fl, pc0 = L3.S.duelPc.last;
+    cc.duels = [{ lbl: '9회초', role: 'pit', U: -6, e: 'HR', good: false, wp0: 0.7, wp1: 0.4, me: me.id, opp: opp.id }]; L3.finishUserGame(cc);
+    ok(me.mood.v === 1, '걸린 컨디션은 덮지 않음'); ok(Math.round((fl0 - f.fl) * 10) === 3, '팬 충성도 −0.3'); ok(L3.S.duelPc.last === pc0 || L3.S.day - 1 - pc0 >= 7, '기자회견 간격 7일'); ok(L3.duelRec().n === 3 && L3.duelRec().w === 2, '누적');
+    /* 결과와 승리 확률 방향이 다르면 여파 없음 */
+    const r2 = L3.advance(5, true); if (r2.status === 'userGame') { const c3 = L3.startUserGame(r2.game, r2.idx); L3.playAuto(c3); me2.mood = null; const fl1 = f.fl;
+      c3.duels = [{ lbl: '7회말', role: 'bat', U: 0, e: 'SF', good: true, wp0: 0.6, wp1: 0.4, me: me2.id, opp: opp.id }]; L3.finishUserGame(c3); ok(!me2.mood && f.fl === fl1, '방향이 엇갈리면 여파 없음'); } }
+  /* 수 싸움 없는 경기는 기록·여파 없음 */
+  { const n0 = L3.duelRec().n, r4 = L3.advance(5, true); if (r4.status === 'userGame') { const c4 = L3.startUserGame(r4.game, r4.idx); L3.playAuto(c4); L3.finishUserGame(c4); ok(L3.duelRec().n === n0 && L3.duelLast === null, '수 싸움 없으면 그대로'); } }
+  /* 연감 요약 */
+  { const e = L3._annalSeason(); ok(e && e.duel && e.duel.n === L3.duelRec().n, '연감에 승부처 요약'); }
+}
 console.log('duel tests ok', n);

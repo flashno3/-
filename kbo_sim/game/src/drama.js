@@ -61,7 +61,7 @@
       { k: 'quiet', label: '말을 아낀다', hint: '변화 없음' }] });
   };
   proto._pressConResolve = function (e, k) {
-    const S = this.S, d = S.day, f = S.fin && S.fin.teams[S.userTeam], good = ['hot', 'in'].includes(e.data.topic); let msg = '', fan = '';
+    const S = this.S, d = S.day, f = S.fin && S.fin.teams[S.userTeam], good = ['hot', 'in', 'duelW'].includes(e.data.topic); let msg = '', fan = '';
     if (k === 'credit' || k === 'shield') { this._chemAdd(6, 14, '기자회견'); msg = '선수들이 감독의 말에 힘을 얻었습니다(라커룸 분위기 +6, 14일).'; fan = good ? '팬 반응: "선수들 덕분이라는 말이 좋다"는 반응입니다.' : '팬 반응: "선수 탓을 안 해서 다행"이라는 반응과 "그래도 변화가 필요하다"는 의견이 섞였습니다.'; }
     else if (k === 'push') { if (rngFor(S.seed, S.year, d, 7611).random() < 0.5) { S.teamMood = { v: 1, until: d + 7 }; this.invalidate(); msg = '쓴소리가 자극제가 됐습니다(팀 컨디션 +1, 7일).'; fan = '커뮤니티: "감독이 제대로 짚었다"는 글이 늘었습니다.'; } else { this._chemAdd(-6, 14, '기자회견'); msg = '쓴소리에 선수단 분위기가 가라앉았습니다(라커룸 분위기 −6, 14일).'; fan = '커뮤니티: "선수 탓만 한다"는 비판이 나옵니다.'; } }
     else if (k === 'fans') { if (f) f.fl = Math.min(100, Math.round(((f.fl === undefined ? 100 : f.fl) + 2) * 10) / 10); msg = '팬들에게 진심을 전했습니다(팬 충성도 지수 +2).'; fan = '팬 반응: 감독의 메시지에 응원 댓글이 이어집니다.'; }

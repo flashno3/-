@@ -1158,6 +1158,20 @@
     else { const tr = ui.live.ctx.E.tracking().pit[g.pitcher.id] || { outs: 0, R: 0, K: 0 }; facts = `${esc(subj.ko)} ${ovrChip(L.ovr(subj))} · 올 시즌 ${pitLine(subj.id)}${fm ? ' · 최근 ' + esc(fm.txt) : ''} · 오늘 ${Math.floor(tr.outs / 3)}이닝 ${tr.R}실점 ${tr.K}K`; }
     return `<div class="card momentcard"><div class="small muted">${m.inn}회${m.top ? '초' : '말'} ${m.outs}사 · ${baseTxt} · ${sc} (${dtxt})</div><div class="mline">${line}</div><div class="small">${facts}</div></div>`;
   }
+  /* 경기 뒤: 오늘의 승부처(내가 직접 한 수 싸움)와 여파(duel.js 판단의 여파) */
+  function duelSumHtml(list, dl) {
+    const rows = (list || []).filter(x => x.good === true || x.good === false), pp = x => { const v = Math.round((x.wp1 - x.wp0) * 100); return `<b class="${v >= 0 ? 'pos' : 'neg'}">${v > 0 ? '+' : ''}${v}%p</b>`; }, nm = id => { const p = P(id); return p ? esc(p.ko) : ''; };
+    return `<div class="card" style="margin-top:8px"><b>⚔ 오늘의 승부처</b> <span class="muted small">${dl.w}승 ${dl.n - dl.w}패</span>${rows.map(x => `<div class="rvrow ${x.good ? 'good' : 'bad'}"><span class="rvmark">${x.good ? '✔' : '✘'}</span><span>${esc(x.lbl || '')} ${nm(x.me)} vs ${nm(x.opp)} · 수 싸움 ${x.U > 0 ? '+' + x.U : x.U} · 승리 확률 ${pp(x)}</span></div>`).join('')}
+      ${dl.msgs.length ? `<div class="small" style="margin-top:6px"><b>여파</b> ${dl.msgs.map(esc).join(' · ')}</div>` : ''}<div class="small muted" style="margin-top:4px">승리 확률은 화면의 참고 모델 값입니다. 여파는 승리 확률이 가장 크게 움직인 승부 하나에만 남습니다(⚠ 게임 설정).</div></div>`;
+  }
+  function duelCard() {   /* 시즌 승부처 기록 */
+    const D = L.duelRec && L.duelRec(); if (!D || !D.n) return `<div class="card"><h2>승부처 기록</h2><div class="small muted">경기 화면에서 수 싸움을 하면 시즌 기록이 쌓입니다.</div></div>`;
+    const ps = Object.keys(D.byP).map(id => Object.assign({ id }, D.byP[id])).filter(x => P(x.id)).sort((a, b) => b.wpa - a.wpa), f = v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%p`;
+    const line = x => `<div class="row small"><button class="sm" data-act="player" data-a="${x.id}">${esc(P(x.id).ko)}</button><span class="muted">&nbsp;${x.role === 'pit' ? '투수' : '타자'} ${x.w}/${x.n}</span><span class="sp"></span><b class="${x.wpa >= 0 ? 'pos' : 'neg'}">${f(x.wpa)}</b></div>`;
+    return `<div class="card"><h2>승부처 기록 <span class="muted small">${D.y}</span></h2><div class="kpis"><div class="kpi"><div class="l">승부</div><div class="v">${D.n}</div></div><div class="kpi"><div class="l">이김</div><div class="v">${D.w} (${Math.round(D.w / D.n * 100)}%)</div></div><div class="kpi"><div class="l">승리 확률 합</div><div class="v">${f(D.wpa)}</div></div></div>
+      ${ps.length ? `<div style="margin-top:6px"><div class="small muted">강했던 선수</div>${ps.slice(0, 3).filter(x => x.wpa > 0).map(line).join('') || '<div class="small muted">—</div>'}<div class="small muted" style="margin-top:4px">아쉬웠던 선수</div>${ps.slice().reverse().slice(0, 3).filter(x => x.wpa < 0).map(line).join('') || '<div class="small muted">—</div>'}</div>` : ''}
+      <div class="small muted" style="margin-top:6px">내가 직접 한 수 싸움만 셉니다. 승리 확률 합 = 승부 전후 승리 확률(참고 모델) 변화의 합.</div></div>`;
+  }
   function reviewHtml(rv) {
     if (!rv || !rv.length) return ''; const good = rv.filter(x => x.v === 'good').length, bad = rv.filter(x => x.v === 'bad').length;
     return `<div class="card" style="margin-top:8px"><b>내 결정 되짚기</b> <span class="muted small">잘 풀림 ${good} · 아쉬움 ${bad} · 보통 ${rv.length - good - bad}</span>${rv.map(x => `<div class="rvrow ${x.v}"><span class="rvmark">${x.v === 'good' ? '✔' : x.v === 'bad' ? '✘' : '–'}</span><span>${esc(x.text)}</span></div>`).join('')}<div class="small muted" style="margin-top:4px">결과는 한 경기의 우연이 크므로 결정의 옳고 그름을 단정하지는 않습니다.</div></div>`;
@@ -1236,6 +1250,7 @@
       ${rp.items.length ? rp.items.map(x => `<div class="row small"><span>${esc(x[0])}</span><span class="sp"></span><b class="${x[1] >= 0 ? 'pos' : 'neg'}">${x[1] > 0 ? '+' : ''}${x[1]}</b></div>`).join('') : '<div class="small muted">아직 쌓인 기록이 없습니다. 약속을 지키고 면담·협상을 잘 마무리하면 오릅니다.</div>'}
       <div class="small muted" style="margin-top:6px">평판은 협상·면담 호감도의 시작값에 최대 ±5 영향을 줍니다(경제 수치에는 영향 없음).</div></div>
       ${careerCard()}
+      ${duelCard()}
       <div class="card"><h2>선수단 분위기</h2><div class="kpis"><div class="kpi"><div class="l">평균 컨디션 보정</div><div class="v">${bd.club.mood >= 0 ? '+' : ''}${bd.club.mood}</div></div><div class="kpi"><div class="l">불만 선수</div><div class="v">${bd.unhappy.length}명</div></div><div class="kpi"><div class="l">주장</div><div class="v" style="font-size:15px">${cap ? esc(cap.ko) : '없음'}</div></div></div>
       ${bd.unhappy.length ? `<div style="margin-top:8px"><b class="small">마음이 불편한 선수</b><div class="chips">${bd.unhappy.map(chip).join('')}</div></div>` : ''}${bd.happy.length ? `<div style="margin-top:8px"><b class="small">구단에 만족하는 선수</b><div class="chips">${bd.happy.map(chip).join('')}</div></div>` : ''}</div>
       ${chemCard()}
@@ -1498,6 +1513,7 @@
       <div class="small muted">시즌 전 전력 ${e.pre ? e.pre + '위' : '—'}${e.trust !== null ? ` · 이사회 신뢰도 ${e.trust}(${e.dTrust >= 0 ? '+' : ''}${e.dTrust})` : ''}${e.op !== null ? ` · 영업이익 ${e.op >= 0 ? '+' : ''}${e.op}억` : ''}${e.fan !== null ? ` · 팬층 ${e.fan}${e.dFan !== null ? `(${e.dFan >= 0 ? '+' : ''}${e.dFan})` : ''}` : ''}</div>
       ${e.aw.length ? `<div class="small" style="margin-top:4px">🏆 ${esc(e.aw.join(' · '))}</div>` : ''}
       ${e.front.length ? `<div class="small" style="margin-top:4px">📰 ${esc(e.front.join(' · '))}</div>` : ''}
+      ${e.duel ? `<div class="small" style="margin-top:4px">⚔ 승부처 ${e.duel.w}/${e.duel.n} · 승리 확률 합 ${e.duel.wpa > 0 ? '+' : ''}${Math.round(e.duel.wpa * 100)}%p${e.duel.star ? ` · 해결사 ${esc(e.duel.star.name)}` : ''}</div>` : ''}
       ${e.ach.length ? `<div class="small" style="margin-top:4px">⭐ 커리어 업적: ${esc(e.ach.join(' · '))}</div>` : ''}
       ${e.win ? `<div class="small" style="margin-top:4px">❄ 겨울 — 들어옴: ${e.win.ins.length ? esc(e.win.ins.map(x => x.name + (x.how ? `(${x.how})` : '')).join(', ')) : '없음'} / 나감: ${e.win.outs.length ? esc(e.win.outs.map(x => `${x.name}(${x.how})`).join(', ')) : '없음'}</div>` : ''}</div>`;
     return head + A.map(page).join('') + `<div class="small muted" style="margin:4px 2px">연감은 게임 안 기록만으로 만듭니다. 한 줄 평은 순위·시즌 전 전력·가을야구 결과로 고르는 문장입니다. 구간 기준은 게임 설정입니다.</div>`;
@@ -2066,13 +2082,13 @@
   }
   function duelGo() {
     const lv = ui.live, d = lv.duel, g = lv.ctx.live; if (!d || !d.done) return;
-    const wp0 = usWp(g), l0 = g.log.length, sc0 = L.liveScore(g), f0 = lv.feed.length, bat0 = g.batter; lv.duelH[d.role] = d.hist.slice(); lv.duelSkip = g.log.length;
+    const wp0 = usWp(g), l0 = g.log.length, sc0 = L.liveScore(g), f0 = lv.feed.length, bat0 = g.batter, pit0 = g.pitcher, inn0 = `${g.inning}회${g.top ? '초' : '말'}`; lv.duelH[d.role] = d.hist.slice(); lv.duelSkip = g.log.length;
     g.duelMod = L.duelMod(d.edge); liveRun('pa'); g.duelMod = null;
     const pa = g.log.slice(l0).filter(e => e.k === 'PA' && e.b === bat0).pop(), nw = lv.feed.slice(0, Math.max(0, lv.feed.length - f0)), txt = pa ? ((nw.find(x => !x.sys) || {}).t || '') : (nw.filter(x => x.sys).map(x => x.t).reverse()[0] || '타석이 끝나기 전에 상황이 바뀌었습니다'),  U = d.role === 'pit' ? d.edge : -d.edge, ls = L.liveScore(g), us = lv.ctx.userSide, op = us === 'home' ? 'away' : 'home';
     if (pa) lv.duelN = (lv.duelN || 0) + 1;   /* 타석이 안 끝났으면(견제사 등) 경기당 횟수에 넣지 않는다 */
     const good = pa ? (d.role === 'pit' ? !['1B', '2B', '3B', 'HR', 'BB', 'HBP', 'ROE', 'IBB'].includes(pa.e) && !(pa.runs > 0) : ['1B', '2B', '3B', 'HR', 'BB', 'HBP', 'ROE'].includes(pa.e) || pa.runs > 0) : null;
     lv.duelRes = { role: d.role, U, rows: d.log, txt, e: pa ? pa.e : '', good, seed: d.key * 10 + 9, bcol: (BADGE[bat0.team === g.home ? g.home : g.away] || {}).p || '#555', wp0, wp1: g.finished ? (ls[us] > ls[op] ? 1 : ls[us] === ls[op] ? 0.5 : 0) : usWp(g), b: d.b, s: d.s };
-    (lv.duels = lv.duels || []).push({ inn: d.key, role: d.role, U, e: lv.duelRes.e, good, wp0, wp1: lv.duelRes.wp1 });
+    (lv.duels = lv.duels || []).push({ inn: d.key, lbl: inn0, role: d.role, U, e: lv.duelRes.e, good, wp0, wp1: lv.duelRes.wp1, me: d.role === 'pit' ? pit0.id : bat0.id, opp: d.role === 'pit' ? bat0.id : pit0.id });
     lv.feed.unshift({ w: lv.lbl || '', t: `⚔ 수 싸움 ${U > 0 ? '우세 +' + U : U < 0 ? '열세 ' + U : '팽팽'} → ${good === null ? '타석이 끝나기 전에 상황이 바뀌었다' : good ? '승부에서 이겼다' : '승부에서 졌다'}`, sys: true, cm: true });
     lv.duel = null; render();
   }
@@ -3128,8 +3144,8 @@
     liveDo(a, b) { liveTactic(a, b); },
     liveAbort() { const lv = ui.live; flowStop(lv); lv.duel = null; lv.duelRes = null; lv.ctx.auto = true; const g = lv.ctx.live; L.playAuto(lv.ctx); lv.feed.unshift({ w: '', t: `경기 종료 ${KO[g.away]} ${g.score.away} : ${g.score.home} ${KO[g.home]}`, sys: true }); lv.sheet = null; lv.pick = null; render(); },
     liveFinish() { flowStop(ui.live);
-      const lv = ui.live, post = lv.post, before = lv.before; let rv = []; try { rv = L.reviewDecisions(lv.ctx.live, lv.dec); } catch (e) { rv = []; } const r = post ? L.finishUserPostGame(lv.ctx) : L.finishUserGame(lv.ctx);
-      ui.live = null; ui.review = rv; autosave(); if (post) openPostSheet([r]); else openResultSheet(before); if (ui.review && ui.sheet && ui.review.length) ui.sheet.html += reviewHtml(ui.review); ui.review = null; render(); window.scrollTo(0, 0);
+      const lv = ui.live, post = lv.post, before = lv.before; let rv = []; try { rv = L.reviewDecisions(lv.ctx.live, lv.dec); } catch (e) { rv = []; } lv.ctx.duels = (lv.duels || []).slice(); const r = post ? L.finishUserPostGame(lv.ctx) : L.finishUserGame(lv.ctx); const dl = L.duelLast;
+      ui.live = null; ui.review = rv; autosave(); if (post) openPostSheet([r]); else openResultSheet(before); if (ui.review && ui.sheet && ui.review.length) ui.sheet.html += reviewHtml(ui.review); if (ui.sheet && dl) ui.sheet.html += duelSumHtml(lv.duels, dl); ui.review = null; render(); window.scrollTo(0, 0);
     }
   };
   const UNDO_LABEL = { toggleActive: '1군/2군 이동', autoLineup: '라인업 자동 설정', autoPitch: '투수진 자동 설정', lmove: '타순 변경', plan: '경기 계획', train: '훈련 방침', policy: '운영 방침', captain: '주장 변경', quickAct: '빠른 메뉴 변경' };
