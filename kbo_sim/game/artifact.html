@@ -14361,6 +14361,18 @@ svg.mascot { flex: none; }
     if (!k || k.sig !== [ui.screen, ui.modal, ui.mtab, ui.market, ui.faTab, ui.negOpen, ui.storyTab].join('|')) return; const els = [...root.querySelectorAll(INNER_SEL)]; if (els.length === k.n) for (const [i, v, x] of k.sc) { if (!els[i].classList.contains('neg-chat')) { els[i].scrollTop = v; if (x) els[i].scrollLeft = x; } }
     const m = new Map(k.det); for (const [d, key] of detKeys(root)) if (m.has(key)) d.open = m.get(key);   // 순서 번호가 아니라 키로 복원(요약 「자세히」가 생기거나 없어져도 다른 묶음의 열림 상태가 엇갈리지 않게)
   }
+  /* 클릭 위치 고정: 버튼을 누른 뒤 다시 그릴 때 위쪽에 경고 카드 등이 새로 끼어도(예: 2군으로 내리면 '1군 빈 자리' 안내가 생김) 누른 묶음이 화면에서 같은 자리에 있도록 한다.
+     기준 = 누른 요소가 속한 접기 묶음(data-fold) → 없으면 같은 data-act·data-a 요소. 모달·시트 안 클릭과 화면 전환은 제외 */
+  const ancSig = () => [ui.screen, ui.modal, ui.mtab, ui.market, ui.faTab, ui.negOpen, ui.storyTab].join('|');
+  function ancMark(el) {
+    ui._anc = null; if (!L || ui.live || !el || !el.closest || el.closest('.sheet, .modal-bg, .sheet-bg, .modal, nav, .side, .dock')) return;
+    const fold = el.closest('details[data-fold]'), key = fold ? { sel: `details[data-fold="${CSS.escape(fold.dataset.fold)}"]`, e: fold } : el.dataset.act && el.dataset.a !== undefined ? { sel: `[data-act="${CSS.escape(el.dataset.act)}"][data-a="${CSS.escape(el.dataset.a)}"]`, e: el } : null;
+    if (key) ui._anc = { sel: key.sel, top: key.e.getBoundingClientRect().top, sig: ancSig(), t: Date.now() };
+  }
+  function ancRestore(root) {
+    const a = ui._anc; ui._anc = null; if (!a || a.sig !== ancSig() || ui.modal || Date.now() - a.t > 2000) return; const e = root.querySelector(a.sel); if (!e) return;
+    const d = e.getBoundingClientRect().top - a.top; if (Math.abs(d) > 1) window.scrollBy(0, d);
+  }
   function render() {
     const root = $('#root'); applyTheme();
     if (!L) { document.body.classList.remove('modal-open'); root.innerHTML = renderStart() + toastHtml(); return; }
@@ -14374,7 +14386,7 @@ svg.mascot { flex: none; }
     { const c = L.compOpen().find(x => !(ui.compSeen || (ui.compSeen = {}))[x.id]); if (c && !ui.live && !ui.negOpen && !(ui.comp && L.compOpen().some(x => x.id === ui.comp))) { ui.compSeen[c.id] = true; ui.comp = c.id; ui.compF = 'all'; } }   /* 이미 열린 보상 창은 다른 건으로 바꾸지 않는다(필터·다시 그리기 때 엉뚱한 FA 건으로 넘어가던 문제) */   // 새 FA 보상 선택은 처음 생길 때 바로 창을 띄운다
     const keep = snapInner(root);   // 체크박스·버튼으로 다시 그려도 안쪽 스크롤 상자와 펼침 상태를 유지한다
     root.innerHTML = shell((S === 'home' || S === 'market' || S === 'offseason' ? eventCards() + excPromptCard() : evBanner()) + f()) + (ui.modal ? modalPlayer(ui.modal) : '') + compSheet() + arbSheet() + momentSheet() + sheetHtml() + firedModal() + quickSheet() + swapSheet() + posPickSheet() + fslotSheet() + scoutSheet() + growthSheet() + subSheet() + confirmSheet() + cmpSheet() + searchSheet() + cmpTray() + negView() + toastHtml();
-    summarizeDesc(root); stackTables(root); restoreInner(root, keep); window.scrollTo(0, scroll);   /* 스크롤은 펼침 상태·휴대폰 표 변환으로 높이가 다 정해진 뒤 되돌린다(먼저 되돌리면 짧아진 페이지 높이에 걸려 위로 밀림) */
+    summarizeDesc(root); stackTables(root); restoreInner(root, keep); window.scrollTo(0, scroll); ancRestore(root);   /* 스크롤은 펼침 상태·휴대폰 표 변환으로 높이가 다 정해진 뒤 되돌린다(먼저 되돌리면 짧아진 페이지 높이에 걸려 위로 밀림) */
     { const ch = root.querySelector('.neg-chat'); if (ch) ch.scrollTop = ch.scrollHeight; document.body.classList.toggle('modal-open', !!(ui.modal || (ui.negOpen && L.S.neg))); }
     { const gt = root.querySelector('.tabs.grp [aria-selected=true]'); if (gt) { const pr = gt.parentElement; if (pr.scrollWidth > pr.clientWidth) pr.scrollLeft = gt.offsetLeft - pr.offsetLeft - (pr.clientWidth - gt.offsetWidth) / 2; } }   // 휴대폰: 선택된 화면 탭이 보이게
     const cur = root.querySelector('.side button[aria-current=true]'); if (cur && cur.scrollIntoView) { try { cur.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) { /* 일부 브라우저 */ } }
@@ -14738,7 +14750,7 @@ svg.mascot { flex: none; }
     const el = e.target.closest('[data-act]'); if (!el) return;
     if ((el.classList.contains('modal-bg') || el.classList.contains('sheet-bg')) && e.target !== el) return;   // 배경을 눌렀을 때만 닫기
     if (el.tagName === 'INPUT' && el.type === 'checkbox') return;   // 체크박스는 change 에서 처리
-    const act = el.dataset.act; if (A[act]) A[act](el.dataset.a, el.dataset.b);
+    const act = el.dataset.act; if (A[act]) { ancMark(el); A[act](el.dataset.a, el.dataset.b); }
   });
   document.addEventListener('input', e => { const el = e.target; if (el.id === 'gsq' && ui.search) { ui.search.q = el.value; const r = $('#gsres'); if (r) r.innerHTML = searchHtml(el.value); return; } else if (el.id === 'saveText') ui.saveText = el.value; });
   function mascotLoad(f) {   // 내 마스코트 이미지: 128px로 줄여 이 브라우저에만 저장(파일 고르기·붙여넣기·끌어놓기 공용)
@@ -14755,6 +14767,7 @@ svg.mascot { flex: none; }
   document.addEventListener('change', e => {
     const el = e.target; if (!L && el.id !== 'seedIn') return;
     if (el.id === 'seedIn') { ui.seed = el.value; return; }
+    if (el.dataset && (el.dataset.act || el.dataset.sel)) ancMark(el);   /* 체크박스·선택 상자도 위치 고정 */
     if (el.id === 'mascotFile') { mascotLoad(el.files && el.files[0]); return; }
     if (el.id === 'liveMode') { ui.liveMode = el.checked; render(); return; }
     if (el.id === 'playMode') { ui.liveMode = el.value !== 'auto'; ui.hl = el.value === 'highlight'; render(); return; }
