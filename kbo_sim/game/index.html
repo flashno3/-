@@ -12028,10 +12028,10 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
     const Sv = sub(P.rS, P.lS), Hv = sub(P.rP, P.lP), sn = nrm([Sv[0], Sv[1], 0]), hn = nrm([Hv[0], Hv[1], 0]), frU = cross(Z, sn), frL = cross(Z, hn);
     const pel = P.pel, nck = P.nck, up = nrm(sub(nck, pel));
     /* 몸통: 사타구니 → 엉덩이 → 허리 → 가슴 → 어깨 → 목. 단면 옆 축은 골반 선에서 어깨 선으로 서서히 돈다(허리 비틀림) */
-    const crotch = sub(pel, mul(up, .1)), chest = add(lerp(pel, nck, .62), mul(frU, .02)), sh = lerp(pel, nck, .9);
-    const wH = [[0, .13], [.12, .168], [.34, .148], [.6, .172], [.8, .2], [.92, .17], [1, .075]], wD = [[0, .09], [.12, .112], [.34, .105], [.6, .128], [.8, .112], [.92, .09], [1, .06]];
+    const crotch = sub(pel, mul(up, .05)), chest = add(lerp(pel, nck, .62), mul(frU, .02)), sh = lerp(pel, nck, .9);
+    const wH = [[0, .1], [.12, .16], [.34, .148], [.6, .172], [.8, .2], [.92, .17], [1, .075]], wD = [[0, .07], [.12, .105], [.34, .105], [.6, .128], [.8, .112], [.92, .09], [1, .06]];
     tube([crotch, pel, chest, sh, add(nck, mul(up, .02))], t => [prof(wH, t), prof(wD, t)], t => { const k = Math.min(1, Math.max(0, (t - .2) / .6)); return nrm(lerp(hn, sn, k * k * (3 - 2 * k))); },
-      (t, ca, sa) => { if (t < .26) return pants; if (t < .31) return belt; if (cat && t > .34 && t < .93) { const fz = sa * Math.sign(dot(cross(up, sn), frU) || 1); if (fz > -.2) return prot; } return t > .965 ? skinD : top; }, n(14), M, 1, 0, [.26, .31, .965]);
+      (t, ca, sa) => { if (t < .21) return pants; if (t < .26) return belt; if (cat && t > .34 && t < .93) { const fz = sa * Math.sign(dot(cross(up, sn), frU) || 1); if (fz > -.2) return prot; } return t > .965 ? skinD : top; }, n(14), M, .5, 0, [.21, .26, .965]);
     /* 목 */
     tube([lerp(pel, nck, .93), add(nck, mul(up, .02)), sub(P.hed, [0, 0, .07])], () => [.052, .056], () => sn, () => skinD, n(3), Math.max(6, M - 4), 0, 0);
     /* 머리: 얼굴 앞 방향은 어깨 앞쪽을 따르되 머리 위치 쪽으로 조금 */
@@ -12049,18 +12049,22 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
     }
     /* 팔: 어깨 → 팔꿈치 → 손목. 소매는 상의 색, 심판은 긴소매 */
     for (const s of ['l', 'r']) {
-      const S0 = P[s + 'S'], E0 = P[s + 'E'], H0 = P[s + 'H'], sOut = nrm(sub(S0, nck)), S1 = add(S0, add(mul(sOut, -.025), mul(up, .005)));
-      tube([S1, E0, H0], t => { const r = prof([[0, .062], [.18, .056], [.47, .041], [.6, .046], [1, .031]], t); return [r, r * .92]; }, () => frU,
-        t => t < .27 || ump ? top : skin, n(9), Math.max(6, M - 2), 1, 1, [.27]);
+      /* 팔은 몸통 안쪽(쇄골 아래)에서 시작해 삼각근으로 부풀었다가 위팔로 이어진다 → 어깨에 공 모양 이음매가 보이지 않는다 */
+      const S0 = P[s + 'S'], E0 = P[s + 'E'], H0 = P[s + 'H'], sOut = nrm(sub(S0, nck)), Sin = add(lerp(S0, nck, .55), mul(up, -.06));
+      const lIn = len(sub(S0, Sin)), lArm = len(sub(E0, S0)) + len(sub(H0, E0)), fA = lIn / (lIn + lArm), ua = t => (t - fA) / (1 - fA);
+      tube([Sin, add(S0, mul(sOut, -.01)), E0, H0], t => { const r = t < fA ? .05 + .022 * (t / fA) : prof([[0, .072], [.1, .064], [.22, .056], [.47, .041], [.6, .046], [1, .031]], ua(t)); return [r, r * .92]; }, () => frU,
+        t => t < fA + .27 * (1 - fA) || ump ? top : skin, n(11), Math.max(6, M - 2), 0, 1, [fA + .27 * (1 - fA)]);
       const hd = nrm(sub(H0, E0)), hside = nrm(cross(hd, frU));
       if (o.glove && s === 'l') ellip(add(H0, mul(hd, .06)), hside, nrm(cross(hside, hd)), hd, cat ? [.12, .07, .14] : [.085, .05, .125], (u, ca, sa) => sa > .3 ? [.36, .2, .09, .2] : [.48, .29, .13, .2], n(6), M);
       else ellip(add(H0, mul(hd, .035)), hside, nrm(cross(hside, hd)), hd, [.042, .032, .055], () => (o.bat ? white : skin), 4, Math.max(6, M - 4));
     }
     /* 다리: 엉덩이 → 무릎 → 발목. 무릎 아래 스타킹, 스파이크는 발끝 방향으로 */
     for (const s of ['l', 'r']) {
-      const Hp = add(P[s + 'P'], mul(up, .02)), K0 = P[s + 'K'], F0 = P[s + 'F'], A0 = add(F0, [0, 0, .07]);
-      tube([Hp, K0, A0], t => { const r = prof([[0, .088], [.2, .08], [.47, .055], [.62, .058], [.8, .046], [1, .036]], t); return [r, r * 1.04]; }, () => frL,
-        t => t < .66 ? pants : sock, n(10), Math.max(6, M - 2), 1, 1, [.66]);
+      /* 다리는 골반 안쪽 높은 곳에서 시작해 엉덩이·허벅지로 이어진다 → 엉덩이 관절에 덩어리가 생기지 않는다 */
+      const P0 = P[s + 'P'], Hin = add(lerp(P0, pel, .55), mul(up, .1)), K0 = P[s + 'K'], F0 = P[s + 'F'], A0 = add(F0, [0, 0, .07]);
+      const lIn = len(sub(P0, Hin)), lLeg = len(sub(K0, P0)) + len(sub(A0, K0)), fL = lIn / (lIn + lLeg), ul = t => (t - fL) / (1 - fL);
+      tube([Hin, P0, K0, A0], t => { const r = t < fL ? .085 + .015 * (t / fL) : prof([[0, .1], [.2, .082], [.47, .056], [.62, .058], [.8, .046], [1, .036]], ul(t)); return [r, r * 1.04]; }, () => frL,
+        t => t < fL + .66 * (1 - fL) ? pants : sock, n(12), Math.max(6, M - 2), 0, 1, [fL + .66 * (1 - fL)]);
       const ft = nrm([frL[0] * .92 + (s === 'l' ? -1 : 1) * hn[0] * .15, frL[1] * .92 + (s === 'l' ? -1 : 1) * hn[1] * .15, 0]), fs = cross(ft, Z);
       ellip(add([F0[0], F0[1], Math.max(.045, F0[2] + .0)], mul(ft, .06)), fs, ft, Z, [.048, .135, .045], (u) => u < -.55 ? [.85, .85, .85, .1] : shoe, n(4), Math.max(6, M - 4));
     }
