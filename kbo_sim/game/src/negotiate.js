@@ -485,4 +485,240 @@
     const head = fill(pool[Math.floor(r.random() * pool.length)], x), fl = FAN[fan];
     S.press = S.press || []; S.press.unshift({ y: S.year, d: S.day, kind, head, fan: c.fan !== undefined ? c.fan : kind === 'trade' || kind === 'release' ? '' : fl[Math.floor(r.random() * fl.length)] });   // c.fan: 경기·순위 소식의 팬 반응(실제 일어난 일에서 고른 문장) if (S.press.length > 40) S.press.length = 40;
   };
+
+  /* ================= 대화 확장(사실 기반 대사 · 추가 카드 · 되묻기) =================
+     대사에 들어가는 숫자는 모두 게임 기록(S.stats 1군·S.stats2 2군·S.rec 팀 경기 수·계약·근속)에서만 가져온다.
+     기록이 없으면 그 문장을 말하지 않는다. 효과 크기(호감도 ±)는 ⚠ 게임 설정 */
+  const bat0 = c => { const ab = c.PA - c.BB - c.HBP - c.SF, h = c['1B'] + c['2B'] + c['3B'] + c.HR, tb = c['1B'] + 2 * c['2B'] + 3 * c['3B'] + 4 * c.HR, obp = c.PA ? (h + c.BB + c.HBP) / c.PA : 0; return { pa: c.PA, avg: ab ? h / ab : 0, ops: obp + (ab ? tb / ab : 0), hr: c.HR || 0, rbi: c.RBI || 0 }; };
+  const f3 = v => (v >= 1 ? v.toFixed(3) : v.toFixed(3).slice(1));
+  const ipT = o => `${Math.floor(o / 3)}${o % 3 ? ' ' + (o % 3) + '/3' : ''}이닝`;
+  const lineB = b => `${b.pa}타석 타율 ${f3(b.avg)}${b.hr ? ' · ' + b.hr + '홈런' : ''} · OPS ${f3(b.ops)}`;
+  const lineP = c => `${ipT(c.outs)} RA9 ${(c.R * 27 / c.outs).toFixed(2)}${c.K ? ' · ' + c.K + '탈삼진' : ''}`;
+  const jo2 = (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1); return w + ((c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28) ? a : b); };
+  proto._pFacts = function (p) {
+    const S = this.S, B = p.type === 'B', k = B ? 'bat' : 'pit', c1 = S.stats[k][p.id], c2 = (S.stats2 || {})[k] && S.stats2[k][p.id], f = { B, seasonKo: S.phase === 'offseason' ? '지난 시즌' : '올 시즌' };
+    if (B) { if (c1 && c1.PA) { f.b1 = bat0(c1); f.l1 = lineB(f.b1); } if (c2 && c2.PA) { f.b2 = bat0(c2); f.l2 = lineB(f.b2); } }
+    else { if (c1 && c1.outs) { f.p1 = { outs: c1.outs, ra9: c1.R * 27 / c1.outs, k: c1.K || 0, g: c1.G || 0 }; f.l1 = lineP(c1); } if (c2 && c2.outs) { f.p2 = { outs: c2.outs, ra9: c2.R * 27 / c2.outs }; f.l2 = lineP(c2); } }
+    const t = p.team, R = S.rec && S.rec[t]; if (R) f.teamG = R[0] + R[1] + R[2];
+    /* 리그 평균(1군 전체 합산) */
+    let A = { PA: 0, BB: 0, HBP: 0, SF: 0, '1B': 0, '2B': 0, '3B': 0, HR: 0 }, O = 0, RR = 0;
+    if (B) { for (const id in S.stats.bat) { const c = S.stats.bat[id]; for (const x in A) A[x] += c[x] || 0; } if (A.PA >= 500) f.lgOps = bat0(A).ops; }
+    else { for (const id in S.stats.pit) { O += S.stats.pit[id].outs || 0; RR += S.stats.pit[id].R || 0; } if (O >= 600) f.lgRa9 = RR * 27 / O; }
+    /* 같은 팀 경쟁자: 같은 포지션(타자) / 같은 보직(선발·불펜) 중 1군에 있고 종합 능력이 더 높은 선수 */
+    if (t in KO) { const sp = q => q.role === 'SP'; const peers = this.players(t).filter(q => q.id !== p.id && q.type === p.type && q.active && (B ? q.pos === p.pos : sp(q) === sp(p)) && this.ovr(q) > this.ovr(p)).sort((a, b) => this.ovr(b) - this.ovr(a));
+      const q = peers[0]; if (q) { const cq = S.stats[k][q.id]; f.rival = { id: q.id, ko: q.ko }; if (B && cq && cq.PA >= 20) { f.rival.b = bat0(cq); f.rival.l = lineB(f.rival.b); } if (!B && cq && cq.outs >= 30) { f.rival.p = { ra9: cq.R * 27 / cq.outs }; f.rival.l = lineP(cq); } } }
+    f.tn = p.tnTeam === S.userTeam ? (p.tn || 0) : 0; f.sal = p.contract ? p.contract.salary : null;
+    /* 판단에 쓰는 비교: 표본이 충분할 때만(타자 60타석·투수 60아웃) */
+    if (B && f.b1 && f.b1.pa >= 60) { f.vsLg = f.lgOps ? f.b1.ops - f.lgOps : null; if (f.rival && f.rival.b && f.rival.b.pa >= 60) f.vsRv = f.b1.ops - f.rival.b.ops; }
+    if (!B && f.p1 && f.p1.outs >= 60) { f.vsLg = f.lgRa9 ? f.lgRa9 - f.p1.ra9 : null; if (f.rival && f.rival.p) f.vsRv = f.rival.p.ra9 - f.p1.ra9; }
+    return f;
+  };
+  /* --- 면담: 사실을 담은 첫 마디 --- */
+  { const o = proto._meetStart; proto._meetStart = function (neg, p, r, opts) {
+    const res = o.apply(this, arguments); try {
+      const f = this._pFacts(p), tp = neg.topic; let x = null;
+      if (tp === 'grievance') x = !p.active && f.l2 ? `${f.seasonKo} 2군에서 ${f.l2}입니다. 1군에서는 ${f.b1 ? f.b1.pa + '타석' : f.p1 ? ipT(f.p1.outs) : '아직 기회가 없었습니다'}${f.b1 || f.p1 ? '밖에 못 뛰었습니다' : ''}.` : f.teamG && f.b1 ? `팀이 ${f.teamG}경기를 치르는 동안 저는 ${f.b1.pa}타석에 그쳤습니다.` : null;
+      else if (tp === 'slump' && f.l1) x = `${f.seasonKo} 1군 기록이 ${f.l1}입니다. 숫자를 보면 저도 답답합니다.`;
+      else if (tp === 'request' && f.tn >= 2) x = `${KO[this.S.userTeam]}에서 ${f.tn}년을 뛰었습니다. 쉽게 꺼낸 말이 아닙니다.`;
+      if (x) this._nSay(neg, 'p', x);
+    } catch (e) { /* 대사 보강 실패는 면담 진행에 영향 없음 */ } return res; }; }
+  /* --- 면담 추가 카드 --- */
+  const MEET_X = {
+    data: { label: '기록 함께 보기', hint: '1군·2군 기록과 경쟁 선수 기록을 그대로 보여 줍니다. 선수 기록이 더 좋으면 오히려 역효과가 납니다' },
+    personal: { label: '몸 상태·가족 안부', hint: '야구 밖 이야기부터 꺼냅니다. 소심형·모범생에게 효과가 큽니다' },
+    coach: { label: '전담 코치 연결', hint: '타격·투수 코치와 개인 훈련을 잡아 줍니다. 효과는 우리 코치진 능력에 비례' },
+    trade: { label: '트레이드 추진 약속', hint: '실제로 트레이드를 알아보겠다고 약속합니다. 정규시즌 25일 안에 이적시키지 않으면 약속 불이행(충성도 −6)' }
+  };
+  { const o = proto.meetCards; proto.meetCards = function () {
+    const out = o.apply(this, arguments), S = this.S, neg = S.neg; if (!neg || neg.state !== 'open' || neg.fu) return neg && neg.fu ? [] : out;
+    const p = S.players[neg.id], f = this._pFacts(p), used = neg.cards, add = (k, dis) => out.push({ k, label: MEET_X[k].label, hint: MEET_X[k].hint, disabled: dis || (used[k] ? '이미 사용했습니다' : '') });
+    add('data', f.l1 || f.l2 ? '' : '볼 기록이 아직 없음'); add('personal'); add('coach');
+    if (neg.topic === 'request') add('trade', p.promise ? '이미 다른 약속이 있음' : '');
+    return out; }; }
+  const MX = {
+    data: { me: { grievance: ['기록부터 같이 봅시다. {mine}. {rv}', '숫자로 이야기하겠습니다. {mine}. {rv}'], slump: ['{mine}. {lg} 원인은 같이 찾으면 됩니다.', '숫자를 숨기지 않겠습니다. {mine}. {lg}'], _: ['{mine}. {lg}', '기록을 같이 봅시다. {mine}.'] },
+      weak: ['숫자로 보니 할 말이 없네요. 더 보여드리겠습니다.', '맞습니다. 이 기록으로는 제가 밀리는 게 맞죠.', '변명하지 않겠습니다. 숫자를 바꾸겠습니다.'],
+      strong: ['기록만 보면 제가 밀릴 이유가 없지 않습니까?', '그 숫자를 보시고도 제가 2순위라는 겁니까?', '그러니까 더 이해가 안 됩니다.'],
+      slump: ['숫자로 보니 오히려 정리가 됩니다.', '어디가 문제인지 보이네요. 같이 고쳐 보겠습니다.'], slumpBad: ['숫자 얘기는 그만 듣고 싶습니다…', '저도 알아요. 그래서 더 답답한 겁니다.'] },
+    personal: { me: ['야구 얘기 전에, 요즘 몸은 좀 어때요? 가족들도 다 잘 지내고?', '오늘은 감독 말고 사람으로 묻겠습니다. 잠은 잘 자요?', '집안일은 괜찮아요? 신경 쓰이는 게 있으면 편하게 말해요.'],
+      good: ['…그렇게 물어봐 주시는 분은 처음입니다. 사실 요즘 잠을 잘 못 잤습니다.', '가족 얘기까지 챙겨 주시니 마음이 좀 풀립니다.', '감사합니다. 몸은 괜찮은데 마음이 좀 무거웠습니다.'],
+      meh: ['괜찮습니다. 야구 얘기를 하시죠.', '개인적인 건 괜찮습니다. 본론으로 들어가시죠.'] },
+    coach: { me: ['{c} 코치와 매일 경기 전에 30분씩 따로 잡겠습니다.', '{c} 코치가 영상 분석부터 같이 해 주기로 했습니다.'],
+      good: ['코치님이 직접 봐 주신다면 큰 도움이 됩니다.', '혼자서는 답이 안 나왔는데, 같이 하면 될 것 같습니다.'], meh: ['감사하지만 지금은 기술 문제가 아닌 것 같습니다.', '코치님 말씀은 이미 많이 들었습니다.'] },
+    trade: { me: ['알겠습니다. 프런트와 함께 실제로 트레이드 시장을 알아보겠습니다. 다만 상대가 있는 일이라 확답은 못 합니다.', '요청을 받아들이겠습니다. 맞는 팀이 있는지 구단이 직접 알아보겠습니다.'],
+      good: ['진지하게 받아 주셔서 감사합니다. 그때까지는 최선을 다해 뛰겠습니다.', '이렇게 들어주실 줄 몰랐습니다. 남은 동안 팀에 피해 주지 않겠습니다.'] }
+  };
+  /* --- 면담 되묻기: 첫 대화 뒤 선수가 구체적으로 묻는다. 고른 답에 따라 호감도가 갈린다(라운드는 쓰지 않음) --- */
+  const MEET_FU = {
+    grievance: { q: '그럼 제가 1군에 가려면 뭘 보여드려야 합니까?', o: [
+      ['bar', '구체적 기준 제시', '{bar}', { model: 5, leader: 5, clutch: 3, shy: 3, free: 2 }],
+      ['def', '보완 과제 짚기', '타격만 보는 게 아닙니다. 수비와 주루까지 같이 보고 있으니 그 부분을 채웁시다.', { model: 4, clutch: 3, leader: 3, shy: 1, free: -1 }],
+      ['wait', '지금은 기다려라', '지금은 팀 사정상 기다려 줘야 합니다.', { model: -2, leader: -2, clutch: -5, shy: -2, free: -5 }]] },
+    request: { q: '제 이적 요청, 구단에 정식으로 올려 주실 겁니까?', o: [
+      ['up', '프런트에 전달하겠다', '요청이 있었다는 건 프런트에 그대로 전하겠습니다. 결정은 구단이 합니다.', { model: 4, leader: 3, clutch: 2, shy: 4, free: 2 }],
+      ['stay', '남아 달라고 설득', '우리 팀에는 아직 당신이 필요합니다. 이번 시즌만큼은 같이 갑시다.', { model: 5, leader: 6, clutch: 1, shy: 2, free: -3 }],
+      ['no', '요청은 받을 수 없다', '분명히 말하겠습니다. 지금 이적은 없습니다.', { model: -4, leader: -4, clutch: -7, shy: -5, free: -8 }]] },
+    slump: { q: '제 자리(타순·보직)는 그대로입니까?', o: [
+      ['keep', '그대로 믿는다', '자리는 그대로입니다. 결과는 신경 쓰지 말고 하던 대로 해요.', { model: 5, leader: 4, clutch: 4, shy: 7, free: 4 }],
+      ['ease', '부담 적은 자리로 잠시', '잠시 부담이 덜한 자리에서 감을 찾읍시다. 돌아올 자리는 비워 두겠습니다.', { model: 3, leader: 2, clutch: -2, shy: 3, free: 1 }],
+      ['bench', '며칠 쉬며 정리', '며칠은 벤치에서 경기를 밖에서 보며 정리합시다.', { model: 1, leader: 0, clutch: -4, shy: 2, free: -2 }]] },
+    checkin: { q: '올해 저한테 기대하시는 게 뭡니까?', o: [
+      ['num', '기록 목표', '{goal}', { model: 3, leader: 2, clutch: 5, shy: -1, free: 1 }],
+      ['lead', '팀 안에서의 역할', '후배들이 보고 배울 수 있게 더그아웃에서도 중심을 잡아 줬으면 합니다.', { model: 3, leader: 6, clutch: 1, shy: -2, free: 0 }],
+      ['health', '건강하게 한 시즌', '숫자보다 아프지 않고 한 시즌을 완주하는 게 먼저입니다.', { model: 3, leader: 3, clutch: 2, shy: 3, free: 3 }]] }
+  };
+  const FU_R = { good: ['알겠습니다. 그 말씀 믿고 해 보겠습니다.', '그렇게 말씀해 주시니 분명해졌습니다.', '네, 무슨 뜻인지 알겠습니다.'], bad: ['…그게 답입니까?', '솔직히 기대한 대답은 아니네요.', '알겠습니다. 더 드릴 말씀은 없습니다.'] };
+  proto._fuCtx = function (p, f) {
+    const bar = f.B ? (f.b2 && f.b2.pa >= 30 ? `2군에서 지금 OPS ${f3(f.b2.ops)}입니다. 이 페이스를 2주만 더 유지하면 다음 엔트리 조정 때 가장 먼저 보겠습니다.` : '2군에서 꾸준히 타석에 서면서 결과를 쌓아 주면 다음 엔트리 조정 때 가장 먼저 보겠습니다.') : (f.p2 && f.p2.outs >= 30 ? `2군 RA9 ${f.p2.ra9.toFixed(2)}입니다. 볼넷을 줄이고 이 숫자를 유지하면 바로 부르겠습니다.` : '2군에서 이닝을 쌓으며 결과를 보여 주면 바로 부르겠습니다.');
+    const goal = f.B ? (f.b1 && f.b1.pa >= 60 ? `지금 OPS ${f3(f.b1.ops)}${f.lgOps ? '(리그 평균 ' + f3(f.lgOps) + ')' : ''}입니다. 이 숫자를 시즌 끝까지 지켜 주는 게 목표입니다.` : '규정타석을 채우면서 꾸준히 출루해 주는 게 목표입니다.') : (f.p1 && f.p1.outs >= 60 ? `지금 RA9 ${f.p1.ra9.toFixed(2)}${f.lgRa9 ? '(리그 평균 ' + f.lgRa9.toFixed(2) + ')' : ''}입니다. 이걸 지키면서 이닝을 더 먹어 주는 게 목표입니다.` : '맡긴 이닝을 꾸준히 책임져 주는 게 목표입니다.');
+    return { bar, goal };
+  };
+  { const o = proto.meetCard; proto.meetCard = function (k, arg) {
+    const S = this.S, neg = S.neg; if (neg && neg.kind === 'meeting' && neg.fu) return { ok: false, msg: '선수의 질문에 먼저 답해 주세요.' };
+    if (!MEET_X[k]) { const r = o.apply(this, arguments); this._meetFuArm(); return r; }
+    if (!neg || neg.kind !== 'meeting' || neg.state !== 'open') return { ok: false, msg: '진행 중인 면담이 없습니다.' };
+    const c = this.meetCards().find(x => x.k === k); if (!c) return { ok: false, msg: '사용할 수 없는 카드입니다.' }; if (c.disabled) return { ok: false, msg: c.disabled };
+    const p = S.players[neg.id], tr = this.traitOf(p) || 'model', f = this._pFacts(p), tp = neg.topic; let d = 0, me = null, re = null; neg.cards[k] = 1;
+    const pk = (key, pool) => this._nPick(neg, key, pool);
+    if (k === 'data') {
+      const mine = `${f.seasonKo} ${f.l1 ? '1군 ' + f.l1 : '1군 기록은 없고'}${f.l2 && (!f.l1 || (f.b2 ? f.b2.pa >= 20 : f.p2.outs >= 30)) ? (f.l1 ? ', 2군 ' : ' 2군 ') + f.l2 : ''}`, rv = f.rival ? (f.rival.l ? `같은 자리의 ${jo2(f.rival.ko, '은', '는')} ${f.rival.l}입니다.` : `같은 자리에는 ${jo2(f.rival.ko, '이', '가')} 있습니다.`) : '', lg = f.B ? (f.lgOps ? `리그 평균 OPS는 ${f3(f.lgOps)}입니다.` : '') : (f.lgRa9 ? `리그 평균 RA9는 ${f.lgRa9.toFixed(2)}입니다.` : '');
+      me = fill(pk('xd' + tp, MX.data.me[tp] || MX.data.me._), { mine, rv, lg }).replace(/\s+\.(?!\d)/g, '.').replace(/ {2,}/g, ' ').trim();
+      const strong = f.vsRv !== undefined && f.vsRv !== null ? f.vsRv > 0 : null;
+      if (tp === 'grievance') { if (strong === true) { d = -3; re = pk('xds', MX.data.strong); this._nSys(neg, `기록이 경쟁 선수보다 좋아 설득력이 떨어졌습니다.`, 'warn'); } else { d = { model: 6, leader: 5, clutch: 3, shy: 2, free: -1 }[tr]; re = d >= 2 ? pk('xdw', MX.data.weak) : pk('xdsb', MX.data.slumpBad); } }
+      else if (tp === 'slump') { d = { model: 4, leader: 4, clutch: 4, shy: 1, free: 0 }[tr]; re = d >= 2 ? pk('xdl', MX.data.slump) : pk('xdlb', MX.data.slumpBad); }
+      else { d = tp === 'request' ? 1 : 3; re = pk('xdl', MX.data.slump); }
+    } else if (k === 'personal') { d = { shy: 7, model: 6, leader: 4, clutch: 3, free: 3 }[tr]; if (tp === 'request') d -= 2; me = pk('xp', MX.personal.me); re = d >= 4 ? pk('xpg', MX.personal.good) : pk('xpm', MX.personal.meh); }
+    else if (k === 'coach') { const fld = p.type === 'B' ? 'contact' : 'stuff', cr = this.coachRating ? this.coachRating(S.userTeam, fld) : 45; d = clamp(Math.round((cr - 45) / 5), 0, 6) + (tp === 'slump' ? 2 : 0) - (tp === 'request' ? 2 : 0); me = fill(pk('xc', MX.coach.me), { c: p.type === 'B' ? '타격' : '투수' }); re = d >= 3 ? pk('xcg', MX.coach.good) : pk('xcm', MX.coach.meh); this._nSys(neg, `우리 ${p.type === 'B' ? '타격' : '투수'} 코치진 능력 ${Math.round(cr)}`, 'info'); }
+    else if (k === 'trade') { d = 12; me = pk('xt', MX.trade.me); re = pk('xtg', MX.trade.good); neg.promises = (neg.promises || []).concat([{ kind: 'trade', label: '트레이드 추진', y: S.year, day: S.day }]); this._nSys(neg, '트레이드 추진 약속: 정규시즌 25일 안에 이적시키지 않으면 약속 불이행이 됩니다.', 'warn'); }
+    this._nSay(neg, 'me', me); this._nSay(neg, 'p', re);
+    neg.mood = clamp(neg.mood + d, 0, 100); this._nSys(neg, `호감도 ${d >= 0 ? '+' : ''}${d} → ${Math.round(neg.mood)}`, d >= 0 ? 'good' : 'bad');
+    neg.round++; if (neg.round >= neg.max) return { ok: true, finished: this._meetFinish(neg) }; this._meetFuArm(); return { ok: true };
+  }; }
+  proto._meetFuArm = function () {
+    const S = this.S, neg = S.neg; if (!neg || neg.kind !== 'meeting' || neg.state !== 'open' || neg.fuDone || neg.round < 1) return;
+    if (neg.topic === 'request' && neg.cards.trade) { neg.fuDone = 1; return; }
+    const F = MEET_FU[neg.topic]; if (!F) return; neg.fuDone = 1;
+    const p = S.players[neg.id], cx = this._fuCtx(p, this._pFacts(p));
+    neg.fu = { q: F.q, o: F.o.map(x => ({ k: x[0], label: x[1], say: fill(x[2], cx) })) }; this._nSay(neg, 'p', F.q);
+  };
+  proto.meetReply = function (k) {
+    const S = this.S, neg = S.neg; if (!neg || neg.kind !== 'meeting' || !neg.fu) return { ok: false, msg: '답할 질문이 없습니다.' };
+    const F = MEET_FU[neg.topic], row = F && F.o.find(x => x[0] === k), opt = neg.fu.o.find(x => x.k === k); if (!row || !opt) return { ok: false, msg: '고를 수 없는 답입니다.' };
+    const p = S.players[neg.id], tr = this.traitOf(p) || 'model', d = row[3][tr] !== undefined ? row[3][tr] : 0;
+    this._nSay(neg, 'me', opt.say); this._nSay(neg, 'p', this._nPick(neg, 'fu' + (d >= 2 ? 'g' : 'b'), d >= 2 ? FU_R.good : FU_R.bad));
+    neg.fu = null; neg.fuPick = k; neg.mood = clamp(neg.mood + d, 0, 100); this._nSys(neg, `호감도 ${d >= 0 ? '+' : ''}${d} → ${Math.round(neg.mood)}`, d >= 0 ? 'good' : 'bad');
+    return { ok: true, d };
+  };
+  { const o = proto._meetFinish; proto._meetFinish = function (neg) { if (neg) neg.fu = null; return o.apply(this, arguments); }; }
+
+  /* --- 협상: 사실을 담은 첫 마디 --- */
+  { const o = proto.negStart; proto.negStart = function (id, kind, opts) {
+    const res = o.apply(this, arguments); try {
+      const neg = res && res.ok && res.neg; if (neg && kind !== 'meeting') { const p = this.S.players[id], f = this._pFacts(p), ag = neg.speaker === 'ag';
+        if (f.l1 && (f.b1 ? f.b1.pa >= 60 : f.p1.outs >= 60)) { const good = f.vsLg !== null && f.vsLg !== undefined && f.vsLg > 0; this._nSay(neg, neg.speaker, `${ag ? p.ko + ' 선수의 ' : '제 '}${f.seasonKo} 1군 기록은 ${f.l1}입니다.${good ? ` 리그 평균(${f.B ? 'OPS ' + f3(f.lgOps) : 'RA9 ' + f.lgRa9.toFixed(2)})보다 좋은 숫자입니다.` : ''}`); } } }
+    catch (e) { /* 대사 보강 실패는 협상 진행에 영향 없음 */ } return res; }; }
+  /* --- 협상 추가 카드 --- */
+  const NEG_X = {
+    stats: { label: '기록·시장 비교', hint: '선수 기록을 리그 평균, 비슷한 평가를 받는 선수의 연봉과 비교합니다. 기록이 평균보다 좋으면 역효과' },
+    family: { label: '생활·가족 이야기', hint: '연고지 생활과 가족 이야기를 나눕니다. 존중·의리를 중시하는 선수에게 효과적이며, 강경한 에이전트에게는 통하지 않습니다' },
+    final: { label: '최종안 통보', hint: '다음 제안이 마지막이라고 못 박습니다. 경쟁 입찰이 없으면 호감도가 오르고, 있으면 내려갑니다. 다음 제안이 요구액에 못 미치면 바로 결렬' }
+  };
+  { const o = proto.negCards; proto.negCards = function () {
+    const out = o.apply(this, arguments), S = this.S, neg = S.neg; if (!neg || neg.state !== 'open') return out; if (neg.fu) return [];
+    const p = S.players[neg.id], f = this._pFacts(p), used = neg.cards, add = (k, dis) => out.push({ k, label: NEG_X[k].label, hint: NEG_X[k].hint, disabled: dis || (used[k] ? '이미 사용했습니다' : '') });
+    add('stats', (f.b1 && f.b1.pa >= 60) || (f.p1 && f.p1.outs >= 60) ? '' : '비교할 1군 기록이 부족함');
+    if (neg.kind !== 'foreign') add('family');
+    add('final', neg.ult ? '이미 통보했습니다' : '');
+    return out; }; }
+  const NX = {
+    stats: { me: ['{mine}. {lg} {cmp}', '숫자로 말씀드리겠습니다. {mine}. {lg} {cmp}'],
+      weak: ['…숫자는 인정합니다. 그 부분은 감안하겠습니다.', '기록 얘기를 하시니 할 말이 줄어드네요.', '평균보다 아래인 건 맞습니다. 다시 생각해 보겠습니다.'],
+      strong: ['{mine2}입니다. 리그 평균보다 좋은 숫자로 깎자는 건 납득하기 어렵습니다.', '그 숫자를 보시고 이 조건이라니요. {mine2}입니다.'],
+      agent: ['기록은 저희도 봤습니다. 시장은 기록만으로 움직이지 않습니다.'] },
+    family: { me: ['{city} 생활은 어때요? 아이 학교 문제나 집 문제 있으면 구단이 같이 알아보겠습니다.', '가족들은 이 도시에 정이 들었나요? 그 부분도 같이 생각하고 싶습니다.'],
+      good: ['아내가 여기 생활을 좋아합니다. 그 말씀이 생각보다 크게 들리네요.', '아이들이 여기 친구가 많아서… 그 부분을 생각해 주시니 감사합니다.'], meh: ['감사하지만 계약은 계약입니다.', '가족 얘기는 결정에 크게 영향 없습니다.'], agent: ['개인사는 협상과 별개로 하시죠.'] },
+    final: { me: ['분명히 말씀드리겠습니다. 다음 제안이 구단의 최종안입니다.', '더 끌지 않겠습니다. 다음에 드리는 조건이 마지막입니다.'],
+      calm: ['…알겠습니다. 마지막 제안을 보고 결정하겠습니다.', '최종안이라면 진지하게 보겠습니다.'], hot: ['최종안이요? 다른 팀도 저를 보고 있다는 걸 잊지 마시죠.', '압박하시는 거라면 잘못 생각하신 겁니다.'] }
+  };
+  const CITY2 = { Eagles: '대전', Twins: '서울', Bears: '서울', Landers: '인천', Lions: '대구', Tigers: '광주', Giants: '부산', Dinos: '창원', Wiz: '수원', Heroes: '서울' };
+  proto._negComp = function (p) {   /* 비슷한 평가(종합 ±2, 나이 ±3, 같은 유형)의 다른 구단 국내 선수 중 종합이 가장 가까운 1명의 현재 연봉 */
+    const S = this.S, ov = this.ovr(p); let best = null;
+    for (const id in S.players) { const q = S.players[id]; if (q.id === p.id || q.type !== p.type || q.foreign || !(q.team in KO) || q.retired || !q.contract) continue; const dv = Math.abs(this.ovr(q) - ov); if (dv > 2 || Math.abs(q.age - p.age) > 3) continue; const sc = dv * 10 + Math.abs(q.age - p.age); if (!best || sc < best.sc) best = { sc, q }; }
+    return best ? best.q : null;
+  };
+  { const o = proto.negCard; proto.negCard = function (k, arg) {
+    const S = this.S, neg = S.neg; if (neg && neg.fu) return { ok: false, msg: '선수 측 질문에 먼저 답해 주세요.' };
+    if (!NEG_X[k]) { const r = o.apply(this, arguments); if (k === 'ask' && r && r.ok && !r.ended) this._negFuArm(); return r; }
+    if (!neg || neg.state !== 'open') return { ok: false, msg: '진행 중인 협상이 없습니다.' };
+    const c = this.negCards().find(x => x.k === k); if (!c) return { ok: false, msg: '사용할 수 없는 카드입니다.' }; if (c.disabled) return { ok: false, msg: c.disabled };
+    const p = S.players[neg.id], tr = this.traitOf(p) || 'model', f = this._pFacts(p), ag = neg.speaker === 'ag', pk = (key, pool) => this._nPick(neg, key, pool), prio = x => neg.prios.includes(x); let d = 0, me, re; neg.cards[k] = 1;
+    if (k === 'stats') {
+      const q = this._negComp(p), mine = `${p.ko} 선수 ${f.seasonKo} 1군 기록은 ${f.l1}`, lg = f.B ? (f.lgOps ? `리그 평균 OPS는 ${f3(f.lgOps)}입니다.` : '') : (f.lgRa9 ? `리그 평균 RA9는 ${f.lgRa9.toFixed(2)}입니다.` : ''), cmp = q ? `비슷한 평가를 받는 ${q.ko}(${KO[q.team]}, ${q.age}세)의 현재 연봉은 ${q.contract.salary}억입니다.` : '';
+      me = fill(pk('xs', NX.stats.me), { mine, lg, cmp }).replace(/ {2,}/g, ' ').trim();
+      const above = f.vsLg !== null && f.vsLg !== undefined && f.vsLg > 0;
+      if (above) { d = ag ? -5 : -4; re = fill(pk('xss', NX.stats.strong), { mine2: f.l1 }); }
+      else { d = neg.agent === 'hard' ? 1 : neg.agent === 'warm' ? 5 : 4; if (tr === 'free' || tr === 'clutch') d -= 1; re = ag && neg.agent === 'hard' ? pk('xsa', NX.stats.agent) : pk('xsw', NX.stats.weak); }
+      if (q) neg.cmp = { id: q.id, sal: q.contract.salary };
+    } else if (k === 'family') {
+      me = fill(pk('xf', NX.family.me), { city: CITY2[S.userTeam] || '연고지' });
+      if (ag && neg.agent === 'hard') { d = 0; re = pk('xfa', NX.family.agent); }
+      else { d = (prio('respect') || prio('loyal') ? 5 : 2) + (tr === 'shy' || tr === 'model' ? 2 : 0) + (neg.kind === 'fa' && p.faInfo && p.faInfo.from !== S.userTeam ? -2 : 0); re = d >= 4 ? pk('xfg', NX.family.good) : pk('xfm', NX.family.meh); }
+    } else if (k === 'final') {
+      const bids = neg.kind === 'fa' && S.faMkt ? (S.faMkt.bids[neg.id] || []).length : 0; neg.ult = 1; me = pk('xu', NX.final.me);
+      if (neg.kind === 'fa') d = bids ? -6 - 2 * Math.min(2, bids - 1) : 4; else d = { model: 3, leader: 1, shy: 2, clutch: -3, free: -4 }[tr];
+      re = d >= 0 ? pk('xuc', NX.final.calm) : pk('xuh', NX.final.hot);
+      this._nSys(neg, `최종안 통보${neg.kind === 'fa' ? (bids ? ` — 경쟁 입찰 ${bids}곳이 있어 선수 측이 반발합니다` : ' — 경쟁 입찰이 없어 선수 측이 받아들입니다') : ''}. 다음 제안이 요구액에 못 미치면 결렬됩니다.`, 'warn');
+    }
+    this._nSay(neg, 'me', me); this._nSay(neg, neg.speaker, re);
+    neg.mood = clamp(neg.mood + d, 0, 100); this._nSys(neg, `호감도 ${d >= 0 ? '+' : ''}${d} → ${Math.round(neg.mood)}`, d >= 0 ? 'good' : 'bad');
+    const r = this._negRound(neg); return { ok: true, ended: r, d };
+  }; }
+  /* --- 협상 되묻기: '의중 묻기' 뒤 선수 측이 우선순위에 맞춰 구체적으로 묻는다 --- */
+  const NEG_FU = {
+    money: { q: '{salQ}', o: [['market', '시장가를 존중하겠다', '시장에서 받는 평가는 존중하겠습니다. 숫자로 보여드리죠.', 4], ['budget', '구단 예산 사정 설명', '솔직히 구단 예산에 한계가 있습니다. 그 안에서 최대한 맞추겠습니다.', { model: 2, leader: 1, shy: 1, clutch: -2, free: -3 }], ['later', '성과로 다음에 보상', '이번에는 이 선에서 하고, 성과가 나면 다음 계약에서 확실히 보상하겠습니다.', -3]] },
+    years: { q: '{pref}년 보장, 가능하겠습니까?', o: [['yes', '보장하겠다', '{pref}년 보장하겠습니다.', 6, 'yp'], ['think', '검토하겠다', '기간은 조건 전체를 보면서 검토하겠습니다.', 1], ['no', '어렵다', '솔직히 {pref}년은 어렵습니다.', -3]] },
+    role: { q: '구체적으로 저를 어디에 쓰실 겁니까?', o: [['clear', '경쟁 구도 설명', '{roleTxt}', 3], ['camp', '캠프에서 정한다', '자리는 캠프에서 경쟁으로 정하겠습니다.', { model: 1, clutch: 1, leader: 0, shy: -3, free: -2 }]] },
+    win: { q: '{winQ}', o: [['plan', '보강 계획 설명', '부족한 자리는 이번 겨울에 채웁니다. 당신이 그 첫 단추입니다.', 4], ['honest', '시간이 필요하다', '솔직히 바로 우승은 어렵습니다. 2~3년을 보고 만드는 팀입니다.', { model: 2, leader: 1, shy: 1, clutch: -4, free: -2 }]] },
+    loyal: { q: '구단이 저를 정말 필요로 합니까? 아니면 그냥 잡는 겁니까?', o: [['core', '핵심 전력이다', '우리 팀 핵심입니다. 그래서 먼저 연락드린 겁니다.', 5], ['fair', '모두 같은 기준', '모든 선수에게 같은 기준으로 대합니다.', { model: 1, leader: -1, clutch: -2, shy: -3, free: -2 }]] },
+    bonus: { q: '계약금 비중은 어느 정도까지 가능합니까?', o: [['high', '30% 이상 검토', '총액의 30% 이상을 계약금으로 검토하겠습니다.', 5, 'bp'], ['low', '연봉 위주로', '구조는 연봉 위주로 가고 싶습니다.', -3]] },
+    respect: { q: '협상 내용, 언론에 먼저 흘리지 않으실 거죠?', o: [['yes', '약속한다', '합의 전까지 구단에서 나가는 말은 없습니다.', 5], ['no', '구단 입장은 밝힌다', '구단도 팬들께 진행 상황 정도는 알려야 합니다.', -3]] }
+  };
+  proto._negFuArm = function () {
+    const S = this.S, neg = S.neg; if (!neg || neg.state !== 'open' || neg.kind === 'meeting' || neg.fuDone) return;
+    const k = neg.revealed[neg.revealed.length - 1], F = NEG_FU[k]; if (!F) return; const tm = this._negTerms(S.players[neg.id], neg.kind); if ((k === 'years' && tm.maxY <= 1) || (k === 'bonus' && !tm.bonusOK)) return;
+    neg.fuDone = 1; const p = S.players[neg.id], f = this._pFacts(p), last = (S.history || []).slice(-1)[0];
+    const cx = { pref: neg.pref, salQ: f.sal && p.team === S.userTeam ? `지금 연봉이 ${f.sal}억입니다. 얼마나 올려 주실 생각입니까?` : '숫자부터 듣고 싶습니다. 어느 선까지 생각하십니까?', winQ: last ? `지난 시즌 ${last.userRank}위였는데, 정말 우승을 노릴 수 있는 팀입니까?` : '이 팀이 정말 우승을 노릴 수 있습니까?',
+      roleTxt: f.rival ? `지금 그 자리에는 ${jo2(f.rival.ko, '이', '가')} 있습니다${f.rival.l ? '(' + f.rival.l + ')' : ''}. 이기면 주전입니다. 기회는 똑같이 줍니다.` : '그 자리에 확실한 주인이 없습니다. 처음부터 주전으로 생각하고 있습니다.' };
+    neg.fu = { pk: k, q: fill(F.q, cx), o: F.o.map(x => ({ k: x[0], label: x[1], say: fill(x[2], cx) })) }; this._nSay(neg, neg.speaker, neg.fu.q);
+  };
+  proto.negReply = function (k) {
+    const S = this.S, neg = S.neg; if (!neg || neg.state !== 'open' || !neg.fu) return { ok: false, msg: '답할 질문이 없습니다.' };
+    if (neg.kind === 'meeting') return this.meetReply(k);
+    const F = NEG_FU[neg.fu.pk], row = F && F.o.find(x => x[0] === k), opt = neg.fu.o.find(x => x.k === k); if (!row || !opt) return { ok: false, msg: '고를 수 없는 답입니다.' };
+    const p = S.players[neg.id], tr = this.traitOf(p) || 'model', d0 = typeof row[3] === 'number' ? row[3] : (row[3][tr] || 0), d = neg.agent === 'hard' && d0 > 0 ? Math.ceil(d0 / 2) : d0;
+    if (row[4] === 'yp') neg.yp = neg.pref; if (row[4] === 'bp') neg.bp = 0.3;
+    this._nSay(neg, 'me', opt.say); this._nSay(neg, neg.speaker, this._nPick(neg, 'nfu' + (d >= 2 ? 'g' : 'b'), d >= 2 ? FU_R.good : FU_R.bad));
+    if (row[4]) this._nSys(neg, row[4] === 'yp' ? `${neg.pref}년 보장을 말했습니다. 더 짧은 기간을 제시하면 신뢰가 깨집니다.` : '계약금 30% 이상을 말했습니다. 그보다 낮은 구조를 제시하면 신뢰가 깨집니다.', 'warn');
+    neg.fu = null; neg.mood = clamp(neg.mood + d, 0, 100); this._nSys(neg, `호감도 ${d >= 0 ? '+' : ''}${d} → ${Math.round(neg.mood)}`, d >= 0 ? 'good' : 'bad');
+    return { ok: true, d };
+  };
+  /* 말과 다른 제안(보장한 기간·계약금 비중) → 신뢰 하락. 최종안 통보 뒤 요구액 미달 → 결렬 */
+  { const o = proto.negOffer; proto.negOffer = function (offer) {
+    const S = this.S, neg = S.neg; if (neg && neg.fu) return { ok: false, msg: '선수 측 질문에 먼저 답해 주세요.' };
+    if (neg && neg.state === 'open' && neg.kind !== 'meeting' && (() => { const e0 = this._negEval(S.players[neg.id], { years: Math.round(+offer.years), salary: r1(+offer.salary), bonus: r1(+offer.bonus || 0) }, neg.kind); return e0.ok || !(e0.per === undefined || e0.req === undefined || /계약금/.test(e0.msg) || e0.over); })()) { const y = Math.round(+offer.years), b = +offer.bonus || 0, sal = +offer.salary, share = b / Math.max(0.01, b + sal * y);   /* 형식 오류로 돌려보내는 제안에는 적용하지 않는다 */
+      if (neg.yp && y < neg.yp && !neg.ypBroke) { neg.ypBroke = 1; neg.mood = clamp(neg.mood - 8, 0, 100); this._nSay(neg, neg.speaker, `${neg.yp}년 보장하신다고 하지 않았습니까? ${y}년이라니요.`); this._nSys(neg, '말한 기간보다 짧은 제안 — 호감도 −8', 'bad'); }
+      if (neg.bp && y >= 2 && share < neg.bp - 1e-9 && !neg.bpBroke) { neg.bpBroke = 1; neg.mood = clamp(neg.mood - 6, 0, 100); this._nSay(neg, neg.speaker, `계약금 비중을 30% 이상 검토하신다더니 ${Math.round(share * 100)}%입니다.`); this._nSys(neg, '말한 계약금 비중보다 낮은 제안 — 호감도 −6', 'bad'); } }
+    const ult = neg && neg.ult && neg.state === 'open', r = o.apply(this, arguments);
+    if (ult && neg.state === 'open' && r && r.rejected) { this._nSys(neg, '최종안이 선수 측 요구에 못 미쳤습니다.', 'bad'); this._negBreak(neg, 'timeout'); return Object.assign(r, { ended: true }); }
+    return r;
+  }; }
+  /* 트레이드 추진 약속 점검: 정규시즌 25일 안에 이적하지 않으면 불이행(이적하면 우리 선수 목록에서 빠져 자연히 종료) */
+  { const o = proto._promiseTick; proto._promiseTick = function (d) {
+    const S = this.S, t = S.userTeam;
+    if (d % 5 === 0 && S.phase === 'regular') for (const p of this.players(t)) { const pr = p.promise; if (!pr || pr.kind !== 'trade') continue; if (d - (pr.y === S.year ? pr.day : 0) < 25 || this.isInj(p)) continue;
+      this._repBump('broken'); this._bondShift(p, -1, '약속 불이행'); this.note(p, '트레이드 추진 약속이 지켜지지 않음'); p.brokenP = (p.brokenP || 0) + 1; p.loyAdj = clamp((p.loyAdj || 0) - 6, -15, 15); p.mood = { v: -2, until: S.day + 20 }; p.promise = undefined;
+      this.story('promise', `${p.ko}에게 한 트레이드 추진 약속이 깨졌습니다 — 신뢰 하락`, 3); this._news(`약속 불이행: ${p.ko} (트레이드 추진) — 충성도 −6, 컨디션 −2(20일)`); this.invalidate(); }
+    const keep = []; for (const p of this.players(t)) if (p.promise && p.promise.kind === 'trade') { keep.push([p, p.promise]); p.promise = undefined; }
+    try { return o.apply(this, arguments); } finally { for (const [p, pr] of keep) p.promise = pr; }
+  }; }
 });

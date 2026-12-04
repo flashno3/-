@@ -573,7 +573,7 @@
     const favBtn = `<button class="sm" data-act="fav" data-a="${p.id}" aria-label="관심 선수">${favs().includes(p.id) ? '★ 관심' : '☆ 관심'}</button>`;
     const acts = mine ? `<div class="row">${favBtn}<button data-act="toggleActive" data-a="${p.id}" ${L.isInj(p) ? 'disabled title="부상자 명단"' : ''}>${p.active ? '2군으로 내림' : L.isInj(p) ? '부상자 명단' : '1군 등록'}</button>${p.foreign ? '' : `<button data-act="captain" data-a="${p.id}">${L.S.captain === p.id ? '주장 해임' : '주장 임명'}</button>`}<button class="warn" data-act="releaseAsk" data-a="${p.id}">${ui.confirm === p.id ? '정말 방출(되돌릴 수 없음)' : '방출'}</button></div>${ui.confirm === p.id ? relCost(p) : ''}` : `<div class="row">${favBtn}</div>`;
     const exBlock = mine && !p.foreign ? L.negBlock(p.id, 'extend') : '비FA 다년계약은 우리 팀 국내 선수만 대상입니다.', mtBlock = mine ? L.meetBlock(p.id) : '우리 팀 선수만 면담할 수 있습니다.';
-    const negEntry = mine ? `<div class="card" style="margin:8px 0"><b>협상·면담</b><div class="row" style="gap:6px;margin-top:6px"><button class="sm primary" data-act="negOpen" data-a="${p.id}|extend" ${exBlock ? 'disabled' : ''}>비FA 다년계약 협상</button><button class="sm" data-act="negOpen" data-a="${p.id}|meeting|checkin" ${mtBlock ? 'disabled' : ''}>면담</button></div>${exBlock || mtBlock ? `<div class="small muted" style="margin-top:4px">${[exBlock, mtBlock].filter(Boolean).map(esc).join('<br>')}</div>` : ''}</div>` : '';
+    const negEntry = mine ? `<div class="card" style="margin:8px 0"><b>협상·면담</b><div class="row" style="gap:6px;margin-top:6px"><button class="sm primary" data-act="negOpen" data-a="${p.id}|extend" ${exBlock ? 'disabled' : ''}>비FA 다년계약 협상</button><button class="sm" data-act="negOpen" data-a="${p.id}|meeting|checkin" ${mtBlock ? 'disabled' : ''}>면담</button>${(() => { const f = L._pFacts ? L._pFacts(p) : null; return f && f.vsLg !== null && f.vsLg !== undefined && f.vsLg < 0 ? `<button class="sm" data-act="negOpen" data-a="${p.id}|meeting|slump" ${mtBlock ? 'disabled' : ''} title="1군 기록이 리그 평균보다 낮습니다(${esc(f.l1)})">부진 상담</button>` : ''; })()}</div>${exBlock || mtBlock ? `<div class="small muted" style="margin-top:4px">${[exBlock, mtBlock].filter(Boolean).map(esc).join('<br>')}</div>` : ''}</div>` : '';
     const dl = (p.devLog || []).filter(x => x.y >= L.S.year - 1), devChip = dl.length ? `<span class="chip ${dl.reduce((a, x) => a + x.v, 0) >= 0 ? 'in' : 'bad'}" title="${esc(dl.map(x => `${x.y}${x.d !== undefined ? ' ' + L.dateStr(x.d) : ''} · ${x.why} ${x.v > 0 ? '+' : ''}${x.v}`).join('\n'))}">성장 상한 변화 ${(r => (r > 0 ? '+' : '') + Math.round(r * 10) / 10)(dl.reduce((a, x) => a + x.v, 0))}</span>` : '';
     const tab = ui.mtab || 'sum', chips = `${pot}${devChip}${dhChip}${draftChip}${birthChip}${holdChip} ${loyChip}${moodChip(p)}${myChip(p)}${traitChip(p)}${fChip}${faStatus(p)}${src}${milChip}`;
     const contract = `<div class="small muted">${teamTag(p.team in KO ? p.team : U())} · 연봉 ${money(p.contract.salary)}${p.contract.amort ? ' + 계약금 상각 ' + p.contract.amort + '억/년' : ''} · 계약 ${p.contract.years}년 남음${p.contract.total ? ` · FA 계약 총 ${p.contract.total}억${p.contract.bonus ? '(계약금 ' + p.contract.bonus + '억)' : ''}${p.contract.end ? ' ~' + p.contract.end : ''}${p.contract.opt ? ' · 옵션 ' + esc(p.contract.opt) : ''}${p.contract.est ? ' · 기간 추정' : ''}` : ''} · 시장 가치 ${money(L.marketValue(p))}</div>`;
@@ -1462,7 +1462,8 @@
     if (open) {
       const tab = ui.negTab || (meet ? 'cards' : 'offer');
       negTabs = meet ? '' : `<div class="tabs" role="tablist" style="margin:0"><button role="tab" aria-selected="${tab === 'offer'}" data-act="negTab" data-a="offer">조건 제안</button><button role="tab" aria-selected="${tab === 'cards'}" data-act="negTab" data-a="cards">대화 카드</button></div>`;
-      panel = `
+      if (n.fu) negTabs = '';
+      panel = n.fu ? `<div class="neg-fu"><div class="small muted">${esc(n.speaker === 'ag' ? '에이전트' : p.ko)}의 질문에 답하세요</div><b>“${esc(n.fu.q)}”</b><div class="neg-fuo">${n.fu.o.map(o => `<button class="sm" data-act="negReply" data-a="${o.k}"><b>${esc(o.label)}</b><span class="small muted">${esc(o.say)}</span></button>`).join('')}</div></div>` : `
         ${tab === 'offer' && !meet ? negPanelOffer(n, p) : negPanelCards(n, p, meet)}
         <div class="row"><button class="sm" data-act="${meet ? 'meetEnd' : 'negLeave'}">${meet ? '면담 마무리' : '협상 종료(결렬)'}</button></div>`;
     } else {
@@ -2925,6 +2926,7 @@
     negCounter() { const r = L.negCounter(); if (!r.ok && r.msg) toast(r.msg); autosave(); render(); },
     negCard(a) { const r = L.negCard(a, ui.negRole || undefined); if (!r.ok && r.msg) toast(r.msg); if (L.S.neg && L.S.neg.state === 'open' && a !== 'time') ui.negTab = 'cards'; autosave(); render(); },
     meetCard(a) { const r = L.meetCard(a, ui.negRole || undefined); if (!r.ok && r.msg) toast(r.msg); autosave(); render(); },
+    negReply(a) { const r = L.negReply(a); if (!r.ok && r.msg) toast(r.msg); autosave(); render(); },
     meetEnd() { const n = L.S.neg; if (n && n.kind === 'meeting') L._meetFinish(n); autosave(); render(); },
     negLeave() { L.negLeave(); autosave(); render(); },
     negExit() { const n = L.S.neg; negSync(); if (n && n.kind === 'meeting' && n.state === 'open' && n.round === 0) { L.S.neg = null; } else if (n && (n.state !== 'open' || n.kind === 'meeting')) L.negClose(); ui.negOpen = false; negBackTo(); autosave(); },
