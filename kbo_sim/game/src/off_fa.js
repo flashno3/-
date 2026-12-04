@@ -203,7 +203,7 @@
   };
   /* 보상선수 가치(억 환산): 현재 시장가치 ×2 + 26세 이하 성장 여력(스카우트 정점 − 현재 OVR) × 0.04 — 보호선수 밖 선수는 대부분 저연봉 유망주라 현재 가치만 보면 항상 보상금이 유리해진다 */
   proto.compValue = function (q) { return this.marketValue(q) * 2 + (q.scout && q.age <= 26 ? Math.max(0, q.scout.ceil - this.ovr(q)) * 0.04 : 0); };
-  proto.compCandidates = function (t, p, g) { const prot = new Set(this.compProtected(t, g)); return this._compEligible(t, p).filter(x => !prot.has(x.id) && !x.compHold).sort((a, b) => this.compValue(b) - this.compValue(a)); };   // 다른 보상 결정에 제시 중인 선수는 제외
+  proto.compCandidates = function (t, p, g, keepHeld) { const prot = new Set(this.compProtected(t, g)); return this._compEligible(t, p).filter(x => !prot.has(x.id) && (keepHeld || !x.compHold)).sort((a, b) => this.compValue(b) - this.compValue(a)); };   // 다른 보상 결정에 제시 중인 선수는 제외
   proto.setProtect = function (ids) { this.S.protect = Array.from(new Set(ids)).slice(0, 25); };   // 내 팀 보호선수(최대 25명, A등급은 그중 가치 상위 20명)
   /* 경쟁균형세(샐러리캡) 초과 영입 차단: 이 영입으로 상위 40명 합계가 상한을 넘게 되면(예산 여유와 무관하게) 막는다.
      1~2년 상한을 깨고 우승에 도전하는 시즌이면 경쟁균형세 카드의 '상한 초과 영입 허용'을 켜서 허용한다. per: 영입 선수의 산정 보수(연평균). 막히면 안내 문구, 아니면 null */
@@ -245,12 +245,12 @@
     const S = this.S, g = info.grade, prev = info.prev || 0, old = info.from, sc = { A: [2, 3], B: [1, 2], C: [1.5, 1.5] }[g];
     if (!old || !(old in S.teams)) return;
     if (g === 'C') { this._compApply(t, old, p, g, prev, null); return; }
-    const cands = this.compCandidates(t, p, g);
+    const cands = this.compCandidates(t, p, g, old === S.userTeam);   // 내가 고를 때는 보호선수 밖 전원(다른 보상 결정에 제시 중인 선수도 포함 — 먼저 지명된 선수는 고를 때 막는다)
     if (old === S.userTeam) {   // 내 선수가 떠남: 후보를 보고 선수/보상금 선택
       if (!cands.length) { this._compApply(t, old, p, g, prev, null); return; }
-      const top = cands.slice(0, 4); for (const x of top) x.compHold = true;   // 결정 전까지 보호(방출·정리 대상 제외)
+      const top = cands; for (const x of top) x.compHold = true;   // 보호선수 밖 전원이 후보(규약: 원소속구단은 보호선수 외 1명을 지명). 결정 전까지 방출·정리 대상에서 제외
       this._evAdd({ type: 'comp', title: `FA 보상 선택: ${p.ko}(${g}등급) → ${KO0[t]}`, ttl: 1e9,   /* 결정할 때까지 자동 처리하지 않는다(규약 제172조 ⑤: 원소속구단이 보상 방법을 선택) */ data: { signer: t, fa: p.id, grade: g, prev, cands: top.map(x => x.id) },
-        text: `${KO0[t]}가 ${p.ko}를 영입했습니다. 보상은 (보상선수 1명 + 전년 연봉 ${sc[0] * 100}%) 또는 (보상금만 ${sc[1] * 100}%) 중 선택합니다. 전년 연봉 ${prev.toFixed(1)}억 기준 — 선수 선택 시 ${(prev * sc[0]).toFixed(1)}억, 보상금만 ${(prev * sc[1]).toFixed(1)}억.`,
+        text: `${KO0[t]}가 ${p.ko}를 영입했습니다. 보상은 (보상선수 1명 + 전년 연봉 ${sc[0] * 100}%) 또는 (보상금만 ${sc[1] * 100}%) 중 선택합니다. 전년 연봉 ${prev.toFixed(1)}억 기준 — 선수 선택 시 ${(prev * sc[0]).toFixed(1)}억, 보상금만 ${(prev * sc[1]).toFixed(1)}억. 보호선수 ${{ A: 20, B: 25 }[g]}명 밖 ${top.length}명 중 1명을 지명할 수 있습니다(외국인·올해 신인 제외).`,
         def: 'p:' + top[0].id, choices: top.map(x => ({ k: 'p:' + x.id, label: `${x.ko} (${x.type === 'P' ? (x.role === 'SP' ? '선발' : '구원') : x.pos})`, hint: `OVR ${this.ovr(x)} · ${x.age}세 · 시장가치 ${this.marketValue(x).toFixed(1)}억` })).concat([{ k: 'money', label: `보상금만 ${(prev * sc[1]).toFixed(1)}억`, hint: '선수 지명 없이 보상금 정산' }]) });
       (S.compLog = S.compLog || []).push({ year: S.year, from: old, to: t, id: p.id, grade: g, text: '선택 대기', pid: null, pending: true }); return;
     }

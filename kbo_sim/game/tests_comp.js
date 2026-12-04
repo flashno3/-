@@ -27,6 +27,16 @@ const base=JSON.parse(fs.readFileSync(__dirname+'/src/gamedata.json'));let n=0;c
 {for(const seed of [3,4,5]){const L=League.create(base,'Lions',seed),S=L.S;L.faAdvance(75);L.closeFA();const seen=new Set();
   for(const tm of Object.keys(S.teams)){ok(S.teams[tm].ids.length>=44,tm+' 최소 인원');for(const id of S.teams[tm].ids){ok(!seen.has(id)&&S.players[id].team===tm,'중복·소속 '+id);seen.add(id)}}
   ok((S.compLog||[]).length>0,'보상 기록 존재')}}
+// 4) 내 선수가 떠남: 후보 = 보호선수 밖 전원(상위 몇 명으로 자르지 않음), 이미 떠난 선수는 지명할 수 없음
+{let seen=0,maxC=0;for(const seed of [1,2,3,4,5,6]){const L=League.create(base,'Lions',seed),S=L.S;L.faAdvance(75);L.closeFA();
+  for(const e of L.eventsOpen().filter(e=>e.type==='comp')){seen++;const D=e.data,ids=e.choices.filter(c=>c.k.startsWith('p:')).map(c=>c.k.slice(2));maxC=Math.max(maxC,ids.length);
+   ok(ids.length===D.cands.length&&new Set(ids).size===ids.length,'선택지 = 후보 전원');
+   ok(ids.every(id=>{const q=S.players[id];return q&&!q.foreign&&q.rookie!==S.year&&q.compHold}),'외국인·신인 제외, 결정 전 보호');
+   const el=L._compEligible(D.signer).length,prot={A:20,B:25}[D.grade];ok(ids.length>=Math.min(5,el-prot),'상위 4명으로 자르지 않음 '+ids.length+'/'+(el-prot));
+   const gone=S.players[ids[0]],keep=gone.team;gone.team='__x';const r=L.resolveEvent(e.id,'p:'+gone.id);gone.team=keep;ok(!r.ok&&/지명할 수 없습니다/.test(r.msg)&&e.status==='open','떠난 선수 지명 차단');
+   const r2=L.resolveEvent(e.id,'p:'+ids[ids.length-1]);ok(r2.ok&&S.players[ids[ids.length-1]].team===S.userTeam,'마지막 후보도 지명 가능');
+   ok(ids.filter(id=>id!==ids[ids.length-1]).every(id=>!S.players[id].compHold||L.compOpen().some(o=>o.data.cands.includes(id))),'결정 뒤 보호 해제');}}
+ ok(seen>=1&&maxC>5,'후보 '+maxC+'명까지 제시');}
 console.log('comp tests ok',n);
 // 4) AI 원소속 구단의 보상 선택: 실제 2020~2026 사례(A·B 25건 전부 보상선수)에 맞춰 후보가 있으면 항상 선수 지명, 보상금은 전년 연봉 200%/100%
 {let a=[0,0],b=[0,0],badMoney=0;for(const seed of [1,2,3,4,5,6]){const L=League.create(base,'Lions',seed);L.faAdvance(75);L.closeFA();for(const c of (L.S.compLog||[])){const t=c.grade==='A'?a:c.grade==='B'?b:null;if(!t||c.pending)continue;t[1]++;if(/보상선수/.test(c.text))t[0]++;const m=/보상금 ([\d.]+)억/.exec(c.text);const p=L.S.players[c.id];}}

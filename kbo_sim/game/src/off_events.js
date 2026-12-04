@@ -153,7 +153,8 @@
       res = this._campEvResolve(e, k);
     } else if (e.type === 'comp') {
       const D = e.data, fa = S.players[D.fa], pid = k && k.startsWith('p:') ? k.slice(2) : null, pl = pid ? S.players[pid] : null, valid = pl && pl.team === D.signer;
-      for (const id of D.cands || []) if (S.players[id]) delete S.players[id].compHold;
+      if (pid && !valid && !auto) return { ok: false, msg: `${pl ? pl.ko : '그 선수'}는 이미 ${KO0[D.signer] || D.signer}를 떠나 지명할 수 없습니다. 다른 선수나 보상금을 고르세요.` };
+      { const other = new Set(); for (const o of this.compOpen()) if (o.id !== e.id) for (const id of o.data.cands || []) other.add(id); for (const id of D.cands || []) if (S.players[id] && !other.has(id)) delete S.players[id].compHold; }   // 다른 보상 결정에 아직 제시 중인 선수는 계속 보호
       const lg = (S.compLog || []).find(c => c.pending && c.id === D.fa); if (lg) { const i = S.compLog.indexOf(lg); S.compLog.splice(i, 1); }
       res = this._compApply(D.signer, t, fa, D.grade, D.prev, valid ? pid : null);
     } else if (e.type === 'board') {
