@@ -101,8 +101,8 @@
     const bunt = /번트/.test(e), batSide = lefty ? 1 : -1;
     let tBall = tC, outAt1 = null, catchT = null;
     const pickIF = (w) => { let x = R(), acc = 0; for (const [k, p] of w) { acc += p; if (x <= acc) return k; } return w[0][0]; };
-    const groundTo = (k, extra) => { const fp = fld[k][0][1], I = [fp[0] * 0.95 + (R() - 0.5) * 4, fp[1] - 1.5 - R() * 2.5], seg = rollTo(contact, [I[0], I[1], 0], bunt ? 12 : 42 + R() * 6, tC, true); ball.push(seg); reach(k, I, seg.t1, 6.5); return { I, t: seg.t1 }; };
-    const throwSeq = (fromK, fromP, tStart, toK, toP) => { if (toK) reach(toK, toP, tStart + 0.4, 7); const th = throwTo(fromP, toP, tStart + 0.3, fromK === 'LF' || fromK === 'CF' || fromK === 'RF' ? 36 : 32); ball.push(th); return th.t1; };
+    const groundTo = (k, extra) => { const fp = fld[k][0][1], I = [fp[0] * 0.95 + (R() - 0.5) * 4, fp[1] - 1.5 - R() * 2.5], seg = rollTo(contact, [I[0], I[1], 0], bunt ? 12 : 42 + R() * 6, tC, true); seg.by = k; ball.push(seg); reach(k, I, seg.t1, 6.5); return { I, t: seg.t1 }; };
+    const throwSeq = (fromK, fromP, tStart, toK, toP) => { if (toK) reach(toK, toP, tStart + 0.4, 7); const th = throwTo(fromP, toP, tStart + 0.3, fromK === 'LF' || fromK === 'CF' || fromK === 'RF' ? 36 : 32); th.by = fromK; th.to = toK; ball.push(th); return th.t1; };
     const B1 = [S - 0.3, S + 0.3], B2 = [0.3, 2 * S - 0.4], B3 = [-S + 0.3, S + 0.3], HP = [0, -0.4];
     const OF = ['LF', 'CF', 'RF'];
     const ofFor = th => th < -0.26 ? 'LF' : th > 0.26 ? 'RF' : 'CF';
@@ -125,7 +125,7 @@
       } else {
         const ofk = kind === 'fly' ? (sf ? ['LF', 'CF', 'RF'][Math.floor(R() * 3)] : ['LF', 'CF', 'RF'][Math.floor(R() * 3)]) : pickIF([['SS', 0.3], ['2B', 0.25], ['3B', 0.2], ['1B', 0.15], ['C', 0.1]]);
         const fp = fld[ofk][0][1], spot = kind === 'fly' ? [fp[0] + (R() - 0.5) * 18, fp[1] + (R() - 0.6) * 16, 1.6] : ofk === 'C' ? [(R() - 0.5) * 10, -4 - R() * 4, 1.6] : [fp[0] + (R() - 0.5) * 8, fp[1] - R() * 6, 1.6];
-        const H = kind === 'fly' ? 24 + R() * 10 : kind === 'pop' ? 30 + R() * 8 : 2.4 + R(), fly = flyTo(contact, spot, H, tC); ball.push(fly); reach(ofk, spot, fly.t1 - 0.1, 7.5); catchT = fly.t1; tBall = fly.t1; events.push(['catch', catchT]);
+        const H = kind === 'fly' ? 24 + R() * 10 : kind === 'pop' ? 30 + R() * 8 : 2.4 + R(), fly = flyTo(contact, spot, H, tC); fly.by = ofk; ball.push(fly); reach(ofk, spot, fly.t1 - 0.1, 7.5); catchT = fly.t1; tBall = fly.t1; events.push(['catch', catchT]);
         if (sf) { const tt = throwSeq(ofk, spot, catchT + 0.1, 'C', HP); tBall = tt; }
       }
     } else {   /* 안타 */
@@ -158,7 +158,7 @@
       run.push({ id, s0, d, isB, seg, scoreT: d === 4 ? seg.t1 : null });
     }
     const tEnd = Math.max(tBall + 0.4, ...run.map(r => (r.out ? r.outT + 0.4 : r.seg.t1 + 0.1)), ...Object.values(fld).map(tr => tr[tr.length - 1][0]));
-    return { ts, tRel, tC, tBall, tEnd, ball, fld, run, events, swing, lefty, catchT };
+    return { ts, tRel, tC, tBall, tEnd, ball, fld, run, events, swing, lefty, catchT, e };
   }
   /* SVG 애니메이션(SMIL): 모든 키프레임을 같은 전체 길이(dur)로 맞춰 시작 지연 없이 겹친다 */
   function animSvg(pl, a) {
