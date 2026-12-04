@@ -707,3 +707,47 @@ svg.mascot { flex: none; animation: bob 2.4s ease-in-out infinite; } @keyframes 
 .duel .dwp { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; } .duel .dwp b { font-family: var(--font-display); font-size: 20px; }
 .duel .dlog { margin: 0; padding-left: 18px; font-size: 13px; }
 .livedock .r button.flowbtn { flex: 1.4; }
+/* 2단계 연출: 수비수·타자·주자 모습, 투구·스윙·주자 이동 */
+.fieldsvg .chalk { stroke: #f4f4f4; stroke-width: 1; opacity: .7; fill: none; }
+.fieldsvg .fld circle { stroke: #fff; stroke-width: 1; } .fieldsvg text.fp { font-size: 5px; font-weight: 800; fill: #fff; pointer-events: none; }
+.fieldsvg .runner { stroke: #fff; stroke-width: 1.4; } .fieldsvg .batfig circle { stroke: #fff; stroke-width: 1.4; } .fieldsvg .batstick { stroke: #8a5a2b; stroke-width: 2.2; stroke-linecap: round; }
+.fieldsvg .late { animation: latein .25s ease-out var(--late, 0s) both; }
+.fieldsvg .pitchball { fill: #fff; stroke: #c33; stroke-width: .6; }
+.fieldsvg .batsw { stroke: #8a5a2b; stroke-width: 2.6; stroke-linecap: round; transform-origin: 112px 166px; animation: swing .22s ease-in both; }
+.fieldsvg .rout { animation: routfade .5s ease-in both; } .fieldsvg .rmove.scored .runner { filter: drop-shadow(0 0 3px #ffd23f); }
+.fieldsvg .scorepop { font-size: 11px; font-weight: 900; fill: #ffd23f; paint-order: stroke; stroke: #7a1c1c; stroke-width: 2.5px; opacity: 0; animation: runpop 1.2s ease-out both; }
+@keyframes latein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pbfade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes swing { 0% { opacity: 0; transform: rotate(-40deg); } 30% { opacity: 1; } 100% { opacity: 0; transform: rotate(150deg); } }
+@keyframes routfade { 0% { opacity: 1; } 100% { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .fieldsvg .late { animation: none; } .fieldsvg .pitchball, .fieldsvg .batsw, .fieldsvg .rmove, .fieldsvg .rout, .fieldsvg .scorepop { display: none; } }
+/* 수 싸움 투구 장면·진입 연출·결과 효과 */
+.duel .dscene { display: flex; gap: 10px; align-items: center; justify-content: center; }
+.pitchsvg { width: min(240px, 62vw); height: auto; border-radius: 12px; overflow: hidden; display: block; }
+.pitchsvg .pbg { fill: #1d3a26; } .pitchsvg .pdirt { fill: #b98c5f; } .pitchsvg .pzone { fill: rgba(255,255,255,.08); stroke: #fff; stroke-width: 1.2; } .pitchsvg .pgrid { stroke: rgba(255,255,255,.25); stroke-width: .6; fill: none; stroke-dasharray: 2 2; }
+.pitchsvg .pplate { fill: #f4f4f4; } .pitchsvg .pbatter { opacity: .9; } .pitchsvg .pball { fill: #fff; stroke: #c33; stroke-width: .7; }
+.pitchsvg .pbat { stroke: #c8955a; stroke-width: 3.5; stroke-linecap: round; } .pitchsvg .pbat.sw { transform-origin: 34px 60px; animation: psw .18s ease-in both; }
+@keyframes psw { from { transform: rotate(0); } to { transform: rotate(108deg); } }
+.pitchsvg .pcall { font-size: 15px; font-weight: 900; fill: #ffd23f; paint-order: stroke; stroke: #3a1c00; stroke-width: 3px; }
+.pitchsvg .pcall.pop { opacity: 0; animation: stampin .35s cubic-bezier(.2,1.6,.4,1) both; transform-box: fill-box; transform-origin: center; }
+.lamps { display: grid; grid-template-columns: auto repeat(3, 12px); gap: 5px 4px; align-items: center; font-family: var(--font-display); font-weight: 700; font-size: 13px; }
+.lamps i { width: 12px; height: 12px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--line); } .lamps i.lb.on { background: #2fa84f; border-color: #2fa84f; } .lamps i.ls.on { background: #f2b705; border-color: #f2b705; }
+.lamps span:nth-of-type(2) { grid-column: 1; }
+.duelintro { position: fixed; inset: 0; z-index: 90; pointer-events: none; display: grid; grid-template-columns: 1fr 1fr; animation: diout 1.5s ease-in both; }
+.duelintro .di { display: flex; align-items: center; justify-content: center; color: #fff; font-family: var(--font-display); font-size: clamp(22px, 6vw, 44px); font-weight: 800; text-shadow: 0 2px 8px rgba(0,0,0,.4); }
+.duelintro .di.l { animation: dil .35s cubic-bezier(.2,1.2,.4,1) both; clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%); } .duelintro .di.r { animation: dir .35s cubic-bezier(.2,1.2,.4,1) both; clip-path: polygon(12% 0, 100% 0, 100% 100%, 0 100%); margin-left: -10%; }
+.duelintro .dvs2 { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #ffd23f; color: #3a1c00; font-family: var(--font-display); font-weight: 900; font-size: clamp(20px, 5vw, 34px); padding: 6px 18px; border-radius: 10px; animation: stampin .4s cubic-bezier(.2,1.6,.4,1) .3s both; white-space: nowrap; }
+@keyframes dil { from { transform: translateX(-100%); } to { transform: none; } } @keyframes dir { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes diout { 0%, 75% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+.fxflash { position: fixed; inset: 0; z-index: 85; pointer-events: none; animation: fxf .9s ease-out .5s both; } .fxflash.win { background: radial-gradient(circle, rgba(47,168,79,.0) 30%, rgba(47,168,79,.45)); } .fxflash.lose { background: radial-gradient(circle, rgba(176,58,58,0) 30%, rgba(176,58,58,.45)); }
+@keyframes fxf { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+.sheet.duel.shake { animation: up .18s ease-out, dshake .4s ease-in-out .55s; } .sheet.duel.glow { animation: up .18s ease-out, dglow 1.2s ease-out .55s; }
+@keyframes dshake { 0%, 100% { transform: none; } 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
+@keyframes dglow { 0% { box-shadow: 0 0 0 0 rgba(47,168,79,.7); } 100% { box-shadow: 0 0 0 22px rgba(47,168,79,0); } }
+.duel .rv { animation: latein .3s ease-out .8s both; }
+.duel button.big { animation: gopulse 1.1s ease-in-out infinite; } @keyframes gopulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(242,183,5,.6); } 50% { box-shadow: 0 0 0 8px rgba(242,183,5,0); } }
+@media (prefers-reduced-motion: reduce) { .duelintro, .fxflash { display: none; } .pitchsvg .pcall.pop, .duel .rv { animation: none; opacity: 1; } .sheet.duel.shake, .sheet.duel.glow, .duel button.big { animation: none; } }
+.bigmo { position: fixed; inset: 0; z-index: 80; pointer-events: none; display: flex; align-items: center; justify-content: center; animation: diout 2.2s ease-in .5s both; }
+.bigmo span { font-family: var(--font-display); font-weight: 900; font-size: clamp(40px, 12vw, 96px); color: #ffd23f; paint-order: stroke; -webkit-text-stroke: 3px #7a1c1c; text-shadow: 0 6px 24px rgba(0,0,0,.45); animation: stampin .45s cubic-bezier(.2,1.6,.4,1) .5s both; letter-spacing: 2px; }
+.bigmo.fast { animation-duration: 1.4s; }
+@media (prefers-reduced-motion: reduce) { .bigmo { display: none; } }
