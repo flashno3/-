@@ -2225,7 +2225,7 @@
       <div class="r drow small">${d.r === 0 ? `<button class="sm" data-act="duelSkip">맡긴다 (평소대로 진행)</button><button class="sm" data-act="duelTac">작전·교체 먼저</button>` : ''}</div>
       <p class="help" style="margin:4px 0 0">세 번 주고받은 우세도가 이 타석의 삼진·볼넷·장타 확률을 조금 움직입니다(⚠ 게임 설정). 상대 성향은 능력치에서 나온 게임 설정이며 실제 구종 기록이 아닙니다.</p></div></div>`;
   }
-  function liveRun(mode) {
+  function liveRun(mode, quiet) {
     const lv = ui.live, g = lv.ctx.live, start = g.inning, st = g.top;
     while (!g.finished) {
       lvOrders(lv); applyOrders(); if (g.finished) break;
@@ -2243,7 +2243,7 @@
       if (mode === 'flow') break;
       if (mode === 'inning' && (g.inning !== start || g.top !== st)) break;
     }
-    lv.sheet = null; render();
+    lv.sheet = null; if (!quiet) render();
   }
   function runTactic(kind, arg) {   // 화면을 다시 그리지 않고 작전을 실행(예약 실행에서도 사용)
     const lv = ui.live, g = lv.ctx.live, us = lv.ctx.userSide, E = lv.ctx.E, side0 = g.batSide, sc0 = L.liveScore(g); lv.lbl = `${g.inning}${g.top ? '초' : '말'}`; const l0 = g.log.length, d0 = { kind, arg, l0, inn: g.inning, top: g.top, old: P(g.pitcher.id) ? P(g.pitcher.id).ko : '', name: (kind === 'pc' || kind === 'ph') && P(arg) ? P(arg).ko : '' };
@@ -2519,26 +2519,113 @@
     const W = 220, H = 30, pts = hist.map((x, i) => `${(hist.length < 2 ? W : i * W / (hist.length - 1)).toFixed(1)},${(H - 2 - x.v * (H - 4)).toFixed(1)}`).join(' ');
     return `<div class="wpbox" title="참고용 승리 확률: 지금 상황(이닝·아웃·주자·점수 차)에서 리그 평균 타자·투수로 남은 경기를 2,000번 굴린 값입니다. 선수 능력·작전·투수 교체는 반영하지 않습니다(⚠ 단순 모델)."><span class="small muted">우리 승리 확률</span><b class="${pct >= 50 ? 'pos' : 'neg'}">${pct}%</b><span class="wpbar"><i style="width:${pct}%"></i></span>${hist.length > 1 ? `<svg class="wpline" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="mid"/><polyline points="${pts}"/></svg>` : ''}</div>`;
   }
+  /* ---------------- OOTP식 경기 화면: 점수판 · 타자/투수 상세 · 양팀 박스 · 상시 감독 지시 · 투구 단위 진행 ----------------
+   * 기록은 모두 이 경기 엔진 로그(g.log)와 시즌 기록(L.S.stats)에서 그대로 집계한다. 투구 순서만 ⚠ 연출(pitchseq.js). */
+  const RES_KO = { K: '삼진', BB: '볼넷', IBB: '고의4구', HBP: '몸에 맞는 공', '1B': '안타', '2B': '2루타', '3B': '3루타', HR: '홈런', ROE: '실책 출루', OUT: '범타', DP: '병살타' };
+  const RES_SH = { K: '삼', BB: '4', IBB: '고4', HBP: '사', '1B': '1', '2B': '2', '3B': '3', HR: '홈', ROE: '실', OUT: '범' };
+  const isHit = e => e === '1B' || e === '2B' || e === '3B' || e === 'HR' || e === '번트안타';
+  const PKIND = ['직구', '변화구', '유인구'];
+  function sideOfBat(g, b) { for (const s of ['home', 'away']) if (g.L[s].includes(b) || g.subs[s].some(x => x.out === b || x.in === b)) return s; return null; }
+  /* 이 경기 박스: 타자별·투수별 집계(로그 그대로). 투수 이닝·실점·삼진은 엔진 추적값 */
+  function boxOf(g, E) {
+    const bat = { home: new Map(), away: new Map() }, pit = { home: new Map(), away: new Map() }, H = { home: 0, away: 0 }, ER = { home: 0, away: 0 };
+    for (const x of g.log) {
+      if (x.k !== 'PA') continue; const s = sideOfBat(g, x.b); if (!s) continue; const f = s === 'home' ? 'away' : 'home';
+      const r = bat[s].get(x.b) || { b: x.b, PA: 0, H: 0, HR: 0, BB: 0, K: 0, res: [] }; bat[s].set(x.b, r);
+      r.PA++; if (isHit(x.e)) { r.H++; H[s]++; } if (x.e === 'HR') r.HR++; if (x.e === 'BB' || x.e === 'IBB' || x.e === 'HBP') r.BB++; if (x.e === 'K') r.K++; if (x.e === 'ROE') ER[f]++; r.res.push(x.e);
+      const q = pit[f].get(x.p) || { p: x.p, BF: 0, H: 0, BB: 0, HR: 0 }; pit[f].set(x.p, q); q.BF++; if (isHit(x.e)) q.H++; if (x.e === 'BB' || x.e === 'IBB' || x.e === 'HBP') q.BB++; if (x.e === 'HR') q.HR++;
+    }
+    const tr = E.tracking().pit;
+    for (const s of ['home', 'away']) { const cur = s === g.fldSide ? g.pitcher : null; if (cur && !pit[s].has(cur)) pit[s].set(cur, { p: cur, BF: 0, H: 0, BB: 0, HR: 0 }); for (const q of pit[s].values()) { const t = tr[q.p.id] || { outs: 0, R: 0, K: 0 }; q.outs = t.outs; q.R = t.R; q.K = t.K; } }
+    return { bat, pit, H, E: ER };
+  }
+  const ipStr = o => `${Math.floor(o / 3)}${o % 3 ? '.' + (o % 3) : ''}`;
+  function scoreBar(g, bx) {
+    const A = [], Hh = []; for (const [a, h] of g.inns) { A.push(a); Hh.push(h); }
+    if (!g.finished) { if (g.top) { A.push(g.h.runs); Hh.push(null); } else { A.push(g.curInn[0]); Hh.push(g.h.runs); } }
+    const n = Math.max(9, A.length), live = side => !g.finished && ((g.top && side === 'away') || (!g.top && side === 'home'));
+    const row = (arr, side) => { let c = ''; for (let i = 0; i < n; i++) { const v = arr[i], cur = !g.finished && i === A.length - 1 && live(side); c += `<td class="${cur ? 'cur' : ''}">${v === undefined || v === null ? (i < A.length ? 'x' : '') : v}</td>`; } return c; };
+    const R = side => g.score[side] + (live(side) ? g.h.runs : 0);
+    return `<table class="lscore"><thead><tr><th class="l"></th>${Array.from({ length: n }, (_, i) => `<th>${i + 1}</th>`).join('')}<th class="rhe">R</th><th class="rhe">H</th><th class="rhe">E</th></tr></thead><tbody>${['away', 'home'].map(s => `<tr><td class="t">${teamTag(s === 'home' ? g.home : g.away)}</td>${row(s === 'home' ? Hh : A, s)}<td class="r rhe">${R(s)}</td><td class="rhe">${bx.H[s]}</td><td class="rhe">${bx.E[s]}</td></tr>`).join('')}</tbody></table>`;
+  }
+  function seasonBat(id) { const c = L.S.stats.bat[id]; if (!c || !c.PA) return null; const ab = c.PA - c.BB - c.HBP - c.SF, h = c['1B'] + c['2B'] + c['3B'] + c.HR, tb = c['1B'] + 2 * c['2B'] + 3 * c['3B'] + 4 * c.HR; return { avg: ab ? h / ab : 0, obp: (h + c.BB + c.HBP) / c.PA, slg: ab ? tb / ab : 0, HR: c.HR, RBI: c.RBI, SB: c.SB, PA: c.PA }; }
+  function seasonPit(id) { const c = L.S.stats.pit[id]; if (!c || !c.BF) return null; return { W: c.W || 0, L: c.L || 0, SV: c.SV || 0, HLD: c.HLD || 0, ip: ipStr(c.outs), ra9: c.outs ? (c.R * 27 / c.outs).toFixed(2) : '-', K: c.K, BB: c.BB }; }
+  const r3 = v => v.toFixed(3).replace(/^0/, '');
+  function batCard(g, bx, b, myBat) {
+    const bp = P(b.id), pp = P(g.pitcher.id), s = bp ? seasonBat(bp.id) : null, side = g.batSide, td = bx.bat[side].get(b);
+    const today = td ? `${td.PA}타석 ${td.H}안타${td.HR ? ` ${td.HR}홈런` : ''}${td.BB ? ` 4사구 ${td.BB}` : ''}${td.K ? ` 삼진 ${td.K}` : ''} — ${td.res.map(e => RES_KO[e] || e).join(', ')}` : '첫 타석';
+    return `<div class="card ocard"><div class="ohd"><span class="olbl">${myBat ? '우리 타자' : '상대 타자'} · ${g.idx[side] % 9 + 1}번</span><span class="sp"></span>${platChip(bp, pp)}</div><div class="nm">${esc(bp ? bp.ko : b.name)} ${bp ? ovrChip(L.ovr(bp)) : ''}</div><div class="small muted">${bp ? posName[bp.pos] : ''}${bp && L.handLabel(bp) ? ' · ' + L.handLabel(bp) : ''}${bp ? ` · ${bp.age}세` : ''}</div>
+      <table class="ostat"><thead><tr><th>타율</th><th>출루율</th><th>장타율</th><th>홈런</th><th>타점</th><th>도루</th></tr></thead><tbody><tr>${s ? `<td>${r3(s.avg)}</td><td>${r3(s.obp)}</td><td>${r3(s.slg)}</td><td>${s.HR}</td><td>${s.RBI}</td><td>${s.SB}</td>` : '<td colspan="6" class="muted">올 시즌 기록 없음</td>'}</tr></tbody></table>
+      <div class="small otoday"><b>오늘</b> ${esc(today)}</div>${bp ? subHtml(bp) : ''}</div>`;
+  }
+  function pitCard(g, bx, myField) {
+    const pt = g.pitcher, pp = P(pt.id), s = pp ? seasonPit(pp.id) : null, q = bx.pit[g.fldSide].get(pt) || { outs: 0, R: 0, K: 0, BF: 0, H: 0, BB: 0 }, f = g.pitchFatigue(g.fldSide), left = Math.max(0, 100 - Math.round(f.pct * 100)), fcls = f.over > 0 ? 'dead' : f.pct >= 0.85 ? 'warn' : '';
+    return `<div class="card ocard"><div class="ohd"><span class="olbl">${myField ? '우리 투수' : '상대 투수'}</span><span class="sp"></span>${pp && L.handLabel(pp) ? `<span class="chip">${L.handLabel(pp)}</span>` : ''}</div><div class="nm">${esc(pp ? pp.ko : pt.name)} ${pp ? ovrChip(L.ovr(pp)) : ''}</div><div class="small muted">${pp ? (pp.role === 'SP' ? '선발' : '구원') + ` · ${pp.age}세` : ''}</div>
+      <table class="ostat"><thead><tr><th>승-패</th><th>세이브</th><th>홀드</th><th>이닝</th><th>RA9</th><th>삼진</th></tr></thead><tbody><tr>${s ? `<td>${s.W}-${s.L}</td><td>${s.SV}</td><td>${s.HLD}</td><td>${s.ip}</td><td>${s.ra9}</td><td>${s.K}</td>` : '<td colspan="6" class="muted">올 시즌 기록 없음</td>'}</tr></tbody></table>
+      <div class="small otoday"><b>오늘</b> ${ipStr(q.outs)}이닝 · 타자 ${q.BF} · 피안타 ${q.H} · 4사구 ${q.BB} · 삼진 ${q.K} · 실점 ${q.R}</div>
+      <div class="fbar ${fcls}" title="남은 체력 ${left}% (상대 타자 ${f.bf}명 / 한계 ${f.lim}명)" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${left}" aria-label="투수 남은 체력"><i style="width:${left}%"></i></div><div class="small ${f.over > 0 ? 'neg' : 'muted'}">${f.over > 0 ? '체력 바닥 · 한계 초과(구위 저하 중)' : `남은 체력 ${left}%${f.pct >= 0.85 ? ' · 한계에 가까움' : ''}`}</div>${pp ? subHtml(pp) : ''}</div>`;
+  }
+  function boxCard(g, bx) {
+    const lv = ui.live, side = lv.boxSide || lv.ctx.userSide, team = side === 'home' ? g.home : g.away, ass = g.assign[side];
+    const rows = g.L[side].map((b, i) => [b, i + 1]), seen = new Set(g.L[side]); for (const r of bx.bat[side].values()) if (!seen.has(r.b)) rows.push([r.b, '']);
+    const bt = rows.map(([b, n]) => { const r = bx.bat[side].get(b) || { PA: 0, H: 0, HR: 0, BB: 0, K: 0, res: [] }, a = ass.find(x => x[0] === b), cur = g.batSide === side && g.batter === b; return `<tr class="${cur ? 'cur' : ''}${n === '' ? ' out' : ''}"><td class="n">${n}</td><td class="l">${esc(nm(b))}</td><td class="l muted">${n === '' ? '교체' : a ? posName[a[1]] : '지명'}</td><td>${r.PA}</td><td>${r.H}</td><td>${r.HR}</td><td>${r.BB}</td><td>${r.K}</td><td class="l small">${r.res.map(e => RES_SH[e] || '번').join(' ')}</td></tr>`; }).join('');
+    const pt = [...bx.pit[side].values()].map(q => `<tr class="${g.fldSide === side && g.pitcher === q.p ? 'cur' : ''}"><td class="l">${esc(P(q.p.id) ? P(q.p.id).ko : q.p.name)}</td><td>${ipStr(q.outs)}</td><td>${q.BF}</td><td>${q.H}</td><td>${q.BB}</td><td>${q.K}</td><td>${q.R}</td></tr>`).join('');
+    return `<div class="seg sm boxtab">${['away', 'home'].map(s => `<button data-act="liveBox" data-a="${s}" aria-pressed="${s === side}">${KO[s === 'home' ? g.home : g.away]}</button>`).join('')}</div>
+      <div class="tablewrap"><table class="obox"><thead><tr><th>#</th><th class="l">타자</th><th class="l">위치</th><th>타석</th><th>안타</th><th>홈런</th><th>4사구</th><th>삼진</th><th class="l">결과</th></tr></thead><tbody>${bt}</tbody></table></div>
+      <div class="tablewrap"><table class="obox"><thead><tr><th class="l">투수</th><th>이닝</th><th>타자</th><th>피안타</th><th>4사구</th><th>삼진</th><th>실점</th></tr></thead><tbody>${pt || '<tr><td colspan="7" class="muted">-</td></tr>'}</tbody></table></div>
+      <div class="small muted">${esc(KO[team])} · 결과: 1·2·3 안타 · 홈 홈런 · 4 볼넷 · 고4 고의4구 · 사 몸에 맞는 공 · 삼 삼진 · 범 범타 · 실 실책 출루 · 번 번트</div>`;
+  }
+  const fold = (k, title, body, defOpen) => { const lv = ui.live, fo = lv.fold = lv.fold || {}, open = k in fo ? fo[k] : (fo[k] = defOpen); return `<div class="card fold${open ? ' open' : ''}"><button class="foldh" data-act="liveFold" data-a="${k}" aria-expanded="${open}"><span>${title}</span><span class="fic" aria-hidden="true">▾</span></button><div class="foldb">${body}</div></div>`; };
+  function ordersPanel(g) {
+    const lv = ui.live, ctx = lv.ctx, us = ctx.userSide, myBat = g.batSide === us, myField = g.fldSide === us, bs = g.bases, runners = bs[0] || bs[1] || bs[2], T = g.tact[us];
+    const seg = (kind, cur, lbls) => `<div class="seg sm">${Object.entries(lbls).map(([k, v]) => `<button data-act="liveSet" data-a="${kind}" data-b="${k}" aria-pressed="${cur === k}">${v}</button>`).join('')}</div>`;
+    const b = (a, l, on, cls) => `<button class="sm ${cls || ''}" data-act="liveTac" data-a="${a}" ${on ? '' : 'disabled'}>${l}</button>`;
+    const off = `<div class="ogrp${myBat ? ' act' : ''}"><div class="olbl">공격 지시 ${myBat ? '<span class="chip in">지금</span>' : ''}</div>${seg('bat', T.bat, BAT_LBL)}<div class="obtns">${b('bunt', '희생번트', myBat && runners && g.outs < 2)}${b('steal', '도루', myBat && runners && g.outs < 2)}${b('har', '히트앤드런', myBat && bs[0] && !bs[1] && g.outs < 2)}${b('phOpen', '대타', myBat)}${b('prOpen', '대주자', myBat && runners)}</div><p class="help">${BAT_HELP[T.bat] || '기본: 선수 능력치대로 타석에 섭니다.'}</p></div>`;
+    const def = `<div class="ogrp${myField ? ' act' : ''}"><div class="olbl">수비 지시 ${myField ? '<span class="chip in">지금</span>' : ''}</div>${seg('pit', T.pit, PIT_LBL)}<div class="obtns"><button class="sm" data-act="liveSet" data-a="inf" data-b="${T.inf ? 0 : 1}" aria-pressed="${T.inf}">전진 수비</button><button class="sm" data-act="liveSet" data-a="hold" data-b="${T.hold ? 0 : 1}" aria-pressed="${T.hold}">주자 견제</button>${b('ibb', '고의4구', myField)}${b('po', `견제구 ${g.h.pk || 0}`, myField && runners, (g.h.pk || 0) >= 2 ? 'warn' : '')}${b('mv', `마운드 방문 ${g.visits[us]}/3`, g.canVisit(us))}${b('pcOpen', '투수 교체', myField)}</div><p class="help">${PIT_HELP[T.pit] || '기본: 투수 능력치대로 던집니다.'}</p></div>`;
+    return `<div class="card opanel"><div class="row"><h3 style="margin:0">감독 지시</h3><span class="sp"></span><span class="small muted">${myBat ? '우리 공격' : '우리 수비'}</span></div>${myBat ? off + def : def + off}
+      <div class="obtns">${b('dsOpen', '수비 교체·위치', true)}<button class="sm" data-act="liveAuto" aria-pressed="${!!ctx.auto}">자동 불펜 ${ctx.auto ? 'ON' : 'OFF'}</button><button class="sm" data-act="liveSheet" data-a="tact">작전 설명</button></div>${ordersChips()}${g.calm[us] > 0 ? `<div class="small muted">투수 안정 효과: 앞으로 ${g.calm[us]}타자</div>` : ''}</div>`;
+  }
+  /* 투구 단위: 엔진이 정한 타석 결과에 맞춘 투구 순서(⚠ 연출) */
+  function mkSeq(g, pa, i) { const seed = ((L.S.day || 0) * 1009 + i * 7 + 3) >>> 0, seq = typeof KBOPitch !== 'undefined' ? KBOPitch.seq(pa.e, seed) : []; return { seq, seed, e: pa.e === 'OUT' && (pa.dout || 0) >= 2 ? 'DP' : pa.e, pa, lefty: lhb(pa.b, pa.p), pL: !!(P(pa.p.id) && P(pa.p.id).throws === 'L'), name: P(pa.b.id) ? P(pa.b.id).ko : pa.b.name, pname: P(pa.p.id) ? P(pa.p.id).ko : pa.p.name, bside: sideOfBat(g, pa.b) }; }
+  function zoneSvg(list, sd) {
+    const pts = list.map(p => { const l = typeof KBOCast !== 'undefined' ? KBOCast.pitchLoc({ kind: p.kind, res: p.res === 'bunt' || p.res === 'hit' || p.res === 'hr' || p.res === 'weak' ? 'foul' : p.res, seed: sd.seed * 31 + p.n, lefty: sd.lefty }) : { x: 0, z: .8 }; const x = Math.max(8, Math.min(112, 60 + l.x * 100)), y = Math.max(8, Math.min(132, 130 - l.z * 100)); const cls = p.res === 'ball' || p.res === 'hbp' ? 'zb' : p.res === 'look' || p.res === 'whiff' ? 'zs' : p.res === 'foul' ? 'zf' : 'zp'; return `<g class="${cls}${p === list[list.length - 1] ? ' zl' : ''}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6.5"/><text x="${x.toFixed(1)}" y="${(y + 3).toFixed(1)}" text-anchor="middle">${p.n}</text></g>`; }).join('');
+    return `<svg class="zone" viewBox="0 0 120 140" role="img" aria-label="포수 시점 투구 위치"><rect class="zbg" x="0" y="0" width="120" height="140" rx="6"/><text class="zbat" x="${sd.lefty ? 108 : 12}" y="78" text-anchor="middle">${sd.lefty ? '좌' : '우'}</text><rect class="zr" x="38.5" y="25" width="43" height="55"/><path class="zg" d="M52.8 25V80M67.2 25V80M38.5 43.3H81.5M38.5 61.7H81.5"/><path class="zplate" d="M45 124h30l-3 6-12 6-12-6z"/>${pts}</svg>`;
+  }
+  function pitchPanel(sd, pending) {
+    const g = ui.live.ctx.live;
+    if (!sd || !sd.seq.length) return `<div class="card pitchp"><div class="row"><h3 style="margin:0">투구</h3><span class="sp"></span>${lamps(0, 0)}</div><div class="small muted">${sd && sd.e === 'IBB' ? 'KBO는 자동 고의4구라 투구 없이 1루로 보냅니다.' : '타석이 끝나면 투구 순서가 여기에 표시됩니다. 「투구 단위」로 바꾸면 공 하나씩 볼 수 있습니다.'}</div></div>`;
+    const shown = pending ? sd.seq.slice(0, sd.i) : sd.seq, cur = shown[shown.length - 1], cnt = pending ? KBOPitch.after(cur) : { b: cur.b, s: cur.s };
+    const lab = p => p.last && !pending ? (RES_KO[sd.e] || sd.e) : p.call;
+    const anim = pending && sd.animI !== sd.i; if (pending) sd.animI = sd.i;
+    const bc = BADGE[sd.bside === 'home' ? g.home : g.away] || {}, pc = BADGE[sd.bside === 'home' ? g.away : g.home] || {};
+    const scene = pending ? `<div class="dscene">${pitchSvg(cur.kind, cur.res, cur.call, sd.seed * 31 + cur.n, anim, bc.p || '#555', sd.lefty, pc.p || '#555', sd.pL)}</div>` : '';
+    return `<div class="card pitchp${pending ? ' live' : ''}"><div class="row"><h3 style="margin:0">${pending ? `${esc(sd.name)} 타석 · ${shown.length}구` : `직전 타석 · ${esc(sd.name)} — ${esc(RES_KO[sd.e] || sd.e)}`}</h3><span class="sp"></span>${lamps(cnt.b, cnt.s)}</div>
+      <div class="pgrid">${scene}${zoneSvg(shown, sd)}<ol class="plist">${shown.map(p => `<li class="${p.res === 'ball' || p.res === 'hbp' ? 'zb' : p.res === 'look' || p.res === 'whiff' ? 'zs' : p.res === 'foul' ? 'zf' : 'zp'}"><span class="pn">${p.n}</span><span class="pk">${PKIND[p.kind] || ''}</span><b>${esc(lab(p))}</b><span class="pc">${p.b}-${p.s}</span></li>`).join('')}</ol></div>
+      <div class="small muted">⚠ 볼카운트·구종·코스는 엔진이 정한 타석 결과에 맞춘 연출입니다(투구 수 기록에 들어가지 않음).</div></div>`;
+  }
+  function pendFlush() { const lv = ui.live; if (!lv || !lv.pend) return; const p = lv.pend; lv.pend = null; lv.anim = p.anim; }
+  function pendHtml() { const lv = ui.live, p = lv.pend; return p.snap.replace('<!--PITCHPANEL-->', pitchPanel(p, true)).replace('<!--PITCHSKIP-->', '<button data-act="livePitchSkip">결과 보기 ⏭</button>').replace('class="lvwrap', 'class="lvwrap pend'); }
+  /* 마지막 타석의 투구 순서(같은 타석은 같은 순서) */
+  function lastSeq(g) { const lv = ui.live; for (let i = g.log.length - 1; i >= 0; i--) { const x = g.log[i]; if (x.k !== 'PA') continue; if (!lv.seqC || lv.seqC.pa !== x) lv.seqC = mkSeq(g, x, i); return lv.seqC; } return null; }
   function screenLive() {
-    const lv = ui.live, ctx = lv.ctx, g = ctx.live, us = ctx.userSide, myBat = g.batSide === us, myField = g.fldSide === us, fin = g.finished, E = ctx.E, T = g.tact[us];
-    const b = g.batter, pt = g.pitcher, bp = P(b.id), pp = P(pt.id), tr = E.tracking().pit[pt.id] || { outs: 0, R: 0, K: 0 }, f = g.pitchFatigue(g.fldSide);
+    const lv = ui.live, ctx = lv.ctx, g = ctx.live, us = ctx.userSide, myBat = g.batSide === us, myField = g.fldSide === us, fin = g.finished, E = ctx.E;
+    if (lv.pend && !lv.pendBuilding) return pendHtml();
+    const unit = pref('liveUnit', 'pa'), bx = boxOf(g, E);
     const lp = lv.feed.find(x => !x.sys) || lv.feed[0], lpHtml = lp ? `<div class="lastplay ${lp.run ? 'run' : ''}" aria-live="polite"><span class="w">${lp.w || ''}</span><span class="t">${esc(lp.t)}</span></div>` : '<div class="lastplay"><span class="t">「다음 타석」을 눌러 경기를 시작하세요</span></div>';
-    const chips = `<div class="tacts small"><span class="chip ${T.bat !== 'normal' ? 'in' : ''}">공격 ${BAT_LBL[T.bat]}</span><span class="chip ${T.pit !== 'normal' ? 'in' : ''}">투구 ${PIT_LBL[T.pit]}</span>${T.inf ? '<span class="chip in">전진 수비</span>' : ''}${T.hold ? '<span class="chip in">견제 지시</span>' : ''}${g.calm[us] > 0 ? `<span class="chip in">투수 안정 (${g.calm[us]}타자)</span>` : ''}${ctx.auto ? '<span class="chip">자동 불펜</span>' : '<span class="chip bad">수동 불펜</span>'}</div>`;
     const adv = fin ? [] : advice();
-    const stick = `<div class="lvstick"><div class="card score"><div class="tablewrap">${liveScore(g)}</div><div class="situ" style="margin-top:6px"><div class="outs" aria-label="${g.outs}아웃">${[0, 1, 2].map(i => `<i class="${i < g.outs && !fin ? 'on' : ''}"></i>`).join('')}</div><span class="small">${g.inning}회${g.top ? '초' : '말'} · ${fin ? '종료' : (g.top ? KO[g.away] : KO[g.home]) + ' 공격'} · ${g.outs}아웃</span><span class="sp"></span>${diamond(g)}</div>${wpHtml(g, us)}</div>${lpHtml}</div>`;
-    const fcls = f.over > 0 ? 'dead' : f.pct >= 0.85 ? 'warn' : '';
-    const matchup = `<div class="cards2"><div class="pcard"><div class="small muted">${myBat ? '내 타자' : '상대 타자'} (${g.idx[g.batSide] % 9 + 1}번)</div><div class="nm">${esc(bp ? bp.ko : b.name)} ${bp ? ovrChip(L.ovr(bp)) : ''}</div><div class="small muted">${bp ? posName[bp.pos] : ''}${bp && L.handLabel(bp) ? ' · ' + L.handLabel(bp) : ''} · 올 시즌 ${bp ? batLine(bp.id) : ''}</div>${platChip(bp, pp)}${bp ? subHtml(bp) : ''}</div>
-      <div class="pcard"><div class="small muted">${myField ? '내 투수' : '상대 투수'}</div><div class="nm">${esc(pp ? pp.ko : pt.name)} ${pp ? ovrChip(L.ovr(pp)) : ''}${pp && L.handLabel(pp) ? ` <span class="chip">${L.handLabel(pp)}</span>` : ''}</div><div class="small muted">이 경기 ${Math.floor(tr.outs / 3)}${tr.outs % 3 ? '.' + tr.outs % 3 : ''}이닝 ${tr.R}실점 ${tr.K}K · 상대 타자 ${f.bf}명</div><div class="fbar ${fcls}" title="남은 체력 ${Math.max(0, 100 - Math.round(f.pct * 100))}% (상대 타자 ${f.bf}명 / 한계 ${f.lim}명)" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0, 100 - Math.round(f.pct * 100))}" aria-label="투수 남은 체력"><i style="width:${Math.max(0, 100 - Math.round(f.pct * 100))}%"></i></div><div class="small ${f.over > 0 ? 'neg' : 'muted'}">${f.over > 0 ? '체력 바닥 · 한계 초과(구위 저하 중)' : `남은 체력 ${Math.max(0, 100 - Math.round(f.pct * 100))}%${f.pct >= 0.85 ? ' · 한계에 가까움' : ''}`}</div>${pp ? subHtml(pp) : ''}</div></div>`;
-    const advHtml = adv.length ? `<div class="card"><h2>코치 조언</h2><div class="advice">${adv.map(a => `<div class="adv"><span>${a.t}</span><button class="sm" data-act="liveAdv" data-a="${a.a}">${a.l}</button></div>`).join('')}</div></div>` : '';
-    const feed = lv.feed.slice(0, 60).map(x => `<li class="${x.cm ? 'sys cm' : x.sys ? 'sys' : x.run ? 'hl' : ''}${x.hot ? ' hot' : ''}"><span class="w">${x.w}</span><span>${esc(x.t)}</span></li>`).join('');
-    const ass = g.assign[us], lineup = g.L[us].map((x, i) => { const f2 = ass.find(a => a[0] === x); return `<tr><td class="n">${i + 1}</td><td class="l">${esc(nm(x))}</td><td class="l small muted">${f2 ? posName[f2[1]] : '지명'}</td></tr>`; }).join('');
+    const stick = `<div class="lvstick"><div class="card score"><div class="tablewrap">${scoreBar(g, bx)}</div><div class="situ" style="margin-top:6px"><div class="outs" aria-label="${g.outs}아웃">${[0, 1, 2].map(i => `<i class="${i < g.outs && !fin ? 'on' : ''}"></i>`).join('')}</div><span class="small">${g.inning}회${g.top ? '초' : '말'} · ${fin ? '종료' : (g.top ? KO[g.away] : KO[g.home]) + ' 공격'} · ${g.outs}아웃</span><span class="sp"></span>${diamond(g)}</div>${wpHtml(g, us)}</div>${lpHtml}</div>`;
+    const advHtml = adv.length ? `<div class="card"><h3 style="margin:0 0 6px">코치 조언</h3><div class="advice">${adv.map(a => `<div class="adv"><span>${a.t}</span><button class="sm" data-act="liveAdv" data-a="${a.a}">${a.l}</button></div>`).join('')}</div></div>` : '';
+    const feed = lv.feed.slice(0, 80).map(x => `<li class="${x.cm ? 'sys cm' : x.sys ? 'sys' : x.run ? 'hl' : ''}${x.hot ? ' hot' : ''}"><span class="w">${x.w}</span><span>${esc(x.t)}</span></li>`).join('');
     const dock = fin ? `<div class="r"><button class="primary" style="font-size:16px" data-act="liveFinish">경기 종료 · 결과 반영 (${KO[g.away]} ${g.score.away} : ${g.score.home} ${KO[g.home]})</button></div>`
-      : `${adv.length ? `<div class="r chiprow" aria-label="추천 작전">${adv.slice(0, 2).map(x => `<button class="sm recchip" data-act="liveAdv" data-a="${x.a}">★ ${x.l}</button>`).join('')}</div>` : ''}<div class="r"><button class="primary flowbtn" data-act="liveFlow">${lv.flowT ? '⏸ 멈춤' : '▶ 승부처까지'}</button><button data-act="liveRun" data-a="pa">다음 타석</button><button data-act="liveRun" data-a="inning">이닝 끝</button><button data-act="liveRun" data-a="end">경기 끝</button></div><div class="r"><button data-act="liveSheet" data-a="tact">작전</button><button data-act="liveSheet" data-a="subs">교체</button><button data-act="liveAuto">${ctx.auto ? '자동 불펜 ON' : '자동 불펜 OFF'}</button></div>`;
+      : `${adv.length ? `<div class="r chiprow" aria-label="추천 작전">${adv.slice(0, 2).map(x => `<button class="sm recchip" data-act="liveAdv" data-a="${x.a}">★ ${x.l}</button>`).join('')}</div>` : ''}<div class="r"><button class="${unit === 'pitch' ? '' : 'primary '}flowbtn" data-act="liveFlow">${lv.flowT ? '⏸ 멈춤' : '▶ 승부처까지'}</button>${unit === 'pitch' ? '<button class="primary" data-act="livePitch">다음 공 ▶</button><!--PITCHSKIP-->' : '<button data-act="liveRun" data-a="pa">다음 타석</button>'}<button data-act="liveRun" data-a="inning">이닝 끝</button><button data-act="liveRun" data-a="end">경기 끝</button></div><div class="r r2"><div class="seg sm unitseg" role="group" aria-label="진행 단위"><button data-act="liveUnit" data-a="pa" aria-pressed="${unit !== 'pitch'}">타석 단위</button><button data-act="liveUnit" data-a="pitch" aria-pressed="${unit === 'pitch'}">투구 단위</button></div><button class="ph-only" data-act="liveSheet" data-a="subs">교체</button></div>`;
     const scored = lv.anim && !lv.anim.done && lv.anim.runs > 0 && lv.anim.n === g.log.length;
     const am = lv.anim, bigT = am && !am.done && !am.bigDone && am.mine && am.n === g.log.length ? (am.flag === 'walk' ? '끝내기!!' : am.flag === 'ahead' ? (am.e === 'HR' ? '역전 홈런!!' : '역전!') : am.e === 'HR' ? (am.runs >= 4 ? '만루 홈런!!' : '홈런!') : am.flag === 'tie' ? '동점!' : null) : null, bigHtml = bigT ? `<div class="bigmo${am.fast ? ' fast' : ''}" aria-hidden="true"><span>${bigT}</span></div>` : ''; if (am) am.bigDone = true;
+    const duelRow = fin ? '' : `${(lv.duelN || 0) < L.duelTerms().maxPerGame ? `<div class="row" style="margin-bottom:8px"><span class="small muted">${L.isDuelSpot(g, lv.duelN || 0) ? '<b class="warn">⚔ 승부처</b> — ' : ''}이 타석을 수 싸움으로 직접 겨룰 수 있습니다 (이번 경기 ${lv.duelN || 0}/${L.duelTerms().maxPerGame})</span><span class="sp"></span><button class="sm" data-act="duelMan">⚔ 직접 승부</button></div>` : ''}`;
+    const center = fin ? '' : `<div class="card"><div class="row"><h3 style="margin:0">경기장</h3><span class="sp"></span><span class="small muted">주자·타자·투수를 눌러 지시</span></div>${fieldHtml(g, adv)}${kCards(g)}</div>${lv.pendBuilding ? '<!--PITCHPANEL-->' : pitchPanel(lastSeq(g), false)}${duelRow ? `<div class="card">${duelRow}</div>` : ''}${momentCard(g, us, myBat, myField)}`;
     return `<div class="lvwrap${scored ? ' scored' : ''}"><div class="lvhead"><b style="font-family:var(--font-display);font-size:18px">${logo(g.away, 28)} ${KO[g.away]} @ ${logo(g.home, 28)} ${KO[g.home]}</b>${L.isRival(g.home, g.away) && (g.home === U() || g.away === U()) ? ` <span class="chip warn">${esc(L.rivalName(g.home, g.away))}</span>` : ''}<span class="muted small">${park(g.home)} · ${ctx.post ? '포스트시즌' : L.dateStr(L.S.day)}${ctx.prep.absent && ctx.prep.absent.length ? ` · 결장 ${ctx.prep.absent.map(a => esc(a.out.ko) + '→' + esc(a.in.ko)).join(', ')}` : ''}</span><span class="sp"></span>${fin ? '' : '<button class="warn sm" data-act="liveAbort">자동으로 끝내기</button>'}</div>
-      ${fin ? '' : flowHtml(g)}${stick}<div class="livecols"><div style="display:flex;flex-direction:column;gap:12px;min-width:0">${fin ? '' : `<div class="card"><div class="row"><h3 style="margin:0">경기장</h3><span class="sp"></span><span class="small muted">주자·타자·투수를 눌러 지시</span></div>${fieldHtml(g, adv)}${kCards(g)}${chips}${ordersChips()}</div><div class="card">${(lv.duelN || 0) < L.duelTerms().maxPerGame ? `<div class="row" style="margin-bottom:8px"><span class="small muted">${L.isDuelSpot(g, lv.duelN || 0) ? '<b class="warn">⚔ 승부처</b> — ' : ''}이 타석을 수 싸움으로 직접 겨룰 수 있습니다 (이번 경기 ${lv.duelN || 0}/${L.duelTerms().maxPerGame})</span><span class="sp"></span><button class="sm" data-act="duelMan">⚔ 직접 승부</button></div>` : ''}${matchup}</div>${momentCard(g, us, myBat, myField)}`}   ${advHtml}</div>
-      <div style="display:flex;flex-direction:column;gap:12px;min-width:0"><details class="card" open><summary>경기 기록</summary><ul class="feed" style="margin-top:8px">${feed || '<li class="muted">경기를 시작하세요.</li>'}</ul></details><details class="card"><summary>내 라인업</summary><div class="tablewrap"><table><tbody>${lineup}</tbody></table></div></details></div></div></div>
+      ${fin ? '' : flowHtml(g)}${stick}<div class="ogrid"><div class="ocol ol"><div class="oa om">${fin ? '' : batCard(g, bx, g.batter, myBat) + pitCard(g, bx, myField)}</div><div class="oa ob">${fold('box', '박스 스코어', boxCard(g, bx), !!fin)}</div></div>
+      <div class="ocol oc"><div class="oa occ">${center}${advHtml}</div></div>
+      <div class="ocol or"><div class="oa oo">${fin ? '' : ordersPanel(g)}</div><div class="oa of">${fold('feed', '경기 기록', `<ul class="feed">${feed || '<li class="muted">경기를 시작하세요.</li>'}</ul>`, true)}</div></div></div></div>
       <div class="livedock">${dock}</div>${pickerHtml()}${fin ? '' : sheetsHtml()}${duelHtml()}${bigHtml}`;
   }
 
@@ -3199,6 +3286,20 @@
     newGameMenu() { L = null; ui.live = null; ui.pre = null; render(); },
     /* 경기 */
     liveRun(a) { flowStop(ui.live); liveRun(a); },
+    liveBox(a) { ui.live.boxSide = a; render(); },
+    liveFold(a) { const fo = ui.live.fold = ui.live.fold || {}; fo[a] = !fo[a]; render(); },
+    liveUnit(a) { setPref('liveUnit', a === 'pitch' ? 'pitch' : 'pa'); if (a !== 'pitch') pendFlush(); render(); },
+    livePitchSkip() { pendFlush(); render(); },
+    livePitch() {   /* 투구 단위: 타석을 미리 계산해 두고(엔진 그대로) 공 하나씩 보여 준 뒤 결과를 공개한다 */
+      const lv = ui.live, g = lv.ctx.live; flowStop(lv);
+      if (lv.pend) { lv.pend.i++; if (lv.pend.i >= lv.pend.seq.length) pendFlush(); render(); return; }
+      if (g.finished) { render(); return; }
+      lvOrders(lv); applyOrders(); lv.sheet = null; lv.pick = null; lv.pop = null;
+      const a0 = lv.anim; lv.anim = null; lv.pendBuilding = true; let snap = ''; try { snap = screenLive(); } finally { lv.pendBuilding = false; } lv.anim = a0;
+      const before = lastSeq(g); liveRun('pa', true); const sd = lastSeq(g);
+      if (!lv.duel && sd && sd !== before && sd.seq.length > 1) { lv.pend = Object.assign({}, sd, { i: 1, snap, anim: lv.anim }); lv.anim = null; }
+      render();
+    },
     liveFlow() { const lv = ui.live; if (lv.flowT) { flowStop(lv); render(); return; } flowTick(); },
     duelPick(a) { const lv = ui.live; if (!lv.duel) return; const row = L.duelRound(lv.ctx.live, lv.duel, +a); if (row && ((lv.duel.role === 'pit') === (row.v > 0))) FX.vib(20); else if (row) FX.vib([20, 30, 20]); render(); },
     duelGo() { duelGo(); },
@@ -3258,7 +3359,8 @@
     const el = e.target.closest('[data-act]'); if (!el) return;
     if ((el.classList.contains('modal-bg') || el.classList.contains('sheet-bg')) && e.target !== el) return;   // 배경을 눌렀을 때만 닫기
     if (el.tagName === 'INPUT' && el.type === 'checkbox') return;   // 체크박스는 change 에서 처리
-    const act = el.dataset.act; if (A[act]) { ancMark(el); A[act](el.dataset.a, el.dataset.b); }
+    const act = el.dataset.act; if (ui.live && ui.live.pend && /^(live|duel)/.test(act) && !/^(livePitch|liveUnit)/.test(act)) { pendFlush(); render(); return; }   // 투구 공개 중 다른 지시: 먼저 결과를 공개
+    if (A[act]) { ancMark(el); A[act](el.dataset.a, el.dataset.b); }
   });
   document.addEventListener('input', e => { const el = e.target; if (el.id === 'gsq' && ui.search) { ui.search.q = el.value; const r = $('#gsres'); if (r) r.innerHTML = searchHtml(el.value); return; } else if (el.id === 'saveText') ui.saveText = el.value; });
   function mascotLoad(f) {   // 내 마스코트 이미지: 128px로 줄여 이 브라우저에만 저장(파일 고르기·붙여넣기·끌어놓기 공용)

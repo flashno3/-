@@ -297,14 +297,17 @@
   }
 
   /* ---------------- 장면: 수 싸움 투구(중견수 카메라 고정) ---------------- */
+  /* 코스(홈 플레이트 앞 통과점, m): 볼·유인구는 바깥쪽 낮게, 변화구는 존 낮은 쪽, 빠른 공은 존 안 */
+  function locOf(kind, res, lefty, R) { const side = lefty ? -1 : 1; return res === 'hbp' ? [lefty ? .78 : -.78, .1, 1.05] : res === 'ball' || kind === 2 ? [side * (.32 + R() * .12), .25, .35 + R() * .15] : kind === 1 ? [(R() - .5) * .3, .25, .5 + R() * .3] : [(R() - .5) * .36, .25, .62 + R() * .38]; }
+  function pitchLoc(sp) { const R = rnd((sp.seed || 1) * 13 + 5), kind = sp.kind === 'final' || sp.kind === undefined ? 0 : sp.kind; const e = locOf(kind, sp.res, !!sp.lefty, R); return { x: e[0], z: e[2] }; }
   function pitchBuild(sp) {
     const R = rnd((sp.seed || 1) * 13 + 5), lefty = !!sp.lefty, side = lefty ? -1 : 1, kind = sp.kind === 'final' || sp.kind === undefined ? 0 : sp.kind, res = sp.res;
     const tRel = 0, tW = -1.25, T = kind === 0 ? .43 : .5, tC = T, pFace = [0, -1], rel = handW(PIT_POS, pFace, sp.pL, PREL.rH);
-    const E = res === 'hbp' ? [lefty ? .78 : -.78, .1, 1.05] : res === 'ball' || kind === 2 ? [side * (.32 + R() * .12), .25, .35 + R() * .15] : kind === 1 ? [(R() - .5) * .3, .25, .5 + R() * .3] : [(R() - .5) * .36, .25, .62 + R() * .38];
+    const E = locOf(kind, res, lefty, R);
     const bs = sp.pL ? -1 : 1, B = kind === 0 ? [0, 0, -.12] : kind === 1 ? [bs * .3, 0, -.42] : [bs * .18, 0, -.55], pp = pitchPath(rel, E, B);
-    const M = [E[0] * .95, -1.0, E[2] - .05], contact = ['foul', 'hit', 'hr', 'weak'].includes(res), swing = contact || res === 'whiff';
+    const M = [E[0] * .95, -1.0, E[2] - .05], contact = ['foul', 'hit', 'hr', 'weak', 'bunt'].includes(res), swing = (contact && res !== 'bunt') || res === 'whiff';
     const pull = (R() < .65 ? 1 : -1) * (lefty ? 1 : -1);
-    const post = res === 'foul' ? { T: .7, to: [(R() < .5 ? -1 : 1) * (4 + R() * 6), -24, 10], H: 4 } : res === 'hit' ? { T: .9, to: [pull * 16, 60, 2], H: 3 } : res === 'hr' ? { T: 1.5, to: [pull * 24, 110, 30], H: 30 } : res === 'weak' ? { T: .9, to: [pull * 5, 22, 0], H: 0, roll: true } : res === 'hbp' ? { T: .45, to: [E[0] * 1.25, .6, 0], H: .3 } : null;
+    const post = res === 'foul' ? { T: .7, to: [(R() < .5 ? -1 : 1) * (4 + R() * 6), -24, 10], H: 4 } : res === 'hit' ? { T: .9, to: [pull * 16, 60, 2], H: 3 } : res === 'hr' ? { T: 1.5, to: [pull * 24, 110, 30], H: 30 } : res === 'weak' ? { T: .9, to: [pull * 5, 22, 0], H: 0, roll: true } : res === 'bunt' ? { T: .8, to: [pull * 3, 7, 0], H: 0, roll: true } : res === 'hbp' ? { T: .45, to: [E[0] * 1.25, .6, 0], H: .3 } : null;
     const tEnd = tC + (contact ? Math.min(1.3, post.T + .3) : .8);
     const ballAt = t => {
       if (t < tRel) return null; if (t <= tC) return pp((t - tRel) / (tC - tRel));
@@ -369,5 +372,5 @@
   function idle(spec) { const sig = JSON.stringify(spec); for (const [k, sc] of scenes) if (sc.sig === sig && !sc.B) return k; return add({ view: 'field', spec, sig, t0: null }); }
   function pitch(spec) { const B = pitchBuild(spec); if (!spec.anim) { const sig = 'p' + JSON.stringify(spec); for (const [k, sc] of scenes) if (sc.sig === sig) return { key: k, contact: B.s(B.tC), end: B.end }; return { key: add({ view: 'pitch', spec, B, sig, t0: -1e9 }), contact: B.s(B.tC), end: B.end }; } return { key: add({ view: 'pitch', spec, B, t0: null }), contact: B.s(B.tC), end: B.end }; }
   function running(key) { const sc = scenes.get(key); return !!(sc && sc.B && sc.t0 !== null && !sc.fin); }
-  return { field, idle, pitch, mount, running, VIEW };
+  return { field, idle, pitch, pitchLoc, mount, running, VIEW };
 });
