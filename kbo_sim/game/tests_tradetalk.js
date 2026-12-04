@@ -39,4 +39,32 @@ const dom = (L, t) => L.players(t).filter(p => !p.foreign && !p.retired).sort((a
 // 6) 날짜가 바뀌면 합의 무효
 { const L = mk('Eagles', 8), S = L.S, ai = 'Bears'; L.ttStart(ai); const want = dom(L, ai)[8].id; const c = L.ttAction('counter', { give: [], get: [want], cash: 0 }); if (c.counter) { L.ttAcceptCounter(); ok(L.ttDeal(), '합의');
     let k = 0; while (S.phase !== 'regular' && k++ < 5) L.advance(1, false); L.advance(1, false); ok(!L.ttDeal(), '날짜 바뀌면 합의 무효'); const ev = L.evaluateTrade(ai, c.counter.give, c.counter.get); ok(ev.vGive !== undefined || ev.why, '무효 뒤에는 기존 평가'); } }
+// 7) 신인 지명권: 다음 드래프트만·소유·쪽당 2장·지명권끼리 불가·협상 합의 필수 → 드래프트 순서에 반영
+{ const L = mk('Eagles', 3), S = L.S, ai = 'Heroes', D = L.pickYear(); ok(D === S.year + 1, '시즌 전: 이번 시즌 뒤 드래프트(' + D + ')');
+  const mine = L.picksOf('Eagles'); ok(mine.length === 11 && mine.every(x => x.owner === 'Eagles' && x.orig === 'Eagles') && mine.map(x => x.rd).join() === '1,2,3,4,5,6,7,8,9,10,11', '내 지명권 11장');
+  { const { st, st1 } = L._draftBase(); ok(mine[0].slot === st1.indexOf('Eagles') && mine[1].slot === 10 + st.indexOf('Eagles'), '예상 순번 = 순위 역순'); }
+  { const mv = S.prospects.ids.map(id => S.players[id]).filter(p => p.team === 'DRAFT').map(p => L.marketValue(p)).sort((a, b) => b - a); ok(Math.abs(mine[0].raw - Math.round(mv[mine[0].slot] * 0.75 * 10) / 10) < 1e-9, '추정 가치 = 후보 풀 시장 가치 × 0.75'); }
+  const their = L.picksOf(ai), want = dom(L, ai)[5].id, myP = dom(L, 'Eagles');
+  ok(/지명권끼리/.test(L._ttEval(ai, [mine[0].tok], [their[0].tok], 0, null).why), '지명권끼리 불가');
+  ok(/2장/.test(L._ttEval(ai, [mine[0].tok, mine[1].tok, mine[2].tok], [want], 0, null).why), '쪽당 2장');
+  ok(/아닙니다/.test(L._ttEval(ai, [their[0].tok], [want], 0, null).why) && /아닙니다/.test(L._ttEval(ai, [`pk:${D + 1}:Eagles:1`], [want], 0, null).why) && /아닙니다/.test(L._ttEval(ai, [`pk:${D}:Eagles:12`], [want], 0, null).why), '소유·연도·라운드 검사');
+  ok(/협상/.test(L.evaluateTrade(ai, [mine[0].tok], [want]).why) && !L.executeTrade(ai, [mine[0].tok], [want]).ok, '합의 없이는 실행 불가');
+  ok(L._ttEval(ai, [mine[0].tok], [want], 0, null).vGive !== undefined, '선수 대 지명권(한쪽 선수 없음) 허용');
+  /* 합의 → 실행: 선수는 그대로 이동, 지명권 소유 이동, 뉴스 */
+  L.ttStart(ai); const c = L.ttAction('counter', { give: [mine[0].tok], get: [want], cash: 0 }); ok(c.counter && c.counter.give.includes(mine[0].tok), '지명권 포함 역제안');
+  ok(L.ttAcceptCounter().agreed, '합의'); const d = L.ttDeal(), gP = d.give.filter(x => !L.isPickTok(x)), n0 = S.teams.Eagles.ids.length, a0 = S.teams[ai].ids.length;
+  const ex = L.executeTrade(ai, d.give, d.get); ok(ex.ok && S.players[want].team === 'Eagles' && gP.every(id => S.players[id].team === ai), '실행');
+  ok(S.teams.Eagles.ids.length === n0 + 1 - gP.length && S.teams[ai].ids.length === a0 - 1 + gP.length, '인원 정합(지명권은 인원 아님)');
+  ok(L.pickOwner(D, 'Eagles', 1) === ai && L.picksOf('Eagles').length === 10 && L.picksOf(ai).length === 12, '지명권 소유 이동');
+  ok(S.news.some(x => /지명권 이동: .*1라운드 지명권 → 키움/.test(x.text)) && S.news.some(x => /^트레이드: .*1라운드 지명권/.test(x.text)), '뉴스');
+  ok(!L.pickValid(mine[0].tok, 'Eagles') && L.pickValid(mine[0].tok, ai), '넘긴 지명권은 더 못 씀');
+  /* 시즌 → 오프시즌: 드래프트 순서 반영 */
+  L.advance(300, false); const P = L.startPostseason(); let g = 0; while (!P.done && g++ < 100) { if (L.userInPost()) { const cc = L.startUserPostGame(); cc.live.playToEnd(); L.finishUserPostGame(cc); } else L.simPostGame(); }
+  L.startOffseason(); L.resignAll(); ok(L.pickYear() === D && S.off.year === D, '오프시즌 드래프트 전: 같은 드래프트');
+  L.finishContracts(); const dr = L.buildDraft(), { st1 } = L._draftBase(), k = st1.indexOf('Eagles');
+  ok(dr.order[k] === ai && dr.from[k] === 'Eagles' && dr.order.filter(t => t === ai).length === 12 && dr.order.filter(t => t === 'Eagles').length === 10 && dr.order.length === 110, '드래프트 순서: 양도한 1라운드는 키움이 지명');
+  ok(!S.picks || !S.picks[D], '쓴 해 지명권 기록 정리'); ok(L.pickYear() === null && /진행 중/.test(L._ttEval(ai, [dom(L, 'Eagles')[3].id], [dom(L, ai)[3].id], 0, null).why || '') === false, '드래프트 중 지명권 연도 없음');
+  ok(/진행 중/.test(L._pkRules(ai, [`pk:${D}:Eagles:2`], [dom(L, ai)[3].id])), '드래프트 중 지명권 거래 차단');
+  L.draftAutoRest(); const x = dr.picks[k]; ok(x.team === ai && x.via === 'Eagles' && S.players[x.id].team === ai, '양도 지명권으로 키움이 지명(via 기록)');
+  ok(L.pickYear() === D + 1 && L.picksOf('Eagles').length === 11, '드래프트 뒤: 다음 해 지명권 11장'); }
 console.log('tradetalk tests ok', n);

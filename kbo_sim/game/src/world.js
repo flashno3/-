@@ -399,7 +399,7 @@
   proto.draftDay = function () {
     const S = this.S, d = S.off && S.off.draft; if (!d) return null; const t = S.userTeam, tot = d.order.length, per = Math.round(tot / d.rounds);
     const mineIdx = []; d.order.forEach((tm, i) => { if (tm === t) mineIdx.push(i); }); const next = mineIdx.find(i => i >= d.pick), left = mineIdx.filter(i => i >= d.pick).length;
-    const grid = []; for (let r = 0; r < d.rounds; r++) { const row = []; for (let s = 0; s < per; s++) { const i = r * per + s, pk = d.picks[i] || null; row.push({ i, team: d.order[i], id: pk ? pk.id : null, mine: d.order[i] === t, cur: i === d.pick, rx: pk ? this.draftReaction(pk) : null }); } grid.push(row); }
+    const grid = []; for (let r = 0; r < d.rounds; r++) { const row = []; for (let s = 0; s < per; s++) { const i = r * per + s, pk = d.picks[i] || null; row.push({ i, team: d.order[i], from: d.from && d.from[i] !== d.order[i] ? d.from[i] : null, id: pk ? pk.id : null, mine: d.order[i] === t, cur: i === d.pick, rx: pk ? this.draftReaction(pk) : null }); } grid.push(row); }
     const last = d.picks[d.picks.length - 1] || null;
     return { done: d.pick >= tot, pick: d.pick, total: tot, per, round: Math.min(d.rounds, Math.floor(d.pick / per) + 1), untilMine: next === undefined ? null : next - d.pick, nextMine: next === undefined ? null : next + 1, myLeft: left, myTotal: mineIdx.length, grid, last, lastRx: last ? this.draftReaction(last) : null };
   };

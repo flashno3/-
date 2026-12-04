@@ -94,7 +94,7 @@
     for (const id of get) { this.removeFromTeam(aiTeam, id); S.players[id].team = me; S.players[id].active = false; S.teams[me].ids.push(id); }
     for (const id of get) S.players[id].myFrom = { y: S.year, how: `트레이드(${KO0[aiTeam]})` };
     for (const x of lbGive) this._legendLoss(x.p, me, aiTeam, '트레이드', x.lb);   // 영구결번 후보를 내보내면 팬 충성도 하락
-    news(this, `트레이드: ${give.map(i => S.players[i].ko).join(', ')} ↔ ${get.map(i => S.players[i].ko).join(', ')} (${aiTeam})`);
+    { const X = this._pkExec, nz = ids => ids.map(i => this._tiName ? this._tiName(i) : S.players[i].ko).join(', '); news(this, `트레이드: ${nz(X ? X.give : give)} ↔ ${nz(X ? X.get : get)} (${aiTeam})`); }   /* 지명권 포함 거래는 전체 조건으로 기록 */
     if (this._bondShift) for (const x of gb) this._bondShift(S.players[x.id], -1, '트레이드', x.bl);
     this.refreshTeam(aiTeam); this.repairSettings(me); this.invalidate(); return ev;
   };

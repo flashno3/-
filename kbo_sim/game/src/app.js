@@ -1052,17 +1052,29 @@
   function screenTrade() {
     const S = L.S, ais = TEAMS.filter(t => t !== U()); if (!ui.trade.team) ui.trade.team = ais[0];
     const T = ui.trade, mine = L.players(U()).sort((a, b) => L.marketValue(b) - L.marketValue(a)), theirs = L.players(T.team).sort((a, b) => L.marketValue(b) - L.marketValue(a));
-    const give = [...T.give].filter(id => P(id) && P(id).team === U()), get = [...T.get].filter(id => P(id) && P(id).team === T.team);
-    const ev = give.length && get.length ? L.evaluateTrade(T.team, give, get) : null;
+    const okId = (id, t) => L.isPickTok && L.isPickTok(id) ? L.pickValid(id, t) : P(id) && P(id).team === t;
+    const give = [...T.give].filter(id => okId(id, U())), get = [...T.get].filter(id => okId(id, T.team)), hasPk = L.isPickTok && [...give, ...get].some(L.isPickTok);
+    const ev = give.length && get.length ? (hasPk ? L._ttEval(T.team, give, get, 0, null) : L.evaluateTrade(T.team, give, get)) : null;
     const th = '<thead><tr><th class="l">선수</th><th class="l">포지션</th><th>나이</th><th>OVR</th><th>연봉</th><th>가치</th></tr></thead>';
     const tt = L.ttDeal !== undefined && L.S.tt && L.S.tt.ai === T.team ? (L._ttLive(), L.S.tt) : null, deal = tt && tt.state === 'agreed' ? tt.deal : null, dealSame = deal && deal.give.length === give.length && deal.give.every(x => give.includes(x)) && deal.get.length === get.length && deal.get.every(x => get.includes(x)) && (+T.cash || 0) === deal.cash;
-    const msg = !L.canTrade() ? '<p class="neg">지금은 트레이드할 수 없습니다(트레이드 마감 또는 포스트시즌).</p>' : ev ? (ev.vGive === undefined ? `<p class="neg">${esc(ev.why)}</p>` : `<p class="small muted">시장 가치 기준 참고: 상대가 받는 가치 ${ev.vGive} / 기본 요구 ${ev.need}. 실제 수락 여부는 단장과의 협상(필요 포지션·운영 성향·호감도·현금)으로 정해집니다.</p>`) : '<p class="muted">내 선수와 상대 선수를 고른 뒤 단장과 협상하세요.</p>';
+    const msg = !L.canTrade() ? '<p class="neg">지금은 트레이드할 수 없습니다(트레이드 마감 또는 포스트시즌).</p>' : ev ? (ev.vGive === undefined ? `<p class="neg">${esc(ev.why)}</p>` : `<p class="small muted">${hasPk ? '지명권 포함 참고(호감도 보통 기준)' : '시장 가치 기준 참고'}: 상대가 받는 가치 ${ev.vGive} / 기본 요구 ${ev.need}. 실제 수락 여부는 단장과의 협상(필요 포지션·운영 성향·호감도·현금)으로 정해집니다.</p>`) : '<p class="muted">내 선수와 상대 선수를 고른 뒤 단장과 협상하세요.</p>';
     const talk = ttPanel(T, tt, give, get, dealSame);
     return `<div class="card"><div class="row"><h2>트레이드</h2><span class="sp"></span><label class="small muted">상대 구단 <select data-sel="ttteam">${ais.map(t => `<option value="${t}" ${t === T.team ? 'selected' : ''}>${KO[t]}</option>`).join('')}</select></label></div>
       <p class="small muted" style="margin:6px 0">가치는 능력치·나이·잠재력을 반영한 시장 가치(억 원)입니다. 상대 단장은 자기 선수를 높게 평가해 보통 12% 안팎의 차액을 요구하고(호감도에 따라 4~20%), 팀 핵심 2명에는 훨씬 큰 대가를, 필요한 자리·성향에 맞는 선수에는 더 높은 값을 쳐 줍니다. 시즌 중에는 ${110}일차까지 가능합니다. 영입한 선수는 2군으로 들어오므로 1군에 등록해야 합니다.</p>${msg}
       ${talk}<div class="row"><button data-act="clearTrade">선택 해제</button></div></div>
       <div class="grid two"><div class="card"><h2>내 선수 (내보냄)</h2><div class="tablewrap tall"><table>${th}<tbody>${mine.map(p => playerRow(p, T.give.has(p.id), 'tgive')).join('')}</tbody></table></div></div>
-      <div class="card"><h2>${KO[T.team]} 선수 (영입)</h2><div class="tablewrap tall"><table>${th}<tbody>${theirs.map(p => playerRow(p, T.get.has(p.id), 'tget')).join('')}</tbody></table></div></div></div>`;
+      <div class="card"><h2>${KO[T.team]} 선수 (영입)</h2><div class="tablewrap tall"><table>${th}<tbody>${theirs.map(p => playerRow(p, T.get.has(p.id), 'tget')).join('')}</tbody></table></div></div></div>
+      ${pickCards(T)}`;
+  }
+  /* 신인 지명권: 다음 드래프트 지명권만, 예상 순번(현재 순위 역순)·추정 가치(실제 후보 풀 시장 가치 기준) */
+  function pickCards(T) {
+    if (!L.picksOf) return ''; const D = L.pickYear();
+    if (!D) return '<div class="card"><h2>신인 지명권</h2><p class="small muted">드래프트가 진행 중이라 지명권을 거래할 수 없습니다. 드래프트가 끝나면 다음 해 지명권을 거래할 수 있습니다.</p></div>';
+    const row = (x, act, set) => `<tr><td class="l"><label class="row" style="gap:6px"><input type="checkbox" data-act="${act}" data-a="${x.tok}" ${set.has(x.tok) ? 'checked' : ''}>${x.rd}라운드${x.orig !== x.owner ? ` <span class="small muted">(${esc(KO[x.orig])} 원소속)</span>` : ''}</label></td><td class="n">${x.slot === null ? '-' : (x.fixed ? '' : '약 ') + (x.slot + 1) + '순번'}</td><td class="n">${x.pool ? money(x.raw) : '-'}</td></tr>`;
+    const th = '<thead><tr><th class="l">지명권</th><th>예상 순번</th><th>추정 가치</th></tr></thead>', mineP = L.picksOf(U()), theirP = L.picksOf(T.team);
+    return `<div class="card"><h2>${D} 신인 지명권</h2><p class="small muted" style="margin:4px 0">KBO는 선수와 함께 다음 드래프트 지명권을 트레이드할 수 있습니다. 지명권끼리만은 맞바꿀 수 없고 한 구단이 한 번에 내주는 지명권은 2장까지입니다. 예상 순번은 ${L.S.phase === 'offseason' && D === L.S.off.year ? '확정된 지난 시즌 순위 역순' : '현재 순위 역순(시즌 결과에 따라 바뀜)'}, 추정 가치는 그 순번에 해당하는 실제 후보 풀의 시장 가치에 불확실성을 반영한 값입니다(⚠ 게임 설정). 리빌딩 구단은 지명권을 더 높게, 우승 도전 구단은 낮게 봅니다. 지명권 트레이드는 단장 협상에서 합의해야 실행됩니다.</p>
+      <div class="grid two"><div><b class="small">내 지명권 (내보냄)</b><div class="tablewrap"><table>${th}<tbody>${mineP.map(x => row(x, 'tgive', T.give)).join('') || '<tr><td colspan="3" class="muted small">없음</td></tr>'}</tbody></table></div></div>
+      <div><b class="small">${esc(KO[T.team])} 지명권 (영입)</b><div class="tablewrap"><table>${th}<tbody>${theirP.map(x => row(x, 'tget', T.get)).join('') || '<tr><td colspan="3" class="muted small">없음</td></tr>'}</tbody></table></div></div></div></div>`;
   }
   const f1 = x => (Math.round(x * 10) / 10).toFixed(1);
   const moreTip = full => `<details class="dmore"><summary>자세히</summary><div class="dfull small muted">${full}</div></details>`;   // 설명 원문(근거·가정)은 접어서 보존
@@ -2585,10 +2597,11 @@
   }
   const plist = ids => ids.map(id => { const p = P(id); return p ? `${esc(p.ko)} <span class="muted small">(${pos(p)} ${L.ovr(p)} · ${money(p.contract.salary)})</span>` : ''; }).join('<br>');
   function confirmTrade() {
-    const T = ui.trade, give = [...T.give].filter(id => P(id) && P(id).team === U()), get = [...T.get].filter(id => P(id) && P(id).team === T.team), ev = L.evaluateTrade(T.team, give, get);
-    const sal = ids => ids.reduce((a, id) => a + P(id).contract.salary, 0), n0 = L.S.teams[U()].ids.length, act = give.filter(id => P(id).active).length, d = sal(get) - sal(give), n1 = n0 - give.length + get.length;
+    const T = ui.trade, isPk = id => !!(L.isPickTok && L.isPickTok(id)), okId = (id, t) => isPk(id) ? L.pickValid(id, t) : P(id) && P(id).team === t;
+    const give = [...T.give].filter(id => okId(id, U())), get = [...T.get].filter(id => okId(id, T.team)), ev = L.evaluateTrade(T.team, give, get), gP = give.filter(id => !isPk(id)), tP = get.filter(id => !isPk(id)), gK = give.filter(isPk), tK = get.filter(isPk);
+    const sal = ids => ids.reduce((a, id) => a + P(id).contract.salary, 0), n0 = L.S.teams[U()].ids.length, act = gP.filter(id => P(id).active).length, d = sal(tP) - sal(gP), n1 = n0 - gP.length + tP.length;
     askConfirm({ title: `${KO[T.team]}와 트레이드`, ok: '트레이드 실행', disabled: !(ev && ev.ok) || n1 < 44 || n1 > 130,
-      rows: [['보내는 선수', plist(give)], ['받는 선수', plist(get)], ['연봉 합계 변화', `${sal(give).toFixed(1)}억 → ${sal(get).toFixed(1)}억 (<b class="${d > 0 ? 'neg' : 'pos'}">${d >= 0 ? '+' : ''}${d.toFixed(1)}억</b>)`], ['1군에서 빠지는 선수', `${act}명`], ['로스터 인원', `${n0}명 → <b class="${n1 < 44 || n1 > 130 ? 'neg' : ''}">${n1}명</b> (44~130명)`], ...(L.ttDeal && L.ttDeal() && L.ttDeal().cash ? [['현금 지급', `<b class="neg">${L.ttDeal().cash.toFixed(1)}억</b> (올해 구단 비용으로 반영)`]] : []), ['상대가 받는 가치', ev && ev.ok ? `${ev.vGive} (요구 ${ev.need})` : '-']],
+      rows: [['보내는 선수', plist(gP) || '-'], ['받는 선수', plist(tP) || '-'], ...(gK.length ? [['보내는 지명권', gK.map(x => esc(L._tiName(x))).join('<br>')]] : []), ...(tK.length ? [['받는 지명권', tK.map(x => esc(L._tiName(x))).join('<br>')]] : []), ['연봉 합계 변화', `${sal(gP).toFixed(1)}억 → ${sal(tP).toFixed(1)}억 (<b class="${d > 0 ? 'neg' : 'pos'}">${d >= 0 ? '+' : ''}${d.toFixed(1)}억</b>)`], ['1군에서 빠지는 선수', `${act}명`], ['로스터 인원', `${n0}명 → <b class="${n1 < 44 || n1 > 130 ? 'neg' : ''}">${n1}명</b> (44~130명)`], ...(L.ttDeal && L.ttDeal() && L.ttDeal().cash ? [['현금 지급', `<b class="neg">${L.ttDeal().cash.toFixed(1)}억</b> (올해 구단 비용으로 반영)`]] : []), ['상대가 받는 가치', ev && ev.ok ? `${ev.vGive} (요구 ${ev.need})` : '-']],
       notes: [{ t: '영입한 선수는 2군으로 들어옵니다. 1군 등록은 직접 하세요. 확정하면 되돌릴 수 없습니다(실행 직전 상태는 되돌리기 ↶ 로 복구할 수 있습니다).' }, ...(n1 < 44 || n1 > 130 ? [{ t: '로스터 인원이 한도를 벗어나 실행할 수 없습니다.', cls: 'neg' }] : [])],
       run: () => A.doTradeNow() });
   }
@@ -2767,7 +2780,7 @@
   }
   function draftBoardCard() {
     const dd = L.draftDay(); if (!dd) return ''; const S = L.S;
-    const cell = c => `<td class="dc ${c.mine ? 'mine' : ''} ${c.cur ? 'cur' : ''} ${c.rx ? c.rx.kind : ''}" title="${c.id ? esc(P(c.id).ko) + ' — ' + esc(c.rx ? c.rx.text : '') : ''}">${c.id ? `${logo(c.team, 14)}<span>${esc(P(c.id).ko)}</span>` : `<span class="muted">${logo(c.team, 14)}</span>`}</td>`;
+    const cell = c => `<td class="dc ${c.mine ? 'mine' : ''} ${c.cur ? 'cur' : ''} ${c.rx ? c.rx.kind : ''}" title="${c.from ? esc(KO[c.from]) + ' 지명권 → ' + esc(KO[c.team]) + ' (트레이드 양도) ' : ''}${c.id ? esc(P(c.id).ko) + ' — ' + esc(c.rx ? c.rx.text : '') : ''}">${c.id ? `${logo(c.team, 14)}<span>${esc(P(c.id).ko)}</span>` : `<span class="muted">${logo(c.team, 14)}</span>`}${c.from ? '<span class="small muted">↩</span>' : ''}</td>`;
     return `<details class="card"${dd.pick > 0 && !dd.done ? '' : ' open'}><summary><b>지명 보드</b> <span class="muted small">라운드별 전체 지명 · 내 지명 강조 · ▲스틸 초록 / 이른 지명 주황(내 스카우트 보드 기준)</span></summary><div class="tablewrap"><table class="dboard"><thead><tr><th>R</th>${Array.from({ length: dd.per }, (_, i) => `<th>${i + 1}</th>`).join('')}</tr></thead><tbody>${dd.grid.map((row, r) => `<tr><th>${r + 1}</th>${row.map(cell).join('')}</tr>`).join('')}</tbody></table></div></details>`;
   }
   function draftReportCard() {
