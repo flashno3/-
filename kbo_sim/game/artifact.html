@@ -12243,24 +12243,96 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
     for (const [sd, p] of [['l', ph + Math.PI], ['r', ph]]) { const x = sd === 'l' ? -1 : 1, ay = amp * 1.3 * Math.sin(p); o[sd + 'E'] = [x * .24, ay * .45 + lean * .5 - .06, 1.2 + b]; o[sd + 'H'] = [x * .2, ay + lean + .14, 1.08 + b + .14 * Math.max(0, Math.sin(p))]; }
     return o;
   }
+
+  /* ---------------- 각도 기반 자세(FK + IK) ----------------
+   * 골반 위치·골반 회전(py)·몸통 회전(ty)·앞 기울기(tf)·옆 기울기(tl)로 몸통을 세우고, 발·손 목표점에서 2관절 IK로 무릎·팔꿈치를 정한다.
+   * 지역 좌표(x 오른쪽, y 정면, z 위), 오른손잡이 기준. 회전 0 = 정면(+y), +각도 = 왼쪽(반시계)으로 돈다.
+   * 근거(⚠ 연출 근사): 스윙은 골반이 먼저 돌고(최대 714°/s) 어깨가 뒤따르며(937°/s) 몸통-골반 분리 최대 약 33°, 앞발 착지 직후 골반 최대 회전(Welch 1995).
+   *   투구는 와인드업(무릎 최고점) → 스트라이드(앞발 착지, 보폭 키의 약 83%) → 코킹(어깨 외회전 최대 약 160~180°, 팔꿈치 약 90°) → 릴리스(어깨 외전 약 90°, 앞무릎 약 35° 굽힘, 몸통 앞·글러브 쪽 기울기) → 감속·팔로스루(Fleisig 리뷰).
+   *   이 인형은 다리가 길이 고정이라 보폭은 키의 약 72%로 줄였다. */
+  const D2R = Math.PI / 180, LEG = [.445, .45], ARM = [.285, .27];
+  const a3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], s3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], k3 = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dt3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const n3 = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, x3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  /* 2관절 IK: 뿌리 A → 목표 T, 길이 l1·l2, 굽는 방향 pole. 닿지 않으면 쭉 편다 */
+  function ik2(A, T, l1, l2, pole) {
+    const d = s3(T, A), D = Math.hypot(d[0], d[1], d[2]) || 1e-6, dir = k3(d, 1 / D), Dc = Math.max(Math.abs(l1 - l2) + .02, Math.min(D, (l1 + l2) * .995));
+    const a = (l1 * l1 - l2 * l2 + Dc * Dc) / (2 * Dc), h = Math.sqrt(Math.max(0, l1 * l1 - a * a)); let pp = s3(pole, k3(dir, dt3(pole, dir))); if (Math.hypot(pp[0], pp[1], pp[2]) < 1e-5) pp = [0, 0, 1]; pp = n3(pp);
+    return [a3(A, a3(k3(dir, a), k3(pp, h))), a3(A, k3(dir, Dc))];
+  }
+  const yawV = a => { const r = a * D2R; return { f: [-Math.sin(r), Math.cos(r), 0], r: [Math.cos(r), Math.sin(r), 0] }; };
+  /* s: { pel, a:[골반 회전, 몸통 회전, 앞 기울기], b:[옆 기울기(+ 왼쪽)], lF, rF, 손: lH·rH(절대) 또는 lT·rT(몸통 기준 [오른쪽, 앞, 위], 목 기준), eL·eR(팔꿈치 방향, 몸통 기준), g:[시선 방향] } */
+  function body(s) {
+    const P = yawV(s.a[0]), T = yawV(s.a[1]), tf = s.a[2] * D2R, tl = ((s.b && s.b[0]) || 0) * D2R;
+    const u = n3(a3(a3([0, 0, Math.cos(tf) * Math.cos(tl)], k3(T.f, Math.sin(tf))), k3(T.r, -Math.sin(tl)))), f = n3(s3(T.f, k3(u, dt3(T.f, u)))), r = x3(f, u);
+    const tw = q => [r[0] * q[0] + f[0] * q[1] + u[0] * q[2], r[1] * q[0] + f[1] * q[1] + u[1] * q[2], r[2] * q[0] + f[2] * q[1] + u[2] * q[2]];
+    const pel = s.pel, nck = a3(pel, k3(u, .52)), g = s.g ? n3(s.g) : f, hed = a3(nck, a3(k3(u, .15), k3(g, .045)));
+    const lS = a3(nck, a3(k3(r, -.2), k3(u, -.04))), rS = a3(nck, a3(k3(r, .2), k3(u, -.04)));
+    const lP = a3(pel, a3(k3(P.r, -.1), [0, 0, -.02])), rP = a3(pel, a3(k3(P.r, .1), [0, 0, -.02]));
+    const kpL = a3(P.f, k3(P.r, -.25)), kpR = a3(P.f, k3(P.r, .25));
+    const pw = q => [P.r[0] * q[0] + P.f[0] * q[1], P.r[1] * q[0] + P.f[1] * q[1], q[2]];   /* 무릎 방향: 골반 기준 */
+    const [lK, lF] = ik2(lP, s.lF, LEG[0], LEG[1], s.kL ? pw(s.kL) : kpL), [rK, rF] = ik2(rP, s.rF, LEG[0], LEG[1], s.kR ? pw(s.kR) : kpR);
+    const lHt = s.lH || a3(nck, tw(s.lT)), rHt = s.rH || a3(nck, tw(s.rT));
+    const [lE, lH] = ik2(lS, lHt, ARM[0], ARM[1], tw(s.eL || [-.6, -.25, -.8])), [rE, rH] = ik2(rS, rHt, ARM[0], ARM[1], tw(s.eR || [.6, -.25, -.8]));
+    return { pel, nck, hed, lS, rS, lE, rE, lH, rH, lP, rP, lK, rK, lF, rF };
+  }
+  /* 사양 기본값 채우기: 보간 때 키가 빠져 튀지 않도록 모든 키를 갖춘다 */
+  const NS = o => Object.assign({ b: [0], kL: [-.25, 1, 0], kR: [.25, 1, 0], eL: [-.6, -.25, -.8], eR: [.6, -.25, -.8], g: [0, 1, 0] }, o);
+  /* 키 자세 목록(사양) 보간 → body. 같은 사양 객체가 이어지면 그 구간은 멈춤 */
+  const fkAt = (keys, t) => body(keyed(keys, t));
+  /* --- 투수(오른손 기준, +y = 홈) --- 세트: 몸을 3루 반대쪽(+x)으로 돌려 글러브 어깨가 홈을 향함 */
+  const PK = {
+    set: NS({ pel: [0, 0, .95], a: [-90, -90, 6], b: [0], lF: [-.02, .42, .05], rF: [0, -.08, .05], lT: [-.03, .25, -.24], rT: [.03, .23, -.27], eL: [-.8, -.2, -.6], eR: [.8, -.2, -.6], g: [0, 1, 0] }),
+    lift: NS({ pel: [-.02, -.04, .97], a: [-96, -102, 8], b: [-4], lF: [.1, .08, .5], rF: [0, -.08, .05], kL: [-.15, .7, .7], lT: [-.03, .24, -.2], rT: [.03, .22, -.22], eL: [-.8, -.2, -.6], eR: [.8, -.2, -.6], g: [0, 1, 0] }),
+    drift: NS({ pel: [0, .3, .9], a: [-90, -96, 5], b: [-8], lF: [-.02, .8, .22], rF: [0, -.07, .05], lT: [-.42, .16, -.05], rT: [.3, .02, -.42], eL: [-.4, -.2, -.8], eR: [.6, -.5, -.6], g: [0, 1, 0] }),
+    fc: NS({ pel: [0, .62, .74], a: [-35, -85, 8], b: [-10], lF: [-.08, 1.25, .05], rF: [0, .04, .08], lT: [-.52, .15, .03], rT: [.42, -.06, .2], eL: [-.3, 0, -1], eR: [1, -.2, -.25], g: [0, 1, 0] }),
+    mer: NS({ pel: [0, .74, .76], a: [-5, -25, 15], b: [0], lF: [-.08, 1.25, .05], rF: [.02, .16, .1], lT: [-.24, .24, -.14], rT: [.46, -.3, .08], eL: [-.6, -.2, -.8], eR: [1, 0, -.2], g: [0, 1, 0] }),
+    rel: NS({ pel: [0, .86, .8], a: [5, 12, 34], b: [16], lF: [-.08, 1.25, .05], rF: [.05, .32, .14], lT: [-.22, .1, -.3], rT: [.3, .46, .18], eL: [-.6, -.2, -.8], eR: [1, -.3, -.5], g: [0, 1, 0] }),
+    dec: NS({ pel: [0, .96, .76], a: [25, 40, 52], b: [8], lF: [-.08, 1.25, .05], rF: [.2, .75, .4], kR: [0, 1, .3], lT: [-.3, .05, -.38], rT: [-.3, .38, -.5], eL: [-.6, -.2, -.8], eR: [.5, .3, -.8], g: [0, 1, 0] }),
+    end: NS({ pel: [0, 1.06, .8], a: [0, 0, 28], b: [0], lF: [-.28, 1.25, .05], rF: [.3, 1.12, .05], lT: [-.15, .36, -.56], rT: [.15, .34, -.58], eL: [-.6, -.2, -.8], eR: [.6, -.2, -.8], g: [0, 1, 0] })
+  };
+  function pitcherPose(t, tRel) {
+    const K = PK; return fkAt([[tRel - 1.25, K.set], [tRel - 1.0, K.set], [tRel - .64, K.lift], [tRel - .5, K.lift], [tRel - .3, K.drift], [tRel - .14, K.fc], [tRel - .045, K.mer], [tRel, K.rel], [tRel + .16, K.dec], [tRel + .55, K.end]], t);
+  }
+  /* --- 수비 --- 준비 자세: 발 어깨보다 넓게, 무릎·엉덩이를 굽히고 글러브를 몸 앞 낮게 */
+  const FREADY = NS({ pel: [0, -.04, .74], a: [0, 0, 32], b: [0], lF: [-.32, .02, .05], rF: [.32, .02, .05], lT: [-.13, .36, -.5], rT: [.13, .34, -.52], eL: [-.7, -.1, -.7], eR: [.7, -.1, -.7] });
+  const FGB = NS({ pel: [0, -.12, .56], a: [0, 0, 55], b: [0], lF: [-.38, .06, .05], rF: [.36, -.12, .05], lH: [-.05, .5, .12], rH: [.06, .46, .3], eL: [-.8, 0, -.6], eR: [.8, 0, -.6] });   /* 땅볼 포구: 넓은 자세, 엉덩이를 낮추고 글러브는 몸 앞 땅 가까이, 맨손은 위에서 덮는다 */
+  const FHI = NS({ pel: [0, 0, .93], a: [0, 0, 0], b: [0], lF: [-.15, .02, .05], rF: [.16, -.04, .05], lH: [-.1, .3, 1.95], rH: [.08, .28, 1.9], eL: [-1, 0, 0], eR: [1, 0, 0] });   /* 뜬공: 머리 위 글러브 쪽에서 두 손으로 */
+  /* 송구(+y = 던질 곳): 받기 → 크로우 홉으로 옆으로 서며 팔을 뒤로 → 앞발 딛고 릴리스 → 팔이 몸을 가로질러 감속 */
+  const TK = {
+    cock: NS({ pel: [0, .05, .86], a: [-80, -95, 6], b: [-6], lF: [-.02, .5, .05], rF: [0, -.22, .05], lT: [-.48, .12, .02], rT: [.44, -.12, .16], eL: [-.3, 0, -1], eR: [1, -.2, -.25], g: [0, 1, 0] }),
+    rel: NS({ pel: [0, .32, .84], a: [-5, 15, 26], b: [12], lF: [-.06, .62, .05], rF: [.06, -.06, .1], lT: [-.22, .12, -.3], rT: [.3, .46, .16], eL: [-.6, -.2, -.8], eR: [1, -.3, -.5], g: [0, 1, 0] }),
+    fol: NS({ pel: [0, .46, .8], a: [18, 38, 42], b: [6], lF: [-.06, .62, .05], rF: [.16, .3, .3], kR: [0, 1, .3], lT: [-.3, .06, -.38], rT: [-.28, .36, -.48], eL: [-.6, -.2, -.8], eR: [.5, .3, -.8], g: [0, 1, 0] })
+  };
+  const throwPose = (t, t0) => fkAt([[t0 - .32, FREADY], [t0 - .1, TK.cock], [t0, TK.rel], [t0 + .22, TK.fol], [t0 + .5, FREADY]], t);
+  /* 공을 잡으러 손 뻗기: 낮으면 땅볼 자세, 높으면 머리 위, 그 사이는 준비 자세에서 글러브만 공 쪽으로 */
+  function reachPose(lh) {
+    const base = lh[2] < .6 ? FGB : lh[2] > 1.6 ? FHI : FREADY, s = Object.assign({}, base);
+    s.lH = lh; s.rH = a3(lh, [.1, -.04, lh[2] > 1.6 ? -.05 : .16]); delete s.lT; delete s.rT; return body(s);
+  }
+  const READY2 = body(FREADY), PSET2 = body(PK.set);
+  /* --- 타자(오른손 기준: 투수 쪽 = -x, 홈플레이트 = +y) --- bd: 배트 방향(손잡이 → 끝). 아래 손 lH, 위 손은 배트 쪽으로 한 주먹 위 */
+  const BK = (pel, a, b, lF, rF, lH, bd) => NS({ pel, a, b: [b], lF, rF, lH, bd, eL: [-.2, .3, -1], eR: [.6, -.3, -.7], g: [-1, .15, -.1] });
+  const BF = [-.62, .02, .05];
+  const BKEYS = [
+    [0, BK([.03, -.02, .86], [0, -5, 22], 0, [-.42, 0, .05], [.36, 0, .05], [.2, .1, 1.3], [.35, -.35, .87])],                 /* 준비 */
+    [.5, BK([.08, -.02, .88], [-12, -22, 22], -2, [-.4, .02, .16], [.36, 0, .05], [.26, .05, 1.32], [.3, -.45, .84])],         /* 앞다리 들기·꼬기 */
+    [1, BK([-.06, -.02, .83], [-8, -28, 24], -5, BF, [.36, 0, .05], [.24, .04, 1.3], [.35, -.4, .85])],                        /* 앞발 착지: 몸통이 골반보다 더 닫힘 */
+    [1.12, BK([-.08, -.01, .83], [22, -14, 25], -10, BF, [.36, 0, .05], [.14, .12, 1.18], [.7, -.25, .67])],                  /* 골반이 먼저 열림, 손은 내려오며 배트는 뒤에 남음 */
+    [1.27, BK([-.1, 0, .84], [52, 18, 27], -18, BF, [.35, .02, .06], [-.02, .28, 1.06], [.9, -.2, -.1])],                      /* 배트가 평평해지며 손이 몸 앞으로 */
+    [1.37, BK([-.11, 0, .85], [68, 48, 26], -20, BF, [.34, .03, .07], [-.07, .35, 1.02], [.62, .76, -.15])],
+    [1.45, BK([-.12, 0, .86], [80, 72, 25], -20, BF, [.33, .05, .08], [-.1, .4, 1.0], [.05, 1, -.12])],                         /* 임팩트: 앞다리 버팀, 뒷발 뒤꿈치 듦, 앞팔 쭉 */
+    [1.6, BK([-.13, .01, .87], [95, 100, 22], -10, BF, [.31, .08, .1], [-.36, .38, 1.1], [-.82, .55, -.05])],                  /* 익스텐션: 두 팔을 투수 쪽으로 */
+    [1.72, BK([-.14, .02, .88], [98, 118, 20], -4, BF, [.3, .1, .11], [-.4, .22, 1.28], [-.75, -.25, .6])],
+    [1.86, BK([-.15, .02, .89], [100, 130, 15], 2, BF, [.29, .11, .12], [-.3, .1, 1.42], [-.1, -.8, .55])],
+    [2, BK([-.15, .02, .9], [100, 135, 12], 5, BF, [.28, .12, .12], [-.22, .1, 1.45], [.5, -.6, -.25])]                        /* 피니시: 배트가 등 뒤로 감긴다 */
+  ];
   /* 타자: load(0~1) 앞발 들어 내딛기, s(0~1) 스윙 진행(0.45 = 임팩트) */
   function batPose(load, s, wt) {
-    let p = BST; const sh = load * (1 - ss(s / .45)) * .07;   /* 체중을 뒤로 실었다가(포수 쪽) 스윙하며 앞으로 */
-    if (load > 0 || s > 0) { const lf = Math.sin(Math.PI * Math.min(1, load)) * .12, st = .16 * Math.min(1, load + s); p = ov(p, { lF: [-.42 - st, 0, .05 + lf], lK: [-.38 - st * .8, .14, .47 + lf * .6] }); }
-    if (sh) p = ov(p, Object.fromEntries(['pel', 'nck', 'hed', 'lS', 'rS', 'lP', 'rP'].map(k => [k, [p[k][0] + sh, p[k][1], p[k][2]]])));
-    const wg = s > 0 || load > .3 ? 0 : Math.sin((wt || 0) * 4.2) * 7;   /* 대기 중 배트를 가볍게 흔든다 */
-    const K = [[0, [.24, .02, 1.26], -38, 46 + wg, 0], [.25, [.27, -.02, 1.28], -30, 36, 10], [.45, [-.02, .45, 1.0], 95, -4, 62], [.7, [-.16, .35, 1.2], 150, 15, 92], [1, [-.2, .08, 1.48], 215, 38, 108]];
-    let h = K[0][1], psi = K[0][2], el = K[0][3], th = 0;
-    if (s > 0) { const q = keyed(K.map(k => [k[0], { h: k[1], a: [k[2], k[3], k[4]] }]), s); h = q.h; psi = q.a[0]; el = q.a[1]; th = q.a[2]; }   /* 스윙 궤적도 스플라인으로 매끄럽게 */
-    else if (load > 0) h = L3(K[0][1], [.29, -.02, 1.29], load);
-    const r = th * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), rot = q => [q[0] * cs - q[1] * sn, q[0] * sn + q[1] * cs, q[2]], rh = th * .55 * Math.PI / 180, ch = Math.cos(rh), shh = Math.sin(rh), rotH = q => [q[0] * ch - q[1] * shh, q[0] * shh + q[1] * ch, q[2]];
-    const o = ov(p, { nck: rot(p.nck), hed: rot(p.hed), lS: rot(p.lS), rS: rot(p.rS), lP: rotH(p.lP), rP: rotH(p.rP) });   /* 어깨는 크게, 골반은 절반쯤 돈다 */
-    o.lH = h; o.lE = L3(o.lS, h, .5); o.lE[2] -= .12; o.rE = L3(o.rS, h, .5); o.rE[2] -= .14; o.rE[0] += .06;
-    if (s > .3) { const k = clamp((s - .3) / .4, 0, 1); o.rF = [.36 - .1 * k, .04 * k, .05 + .1 * k]; o.rK = [.3 - .2 * k, .14 + .12 * k, .47 - .03 * k]; }   /* 뒷발 뒤꿈치 들고 무릎이 안쪽으로 */
-    const pr = psi * Math.PI / 180, er = el * Math.PI / 180, dir = [Math.cos(pr) * Math.cos(er), Math.sin(pr) * Math.cos(er), Math.sin(er)];
-    /* 두 손은 손잡이를 위아래로 겹쳐 쥔다(아래 손 = h, 위 손 = 배트 방향으로 한 주먹 위). 배트 끝(노브)은 아래 손보다 조금 밑 */
-    o.rH = [h[0] + dir[0] * .09, h[1] + dir[1] * .09, h[2] + dir[2] * .09];
-    return { p: o, bat: [[h[0] - dir[0] * .05, h[1] - dir[1] * .05, h[2] - dir[2] * .05], [h[0] + dir[0] * .81, h[1] + dir[1] * .81, h[2] + dir[2] * .81]] };
+    const tau = s > 0 ? 1 + s : load, q = keyed(BKEYS, tau), bd = n3(q.bd);
+    if (!(s > 0) && load < .3) { const w = Math.sin((wt || 0) * 4.2) * .12; bd[0] += w; bd[1] -= w * .5; }   /* 대기 중 배트를 가볍게 흔든다 */
+    const b = n3(bd), lh = q.lH; q.rH = a3(lh, k3(b, .09)); const o = body(q);
+    /* 배트는 실제 아래 손(IK 결과) 기준: 노브는 손보다 조금 밑, 길이 0.86m */
+    const h = o.lH; return { p: o, bat: [a3(h, k3(b, -.05)), a3(h, k3(b, .81))] };
   }
 
   /* 인형 그리기 항목 만들기. F: {pos, face, pose, mir, col, pants, top:'cap'|'helm'|'mask'|'ump', glove, bat, alpha, sc} */
@@ -12333,7 +12405,7 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
   let GLS = null, NOGL = false;
   function glFig(F, cm, out, W, J, sc, base) {
     if (!GLS.cm) { if (!KBOBody.begin(GLS.W, GLS.H, cm, GLS.v, GLS.day)) { GLS = null; NOGL = true; return false; } GLS.cm = cm; }
-    const al = F.alpha === undefined ? 1 : F.alpha, sh = circ(F.pos[0] + .3 * sc, F.pos[1] - .2 * sc, .4 * sc, 12, 0.01);
+    const al = F.alpha === undefined ? 1 : F.alpha, pg = W([F.pose.pel[0], F.pose.pel[1], 0]), sh = circ(pg[0] + .3 * sc, pg[1] - .2 * sc, .42 * sc, 12, 0.01);   /* 그림자는 골반 아래(몸을 따라감) */
     out.push({ d: base[2], gr: 1, f: ctx => { ctx.globalAlpha = al * .9; ctx.fillStyle = 'rgba(0,0,0,.3)'; if (polyPath(ctx, cm, sh)) ctx.fill(); ctx.globalAlpha = 1; } });
     GLS.dmax = Math.max(GLS.dmax, base[2]);
     KBOBody.fig({ W, pose: F.pose, hp: 1.85 * cm.fl / base[2] * sc * GLS.k, col: F.col, pants: F.pants, top: F.top, glove: F.glove, bat: F.bat ? [F.bat[0], F.bat[1]] : null, alpha: F.alpha });
@@ -12374,11 +12446,7 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
   const UPPER = ['nck', 'hed', 'lS', 'rS', 'lE', 'rE', 'lH', 'rH'], LOWER = ['pel', 'lP', 'rP', 'lK', 'rK', 'lF', 'rF'];
   const sKey = (keys, t) => { const H = hermite(keys, t); if (!H.f) return keys[H.u ? keys.length - 1 : 0][1]; const m0 = H.ta ? (keys[H.ta[1]][1] - keys[H.ta[0]][1]) / H.ta[2] : 0, m1 = H.tb ? (keys[H.tb[1]][1] - keys[H.tb[0]][1]) / H.tb[2] : 0; return H.f(keys[H.i][1], keys[H.i + 1][1], m0 * .8, m1 * .8); };
   /* 투수: 옆으로 선 세트 → 다리 들기 → 내딛기(골반이 먼저 열림) → 정면에서 릴리스 → 팔로스루 */
-  function pitcherPose(t, tRel) {
-    const P0 = keyed([[tRel - 1.25, PSET], [tRel - 1.0, PSET], [tRel - .62, PLIFT], [tRel - .46, PLIFT], [tRel - .14, PSTRIDE], [tRel, PREL], [tRel + .3, PFOL], [tRel + .75, PEND]], t);
-    const lo = sKey([[tRel - 1.25, -88], [tRel - .46, -88], [tRel - .16, -12], [tRel, 0]], t), up = sKey([[tRel - 1.25, -88], [tRel - .36, -88], [tRel - .14, -62], [tRel, 0], [tRel + .3, 14], [tRel + .75, 0]], t);
-    return turn(turn(P0, lo, LOWER), up, UPPER);
-  }
+
   const BAT_X = lefty => lefty ? 1.05 : -1.05;
 
   /* ---------------- 장면: 경기장(한 타석) ---------------- */
@@ -12427,11 +12495,11 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
         if (tgt) { const lh = toLocal(tgt, pos, face, false); pose = ov(CROUCH, { lH: reachTo(CROUCH.lS, lh, .62), lE: L3(CROUCH.lS, reachTo(CROUCH.lS, lh, .62), .5) }); }
       } else if (th) {
         const to = th.at(th.t1); face = [to[0] - pos[0], to[1] - pos[1]];
-        pose = keyed([[th.t0 - .32, READY], [th.t0 - .1, TCOCK], [th.t0, TREL], [th.t0 + .22, TFOL], [th.t0 + .5, READY]], t);
+        pose = throwPose(t, th.t0);
       } else if (speed > 0.6) { face = vel; pose = runPose(B.trkDist(tr, t) / 1.15 * Math.PI, speed); }
       else {
-        pose = t < tRel - .35 ? EASY : READY; if (t < tC + .1) face = [0 - pos[0], 0 - pos[1]];
-        if (ball && t > tC && Math.hypot(ball[0] - pos[0], ball[1] - pos[1]) < 2.4 && ball[2] < 3) { const lh = toLocal(ball, pos, face, false); const h = reachTo(READY.lS, lh, .65); pose = ov(READY, { lH: h, lE: L3(READY.lS, h, .5), nck: [0, .2, 1.35], hed: [0, .26, 1.5] }); }
+        pose = t < tRel - .35 ? EASY : READY2; if (t < tC + .1) face = [0 - pos[0], 0 - pos[1]];
+        if (ball && t > tC && Math.hypot(ball[0] - pos[0], ball[1] - pos[1]) < 2.4 && ball[2] < 3) { pose = reachPose(toLocal(ball, pos, face, false)); }
       }
       figItems({ pos, face, pose, mir, col: fc, top, glove }, cm, out, minH);
     }
@@ -12452,7 +12520,7 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
       let pose, face; if (moving) { const q = r.seg.at(Math.max(r.seg.t0, tt - .05)); face = [pos[0] - q[0], pos[1] - q[1]]; if (Math.hypot(face[0], face[1]) < 1e-3) face = [1, 0]; const vv = Math.hypot(face[0], face[1]) / .05; pose = runPose((B.runL[i] * (tt - r.seg.t0) / ((r.seg.t1 - r.seg.t0) || 1)) / 1.15 * Math.PI, vv); if (sl > 0) pose = mix(pose, SLIDE, ss(sl)); }
       else if (close && t >= r.seg.t1 && t < r.seg.t1 + .5) { const q = r.seg.at(r.seg.t1 - .05); face = [end[0] - q[0], end[1] - q[1]]; pose = SLIDE; }
       if (close) dustItem(cm, end, (t - (r.seg.t1 - .2)) / .7, out, true);
-      else { face = [0 - pos[0], MOUND - pos[1]]; pose = t < r.seg.t0 && t > tRel - .5 ? READY : EASY; }
+      else { face = [0 - pos[0], MOUND - pos[1]]; pose = t < r.seg.t0 && t > tRel - .5 ? READY2 : EASY; }
       const still = !moving && !(close && t >= r.seg.t1 && t < r.seg.t1 + .5);
       figItems({ pos: [pos[0] + (still ? 0.6 : 0), pos[1] + (still ? -0.5 : 0)], face, pose, col: bc, top: 'helm', alpha }, cm, out, minH);
     });
@@ -12465,12 +12533,12 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
     const KF = typeof KBOField !== 'undefined' ? KBOField : null, bs = sp.bs || [false, false, false];
     for (const k of ['P', 'C', '1B', '2B', 'SS', '3B', 'LF', 'CF', 'RF']) {
       const pos = k === 'P' ? PIT_POS : KF ? KF.fpos(k, bs.map(x => x ? {} : null)) : [0, 0];
-      const pose = k === 'P' ? PSET : k === 'C' ? CROUCH : EASY, face = k === 'C' ? [0, 1] : [0 - pos[0], 0 - pos[1]];
+      const pose = k === 'P' ? PSET2 : k === 'C' ? CROUCH : EASY, face = k === 'C' ? [0, 1] : [0 - pos[0], 0 - pos[1]];
       figItems({ pos, face, pose, mir: k === 'P' && !!sp.pL, col: sp.fc, top: k === 'C' ? 'mask' : 'cap', glove: true }, cm, out, minH);
     }
     figItems({ pos: [0, -2.9], face: [0, 1], pose: UMP, col: '#24282f', pants: '#3b4049', top: 'ump' }, cm, out, minH);
     const lefty = !!sp.lefty, bp = batPose(0, 0); if (!sp.noBat) figItems({ pos: [BAT_X(lefty), 0.05], face: [lefty ? -1 : 1, 0], pose: bp.p, mir: lefty, col: sp.bc, top: 'helm', bat: bp.bat }, cm, out, minH);
-    bs.forEach((on, i) => { if (!on) return; const [x, y] = BP[i + 1], nx = BP[(i + 2) % 4], d = d2([x, y], nx), lead = i === 2 ? 2.2 : 3.2, pos = [x + (nx[0] - x) / d * lead, y + (nx[1] - y) / d * lead]; figItems({ pos, face: [0 - pos[0], MOUND - pos[1]], pose: READY, col: sp.bc, top: 'helm' }, cm, out, minH); });
+    bs.forEach((on, i) => { if (!on) return; const [x, y] = BP[i + 1], nx = BP[(i + 2) % 4], d = d2([x, y], nx), lead = i === 2 ? 2.2 : 3.2, pos = [x + (nx[0] - x) / d * lead, y + (nx[1] - y) / d * lead]; figItems({ pos, face: [0 - pos[0], MOUND - pos[1]], pose: READY2, col: sp.bc, top: 'helm' }, cm, out, minH); });
   }
 
   /* ---------------- 장면: 수 싸움 투구(중견수 카메라 고정) ---------------- */
