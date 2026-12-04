@@ -1027,7 +1027,7 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
   /* 감독 작전 배율(⚠ 게임 밸런스 값). 모든 타석에 계속 켜 두면 손해이고 상황에 맞게 써야 이득이 되도록 맞췄다(game/ASSUMPTIONS.md 「작전 효과 밸런스」).
    * 신중: 공을 오래 봐 볼넷↑ 대신 투스트라이크에 몰려 삼진↑. 컨택: 삼진↓ 대신 타구가 약해져 홈런·안타↓(3루 주자 땅볼·뜬공 득점↑는 _mods). */
   const BAT_APP = { normal: null, contact: { k: 0.86, hr: 0.75, babip: 0.985, bb: 0.94 }, power: { k: 1.10, hr: 1.15, babip: 0.985, bb: 0.98 }, patient: { bb: 1.15, k: 1.07, hr: 0.94, babip: 0.99 } };
-  const PIT_APP = { normal: null, attack: { bb: 0.82, k: 1.03, hr: 1.08, babip: 1.015 }, careful: { bb: 1.15, hr: 0.90, k: 0.99, babip: 0.995 }, strikeout: { k: 1.08, bb: 1.10, hr: 1.04 } };
+  const PIT_APP = { normal: null, attack: { bb: 0.80, k: 0.97, hr: 1.09, babip: 1.02 }, careful: { bb: 1.15, hr: 0.90, k: 0.99, babip: 0.995 }, strikeout: { k: 1.08, bb: 1.10, hr: 1.04 } };
   const STINT = {
     'Matt Davidson 데이비슨': [['Dinos', 1, 60, 0.93], ['Heroes', 61, 144, 0.81]],
     'Ju-suk Ha 하주석': [['Eagles', 1, 95, 0.25], ['Tigers', 96, 144, 0.96]],
@@ -14407,7 +14407,7 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
   /* ---------------- 경기 화면 ---------------- */
   const BAT_LBL = { normal: '기본', contact: '컨택', power: '장타', patient: '신중' }, PIT_LBL = { normal: '기본', attack: '공격적 승부', careful: '신중한 승부', strikeout: '삼진 유도' };
   const BAT_HELP = { normal: '', contact: '삼진이 크게 줄지만 타구가 약해져 홈런·안타도 줄어듭니다. 3루 주자가 있고 2사 전이면 땅볼·뜬공으로 득점하기 쉬워 이득입니다. 계속 켜 두면 손해.', power: '홈런과 삼진이 늘고 볼넷·타구 질은 조금 나빠집니다. 점수 차를 한 번에 좁혀야 할 때.', patient: '볼넷이 늘지만 투스트라이크에 몰려 삼진도 늘고 홈런이 줄어듭니다. 지친 투수·제구 나쁜 투수를 상대로 출루가 필요할 때. 계속 켜 두면 손해.' };
-  const PIT_HELP = { normal: '', attack: '볼넷이 줄고 삼진이 조금 늘지만 홈런·피안타가 늘어납니다. 주자를 내보내기 싫을 때.', careful: '홈런이 줄지만 볼넷이 늘어납니다. 장타자를 피할 때.', strikeout: '삼진이 늘지만 볼넷과 홈런도 늘어납니다. 3루 주자를 땅볼·뜬공으로 들여보내기 싫을 때.' };
+  const PIT_HELP = { normal: '', attack: '스트라이크존 안으로 던져 볼넷이 크게 줄지만 맞혀지는 공이 늘어 삼진은 줄고 홈런·피안타가 늘어납니다. 만루·풀카운트처럼 볼넷이 치명적일 때. 계속 켜 두면 손해.', careful: '홈런이 줄지만 볼넷이 늘어납니다. 장타자를 피할 때.', strikeout: '삼진이 늘지만 볼넷과 홈런도 늘어납니다. 3루 주자를 땅볼·뜬공으로 들여보내기 싫을 때.' };
   function nm(b) { const p = P(b.id); return p ? p.ko : b.name; }
   function evText(e) {
     switch (e.k) {

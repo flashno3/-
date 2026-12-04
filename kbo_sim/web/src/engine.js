@@ -95,7 +95,7 @@
   /* 감독 작전 배율(⚠ 게임 밸런스 값). 모든 타석에 계속 켜 두면 손해이고 상황에 맞게 써야 이득이 되도록 맞췄다(game/ASSUMPTIONS.md 「작전 효과 밸런스」).
    * 신중: 공을 오래 봐 볼넷↑ 대신 투스트라이크에 몰려 삼진↑. 컨택: 삼진↓ 대신 타구가 약해져 홈런·안타↓(3루 주자 땅볼·뜬공 득점↑는 _mods). */
   const BAT_APP = { normal: null, contact: { k: 0.86, hr: 0.75, babip: 0.985, bb: 0.94 }, power: { k: 1.10, hr: 1.15, babip: 0.985, bb: 0.98 }, patient: { bb: 1.15, k: 1.07, hr: 0.94, babip: 0.99 } };
-  const PIT_APP = { normal: null, attack: { bb: 0.82, k: 1.03, hr: 1.08, babip: 1.015 }, careful: { bb: 1.15, hr: 0.90, k: 0.99, babip: 0.995 }, strikeout: { k: 1.08, bb: 1.10, hr: 1.04 } };
+  const PIT_APP = { normal: null, attack: { bb: 0.80, k: 0.97, hr: 1.09, babip: 1.02 }, careful: { bb: 1.15, hr: 0.90, k: 0.99, babip: 0.995 }, strikeout: { k: 1.08, bb: 1.10, hr: 1.04 } };
   const STINT = {
     'Matt Davidson 데이비슨': [['Dinos', 1, 60, 0.93], ['Heroes', 61, 144, 0.81]],
     'Ju-suk Ha 하주석': [['Eagles', 1, 95, 0.25], ['Tigers', 96, 144, 0.96]],
