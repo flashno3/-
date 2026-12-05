@@ -12157,7 +12157,7 @@ table.tdense2 { font-size: 11px; } .tdense2 th, .tdense2 td { padding: 3px 2px; 
     const s = q => [cx + fl * q[0] / q[2], cy - fl * q[1] / q[2], q[2]];
     return { pos, tgt, fl, cx, cy, c, s, P: p => s(c(p)) };
   }
-  const VIEW = { field: { x: 0, y: -14, w: 240, h: 206, cx: 120, cy: 95 }, pitch: { x: 0, y: 0, w: 160, h: 150, cx: 80, cy: 72 } };
+  const VIEW = { field: { x: 0, y: -14, w: 240, h: 206, cx: 120, cy: 95 }, pitch: { x: 0, y: 0, w: 160, h: 150, cx: 80, cy: 72 }, pw: { x: -8, y: -3.5, w: 176, h: 151, cx: 80, cy: 72 } }, PRE_LEAD = .24, PRE_TAIL = .32;   /* pw: 경기장 캔버스 비율의 투구 시점 */
   const CAN = { pos: [0, -30, 60], tgt: [0, 50, 0], fl: 150 };   /* KBOField 정지 화면과 같은 시점 */
   const CFC = { pos: [-4, 125, 12], tgt: [0, 0, 0.6], fl: 3000 };   /* 중견수 쪽 망원 카메라(투수 왼쪽 어깨 너머로 홈을 봄) */
   function clipPoly(qs) {
@@ -12638,11 +12638,18 @@ table.tdense2 { font-size: 11px; } .tdense2 th, .tdense2 td { padding: 3px 2px; 
   const camFeel = (t, t0, punch) => { const u = ss(clamp((t - t0) / 1.3, 0, 1)), z = 1.03 + .07 * u + (punch || 0), d = (z - 1) * .35; return { z, dx: Math.sin(t * .9) * .006 * d / .04, dy: Math.sin(t * 1.3 + 1) * .004 * d / .04 }; };
   function setZ(ctx, k, v, W, H) { const z = ZM.z, cx = W / 2, cy = H / 2; ctx.setTransform(k * z, 0, 0, k * z, (-v.x * k - cx) * z + cx + ZM.dx * W, (-v.y * k - cy) * z + cy + ZM.dy * H); }
   function draw(sc, cv, el) {
-    const ctx = cv.getContext('2d'); if (!ctx) return true; const v = VIEW[sc.view], W = cv.width, H = cv.height, k = W / v.w;
-    GLS = (!NOGL || sc.view === 'pitch') && !(typeof self !== 'undefined' && self.KBO_NOGL) && typeof KBOBody !== 'undefined' && KBOBody.available() ? { W, H: Math.max(1, Math.round(v.h * k)), v, k, day: !!sc.spec.day, cm: null, dmax: 0 } : null;
+    /* 타석 전체 재생: 앞선 공들은 투구 시점 화면(경기장 캔버스 비율)으로 빠르게 보여 주고, 그다음 결과 장면 */
+    const pi = sc.pre && sc.pre.length && el < sc.P ? sc.pre.findIndex(q => el < q.at + q.dur) : -1, pq = pi >= 0 ? sc.pre[pi] : null; if (sc.pre && sc.pre.length && !pq) el -= sc.P;
+    const ctx = cv.getContext('2d'); if (!ctx) return true; const v = pq ? VIEW.pw : VIEW[sc.view], W = cv.width, H = cv.height, k = W / v.w;
+    GLS = (!NOGL || sc.view === 'pitch' || !!pq) && !(typeof self !== 'undefined' && self.KBO_NOGL) && typeof KBOBody !== 'undefined' && KBOBody.available() ? { W, H: Math.max(1, Math.round(v.h * k)), v, k, day: !!sc.spec.day, cm: null, dmax: 0 } : null;
     ZM = { z: 1, dx: 0, dy: 0 }; ctx.setTransform(k, 0, 0, k, -v.x * k, -v.y * k); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const day = !!sc.spec.day, out = []; let done = false;
-    if (sc.view === 'pitch') {
+    if (pq) {
+      const B = pq.B, t = B.tRel - PRE_LEAD + (el - pq.at), cm = cam(CFC.pos, [0, 0, 0.75], CFC.fl, v.cx, v.cy);
+      ZM = camFeel(t, B.tW, 0); bgCached(ctx, cm, { day, dense: true, v, vn: 'pw' }, 'cfpw', W, H, k); setZ(ctx, k, v, W, H);
+      const zq = [[-.216, .2, .48], [.216, .2, .48], [.216, .2, 1.05], [-.216, .2, 1.05]].map(cm.P); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = .7; ctx.beginPath(); zq.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke();
+      pitchActors(B, t, cm, out);
+    } else if (sc.view === 'pitch') {
       const B = sc.B, t = !B.res ? B.tW : Math.min(B.g(el), B.g(B.end)); done = el >= B.end; const cm = cam(CFC.pos, [0, 0, 0.75], CFC.fl, v.cx, v.cy);   /* 수 싸움 화면은 작으므로 더 당겨서 투수·타자를 크게 */
       ZM = camFeel(t, B.tW, 0); bgCached(ctx, cm, { day, dense: true, v, vn: 'p' }, 'cfp', W, H, k); setZ(ctx, k, v, W, H);
       const zq = [[-.216, .2, .48], [.216, .2, .48], [.216, .2, 1.05], [-.216, .2, 1.05]].map(cm.P); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = .7; ctx.beginPath(); zq.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke();
@@ -12683,7 +12690,13 @@ table.tdense2 { font-size: 11px; } .tdense2 th, .tdense2 td { padding: 3px 2px; 
     lastF = 0; if (any && !raf && typeof requestAnimationFrame !== 'undefined') raf = requestAnimationFrame(frame);
   }
   /* 공개: 한 타석 연출. 반환 { key, s(게임 시각 → 화면 초), end(화면 초) } */
-  function field(spec) { const B = fieldBuild(spec), key = add({ view: 'field', spec, B, t0: null }); return { key, s: B.s, end: B.end, inPlay: B.inPlay }; }
+  /* spec.pre: 결과 공 앞의 투구들 [{kind, res, seed}] — 공마다 PRE_LEAD+tC+PRE_TAIL초. 반환 s·end는 이 앞부분만큼 밀린 시각, preAt은 공마다 판정이 보이는 시각 */
+  function field(spec) {
+    const B = fieldBuild(spec); let P = 0;
+    const pre = (spec.pre || []).map(q => { const Bp = pitchBuild({ kind: q.kind, res: q.res, seed: q.seed, lefty: spec.lefty, pL: spec.pL, bcol: spec.bc, pcol: spec.fc, pno: spec.pno, day: spec.day }), dur = PRE_LEAD + Bp.tC + (['foul', 'bunt'].includes(q.res) ? PRE_TAIL + .15 : PRE_TAIL), o = { B: Bp, at: P, dur }; P += dur; return o; });
+    const key = add({ view: 'field', spec, B, t0: null, pre, P });
+    return { key, s: t => P + B.s(t), end: P + B.end, inPlay: B.inPlay, P, preAt: pre.map(o => o.at + PRE_LEAD + o.B.tC + .05) };
+  }
   function idle(spec) { const sig = JSON.stringify(spec); for (const [k, sc] of scenes) if (sc.sig === sig && !sc.B) return k; return add({ view: 'field', spec, sig, t0: null }); }
   function pitch(spec) { const B = pitchBuild(spec); if (!spec.anim) { const sig = 'p' + JSON.stringify(spec); for (const [k, sc] of scenes) if (sc.sig === sig) return { key: k, contact: B.s(B.tC), end: B.end }; return { key: add({ view: 'pitch', spec, B, sig, t0: -1e9 }), contact: B.s(B.tC), end: B.end }; } return { key: add({ view: 'pitch', spec, B, t0: null }), contact: B.s(B.tC), end: B.end }; }
   function running(key) { const sc = scenes.get(key); return !!(sc && sc.B && sc.t0 !== null && !sc.fin); }
@@ -14915,7 +14928,7 @@ table.tdense2 { font-size: 11px; } .tdense2 th, .tdense2 td { padding: 3px 2px; 
   function duelGo() {
     const lv = ui.live, d = lv.duel, g = lv.ctx.live; if (!d || !d.done) return;
     const wp0 = usWp(g), l0 = g.log.length, sc0 = L.liveScore(g), f0 = lv.feed.length, bat0 = g.batter, pit0 = g.pitcher, inn0 = `${g.inning}회${g.top ? '초' : '말'}`; lv.duelH[d.role] = d.hist.slice(); lv.duelSkip = g.log.length;
-    g.duelMod = L.duelMod(d.edge); liveRun('pa'); g.duelMod = null;
+    g.duelMod = L.duelMod(d.edge); liveRun('pa'); g.duelMod = null; if (lv.anim) lv.anim.noPre = true;
     const pa = g.log.slice(l0).filter(e => e.k === 'PA' && e.b === bat0).pop(), nw = lv.feed.slice(0, Math.max(0, lv.feed.length - f0)), txt = pa ? ((nw.find(x => !x.sys) || {}).t || '') : (nw.filter(x => x.sys).map(x => x.t).reverse()[0] || '타석이 끝나기 전에 상황이 바뀌었습니다'),  U = d.role === 'pit' ? d.edge : -d.edge, ls = L.liveScore(g), us = lv.ctx.userSide, op = us === 'home' ? 'away' : 'home';
     if (pa) lv.duelN = (lv.duelN || 0) + 1;   /* 타석이 안 끝났으면(견제사 등) 경기당 횟수에 넣지 않는다 */
     const good = pa ? (d.role === 'pit' ? !['1B', '2B', '3B', 'HR', 'BB', 'HBP', 'ROE', 'IBB'].includes(pa.e) && !(pa.runs > 0) : ['1B', '2B', '3B', 'HR', 'BB', 'HBP', 'ROE'].includes(pa.e) || pa.runs > 0) : null;
@@ -15134,7 +15147,8 @@ table.tdense2 { font-size: 11px; } .tdense2 th, .tdense2 td { padding: 3px 2px; 
     const bp = P(a.bt0), pp = g.pitcher ? P(g.pitcher.id) : null, bats = bp && bp.bats === 'S' ? (pp && pp.throws === 'L' ? 'R' : 'L') : (bp && bp.bats) || 'R';
     const fc = (BADGE[a.bat === 'home' ? g.away : g.home] || {}).p || '#555', bc = (BADGE[a.bat === 'home' ? g.home : g.away] || {}).p || '#555';
     const bs0 = (a.bb0 || [null, null, null]).map(x => x ? {} : null), o = { e: a.e, runs: a.runs, dout: a.dout, seed: sd, movers, bt: a.bt0, bDest, bs0, o0: a.o0, bats, fast: a.fast };
-    const pl = KBOField.play(o), cs = KBOCast.field({ pl, e: a.e, fc, bc, lefty: bats === 'L', pL: !!(pp && pp.throws === 'L'), fast: a.fast, day: after.day, seed: sd, after }), an = { tBall: cs.s(pl.tBall), tC: cs.s(pl.tC), end: cs.end }, T = an.tBall;
+    const sq = !a.fast && !a.noPre ? lastSeq(g) : null, pre = sq && sq.seq.length > 1 ? sq.seq.slice(0, -1).map(p => ({ kind: p.kind, res: p.res, seed: sq.seed * 31 + p.n })) : [];   /* 앞선 공들(투구 단위 기록과 같은 순서)도 화면에서 재생 */
+    const pl = KBOField.play(o), cs = KBOCast.field({ pl, e: a.e, fc, bc, lefty: bats === 'L', pL: !!(pp && pp.throws === 'L'), fast: a.fast, day: after.day, seed: sd, after, pre, pno: pp ? backNo(pp.id) : '' }), an = { tBall: cs.s(pl.tBall), tC: cs.s(pl.tC), end: cs.end }, T = an.tBall;
     let out = an.svg; const H = KBOField.P(0, 0);
     const stamp = { K: ['K', 'kst'], BB: ['볼넷', 'bst'], IBB: ['고의4구', 'bst'], HBP: ['몸에 맞는 공', 'bst'], '2B': ['2루타', 'hst'], '3B': ['3루타', 'hst'], '1B': ['안타', 'hst'], ROE: ['실책', 'bst'] }[a.e];
     if (stamp) out += `<text class="stamp ${stamp[1]}" x="120" y="${a.e === 'K' ? 78 : 30}" text-anchor="middle" style="animation-delay:${(a.e === 'K' ? an.tC + 0.1 : Math.min(T, an.end - 0.3)).toFixed(2)}s">${stamp[0]}</text>`;
@@ -15143,7 +15157,7 @@ table.tdense2 { font-size: 11px; } .tdense2 th, .tdense2 td { padding: 3px 2px; 
     if (a.runs > 0) out += `<text class="runpop" x="120" y="${a.e === 'HR' ? f1(H[1] - 14) : '44'}" text-anchor="middle" style="animation-delay:${Math.max(0.6, an.end - 0.9).toFixed(2)}s">+${a.runs}점</text>`;
     const fl = { walk: ['끝내기!', 'walk'], ahead: ['역전!', 'ahead'], lead: ['리드!', 'ahead'], tie: ['동점!', 'tie'], endk: ['삼진! 이닝 종료', 'endk'] }[a.flag];
     if (fl) out += `<g class="flban ${fl[1]}" style="animation-delay:${Math.max(0, an.end - 0.6).toFixed(2)}s"><rect x="${fl[1] === 'endk' ? 30 : 50}" y="${a.e === 'HR' ? 100 : 66}" width="${fl[1] === 'endk' ? 180 : 140}" height="36" rx="10"/><text x="120" y="${a.e === 'HR' ? 125 : 91}" text-anchor="middle">${fl[0]}</text></g>`;
-    a.end = an.end; a.castKey = cs.key; a.rev = a.e === 'K' ? an.tC + 0.1 : Math.min(T, an.end - 0.3); a.t0 = performance.now();   /* 화면에서 결과가 드러나는 순간(타구 처리·삼진 콜) */
+    a.end = an.end; a.castKey = cs.key; a.preAt = cs.preAt || []; a.seqRef = sq; a.rev = a.e === 'K' ? an.tC + 0.1 : Math.min(T, an.end - 0.3); a.t0 = performance.now();   /* 화면에서 결과가 드러나는 순간(타구 처리·삼진 콜) */
     return { svg: `<g class="anim${a.e === 'HR' || a.runs > 0 ? ' cheer' : ''}" style="--late:${an.end.toFixed(2)}s">${out}</g>`, end: an.end, key: cs.key };
   }
   function fieldHtml(g, adv) {
@@ -15356,7 +15370,7 @@ table.tdense2 { font-size: 11px; } .tdense2 th, .tdense2 td { padding: 3px 2px; 
       <div class="pgrid">${scene}${zoneSvg(shown, sd)}<ol class="plist">${shown.map(p => `<li class="${p.res === 'ball' || p.res === 'hbp' ? 'zb' : p.res === 'look' || p.res === 'whiff' ? 'zs' : p.res === 'foul' ? 'zf' : 'zp'}"><span class="pn">${p.n}</span><span class="pk">${PKIND[p.kind] || ''}</span><b>${esc(lab(p))}</b><span class="pc">${p.b}-${p.s}</span></li>`).join('')}</ol></div>
       <div class="small muted">⚠ 볼카운트·구종·코스는 엔진이 정한 타석 결과에 맞춘 연출입니다(투구 수 기록에 들어가지 않음).</div></div>`;
   }
-  function pendFlush() { const lv = ui.live; if (!lv || !lv.pend) return; const p = lv.pend; lv.pend = null; lv.anim = p.anim; }
+  function pendFlush() { const lv = ui.live; if (!lv || !lv.pend) return; const p = lv.pend; lv.pend = null; lv.anim = p.anim; if (lv.anim) lv.anim.noPre = true; }   /* 투구 단위로 이미 공을 다 봤으면 결과 장면만 */
   function pendHtml() { const lv = ui.live, p = lv.pend; return p.snap.replace('<!--PITCHPANEL-->', pitchPanel(p, true)).replace('<!--PITCHSKIP-->', '<button data-act="livePitchSkip">결과 보기 ⏭</button>').replace('class="lvwrap', 'class="lvwrap pend'); }
   /* 마지막 타석의 투구 순서(같은 타석은 같은 순서) */
   function lastSeq(g) { const lv = ui.live; for (let i = g.log.length - 1; i >= 0; i--) { const x = g.log[i]; if (x.k !== 'PA') continue; if (!lv.seqC || lv.seqC.pa !== x) lv.seqC = mkSeq(g, x, i); return lv.seqC; } return null; }

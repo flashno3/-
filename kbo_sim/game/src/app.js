@@ -2167,7 +2167,7 @@
   function duelGo() {
     const lv = ui.live, d = lv.duel, g = lv.ctx.live; if (!d || !d.done) return;
     const wp0 = usWp(g), l0 = g.log.length, sc0 = L.liveScore(g), f0 = lv.feed.length, bat0 = g.batter, pit0 = g.pitcher, inn0 = `${g.inning}회${g.top ? '초' : '말'}`; lv.duelH[d.role] = d.hist.slice(); lv.duelSkip = g.log.length;
-    g.duelMod = L.duelMod(d.edge); liveRun('pa'); g.duelMod = null;
+    g.duelMod = L.duelMod(d.edge); liveRun('pa'); g.duelMod = null; if (lv.anim) lv.anim.noPre = true;
     const pa = g.log.slice(l0).filter(e => e.k === 'PA' && e.b === bat0).pop(), nw = lv.feed.slice(0, Math.max(0, lv.feed.length - f0)), txt = pa ? ((nw.find(x => !x.sys) || {}).t || '') : (nw.filter(x => x.sys).map(x => x.t).reverse()[0] || '타석이 끝나기 전에 상황이 바뀌었습니다'),  U = d.role === 'pit' ? d.edge : -d.edge, ls = L.liveScore(g), us = lv.ctx.userSide, op = us === 'home' ? 'away' : 'home';
     if (pa) lv.duelN = (lv.duelN || 0) + 1;   /* 타석이 안 끝났으면(견제사 등) 경기당 횟수에 넣지 않는다 */
     const good = pa ? (d.role === 'pit' ? !['1B', '2B', '3B', 'HR', 'BB', 'HBP', 'ROE', 'IBB'].includes(pa.e) && !(pa.runs > 0) : ['1B', '2B', '3B', 'HR', 'BB', 'HBP', 'ROE'].includes(pa.e) || pa.runs > 0) : null;
@@ -2386,7 +2386,8 @@
     const bp = P(a.bt0), pp = g.pitcher ? P(g.pitcher.id) : null, bats = bp && bp.bats === 'S' ? (pp && pp.throws === 'L' ? 'R' : 'L') : (bp && bp.bats) || 'R';
     const fc = (BADGE[a.bat === 'home' ? g.away : g.home] || {}).p || '#555', bc = (BADGE[a.bat === 'home' ? g.home : g.away] || {}).p || '#555';
     const bs0 = (a.bb0 || [null, null, null]).map(x => x ? {} : null), o = { e: a.e, runs: a.runs, dout: a.dout, seed: sd, movers, bt: a.bt0, bDest, bs0, o0: a.o0, bats, fast: a.fast };
-    const pl = KBOField.play(o), cs = KBOCast.field({ pl, e: a.e, fc, bc, lefty: bats === 'L', pL: !!(pp && pp.throws === 'L'), fast: a.fast, day: after.day, seed: sd, after }), an = { tBall: cs.s(pl.tBall), tC: cs.s(pl.tC), end: cs.end }, T = an.tBall;
+    const sq = !a.fast && !a.noPre ? lastSeq(g) : null, pre = sq && sq.seq.length > 1 ? sq.seq.slice(0, -1).map(p => ({ kind: p.kind, res: p.res, seed: sq.seed * 31 + p.n })) : [];   /* 앞선 공들(투구 단위 기록과 같은 순서)도 화면에서 재생 */
+    const pl = KBOField.play(o), cs = KBOCast.field({ pl, e: a.e, fc, bc, lefty: bats === 'L', pL: !!(pp && pp.throws === 'L'), fast: a.fast, day: after.day, seed: sd, after, pre, pno: pp ? backNo(pp.id) : '' }), an = { tBall: cs.s(pl.tBall), tC: cs.s(pl.tC), end: cs.end }, T = an.tBall;
     let out = an.svg; const H = KBOField.P(0, 0);
     const stamp = { K: ['K', 'kst'], BB: ['볼넷', 'bst'], IBB: ['고의4구', 'bst'], HBP: ['몸에 맞는 공', 'bst'], '2B': ['2루타', 'hst'], '3B': ['3루타', 'hst'], '1B': ['안타', 'hst'], ROE: ['실책', 'bst'] }[a.e];
     if (stamp) out += `<text class="stamp ${stamp[1]}" x="120" y="${a.e === 'K' ? 78 : 30}" text-anchor="middle" style="animation-delay:${(a.e === 'K' ? an.tC + 0.1 : Math.min(T, an.end - 0.3)).toFixed(2)}s">${stamp[0]}</text>`;
@@ -2395,7 +2396,7 @@
     if (a.runs > 0) out += `<text class="runpop" x="120" y="${a.e === 'HR' ? f1(H[1] - 14) : '44'}" text-anchor="middle" style="animation-delay:${Math.max(0.6, an.end - 0.9).toFixed(2)}s">+${a.runs}점</text>`;
     const fl = { walk: ['끝내기!', 'walk'], ahead: ['역전!', 'ahead'], lead: ['리드!', 'ahead'], tie: ['동점!', 'tie'], endk: ['삼진! 이닝 종료', 'endk'] }[a.flag];
     if (fl) out += `<g class="flban ${fl[1]}" style="animation-delay:${Math.max(0, an.end - 0.6).toFixed(2)}s"><rect x="${fl[1] === 'endk' ? 30 : 50}" y="${a.e === 'HR' ? 100 : 66}" width="${fl[1] === 'endk' ? 180 : 140}" height="36" rx="10"/><text x="120" y="${a.e === 'HR' ? 125 : 91}" text-anchor="middle">${fl[0]}</text></g>`;
-    a.end = an.end; a.castKey = cs.key; a.rev = a.e === 'K' ? an.tC + 0.1 : Math.min(T, an.end - 0.3); a.t0 = performance.now();   /* 화면에서 결과가 드러나는 순간(타구 처리·삼진 콜) */
+    a.end = an.end; a.castKey = cs.key; a.preAt = cs.preAt || []; a.seqRef = sq; a.rev = a.e === 'K' ? an.tC + 0.1 : Math.min(T, an.end - 0.3); a.t0 = performance.now();   /* 화면에서 결과가 드러나는 순간(타구 처리·삼진 콜) */
     return { svg: `<g class="anim${a.e === 'HR' || a.runs > 0 ? ' cheer' : ''}" style="--late:${an.end.toFixed(2)}s">${out}</g>`, end: an.end, key: cs.key };
   }
   function fieldHtml(g, adv) {
@@ -2608,7 +2609,7 @@
       <div class="pgrid">${scene}${zoneSvg(shown, sd)}<ol class="plist">${shown.map(p => `<li class="${p.res === 'ball' || p.res === 'hbp' ? 'zb' : p.res === 'look' || p.res === 'whiff' ? 'zs' : p.res === 'foul' ? 'zf' : 'zp'}"><span class="pn">${p.n}</span><span class="pk">${PKIND[p.kind] || ''}</span><b>${esc(lab(p))}</b><span class="pc">${p.b}-${p.s}</span></li>`).join('')}</ol></div>
       <div class="small muted">⚠ 볼카운트·구종·코스는 엔진이 정한 타석 결과에 맞춘 연출입니다(투구 수 기록에 들어가지 않음).</div></div>`;
   }
-  function pendFlush() { const lv = ui.live; if (!lv || !lv.pend) return; const p = lv.pend; lv.pend = null; lv.anim = p.anim; }
+  function pendFlush() { const lv = ui.live; if (!lv || !lv.pend) return; const p = lv.pend; lv.pend = null; lv.anim = p.anim; if (lv.anim) lv.anim.noPre = true; }   /* 투구 단위로 이미 공을 다 봤으면 결과 장면만 */
   function pendHtml() { const lv = ui.live, p = lv.pend; return p.snap.replace('<!--PITCHPANEL-->', pitchPanel(p, true)).replace('<!--PITCHSKIP-->', '<button data-act="livePitchSkip">결과 보기 ⏭</button>').replace('class="lvwrap', 'class="lvwrap pend'); }
   /* 마지막 타석의 투구 순서(같은 타석은 같은 순서) */
   function lastSeq(g) { const lv = ui.live; for (let i = g.log.length - 1; i >= 0; i--) { const x = g.log[i]; if (x.k !== 'PA') continue; if (!lv.seqC || lv.seqC.pa !== x) lv.seqC = mkSeq(g, x, i); return lv.seqC; } return null; }
