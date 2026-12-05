@@ -1052,3 +1052,4 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   .lvc .lvf { padding-bottom: 6px; }
 }
 .lvc .livedock .r button { white-space: nowrap; padding-left: 4px; padding-right: 4px; }
+.hold > .hold-o { pointer-events: none; }   /* 바뀌기 전 내용(이전 상태)은 눌러도 동작하지 않게 */
