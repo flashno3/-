@@ -208,8 +208,8 @@ details.card > summary { cursor: pointer; font-family: var(--font-display); font
 .tabs.sub { margin-bottom: 4px; }
 @media (max-width: 560px) { .top .info .muted:nth-child(3) { display: none; } .tabs.sub button { padding: 8px 10px; } }
 
-/* 휴대폰: 넘치는 표를 카드형 행으로 */
-@media (max-width: 560px) {
+/* 넘치는 표를 카드형 행으로(휴대폰·태블릿 공통, 넘칠 때만 붙는 클래스) */
+@media all {
   .rt, .rt tbody { display: block; width: 100%; }
   .rt thead { display: none; }
   .rt tr { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 12px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
@@ -995,3 +995,14 @@ body:has(.osheet) .lvwrap { padding-bottom: var(--osh, 48svh); }
 .duel .dfoot { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } .duel .dfoot > button { flex: 1; }
 .duel .dhelp { font-size: 12px; color: var(--muted); } .duel .dhelp summary { cursor: pointer; padding: 6px 4px; } .duel .dfoot .dhelp { flex: none; } .duel .dfoot .dhelp[open] { flex-basis: 100%; }
 .duel .drow button.big { min-height: 50px; }
+
+/* 넘치는 표 1단계: 촘촘하게(글자·여백 축소, 긴 글 줄바꿈) · 3단계: 이름 칸 고정 */
+table.tfit { font-size: 12.5px; } .tfit th, .tfit td { padding: 5px 5px; } .tfit th { font-size: 11.5px; }
+.tfit td:not(.n):not(:first-child) { white-space: normal; word-break: keep-all; } .tfit .chip { font-size: 11px; padding: 1px 6px; }
+.tfit td .sub, .tfit td .small { white-space: normal; }
+.tstick .sk { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--line); }
+.tstick thead .sk { z-index: 2; }
+.tstick tr.me .sk, .tstick tr.sel .sk { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface); }
+table.tdense { font-size: 11.5px; } .tdense th, .tdense td { padding: 4px 3px; } .tdense th { font-size: 10.5px; } .tdense .chip { font-size: 10px; padding: 0 4px; }
+.rt.tdense { font-size: 12.5px; }
+table.tdense2 { font-size: 11px; } .tdense2 th, .tdense2 td { padding: 3px 2px; } .tdense2 th { font-size: 10px; }

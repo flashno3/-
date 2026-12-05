@@ -1175,7 +1175,7 @@
   function foreignSub(p) {
     const e = L.fEst(p); if (e.exact) return subHtml(p); const rp = L.fReport(p), sc = L.scouts();
     const btns = sc.map(s => { const done = p.fsc && p.fsc.by[s.id] && p.fsc.by[s.id].n >= 1; return `<button class="sm" data-act="scoutFor" data-a="${p.id}:${s.id}" ${done ? 'disabled' : ''} title="${esc(s.name)} 해외 ${s.abroad === undefined ? 45 : s.abroad} · 조사비 ${L.scoutProbeCost()}억">${esc(s.name)}${done ? ' ✓' : ''}</button>`; }).join(' ');
-    return `<div class="small muted">KBO 기록이 없는 선수라 능력이 불확실합니다(조사 ${e.n}회 · 확신도 ${e.conf}).</div>${rp ? `<span class="sub">${Object.entries(rp.sub).map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join('')}</span><div class="small muted">세부 능력 ±${rp.sd}</div>` : ''}${sc.length ? `<div class="chips wrap" style="margin-top:4px">${btns}</div>` : '<div class="small muted">스카우트를 고용하면 조사할 수 있습니다(운영 ▸ 스카우팅).</div>'}`;
+    return `<div class="small muted">KBO 기록 없음 — 능력 불확실(조사 ${e.n}회 · 확신도 ${e.conf})</div>${rp ? `<span class="sub">${Object.entries(rp.sub).map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join('')}</span><div class="small muted">세부 능력 ±${rp.sd}</div>` : ''}${sc.length ? `<div class="chips wrap" style="margin-top:4px">${btns}</div>` : '<div class="small muted">스카우트를 고용하면 조사할 수 있습니다(운영 ▸ 스카우팅).</div>'}`;
   }
   function subCard() {   // 부상 대체 외국인(정규시즌 · 일반 외국인·아시아쿼터 · 6주 이상 부상)
     const S = L.S, el = L.subEligible(), subs = L.subList(), sw = L.fSwapInfo(), dl = L.postDeadline();
@@ -2936,15 +2936,24 @@
   }
   /* ---------------- 렌더 ---------------- */
   /* 휴대폰(≤560px)에서 가로로 넘치는 표는 행을 카드처럼 쌓아 보여준다(좌우 스크롤 제거). 열 이름은 셀 앞에 라벨로 붙는다 */
+  /* 넘치는 표를 한 화면에: ① 글자·여백을 줄이고 긴 글은 줄바꿈 → ② 그래도 넘치면 카드형 행(칸이 적은 표) → ③ 숫자 칸이 아주 많은 기록표·로스터는 이름 칸을 왼쪽에 고정 */
   function stackTables(root) {
-    if (!window.matchMedia || !window.matchMedia('(max-width: 560px)').matches) return;
-    root.querySelectorAll('.tablewrap').forEach(w => {
-      const t = w.querySelector('table'); if (!t || t.classList.contains('rost') || t.classList.contains('rec') || t.classList.contains('car') || w.scrollWidth <= w.clientWidth + 2) return;   // 로스터 표는 카드형으로 바꾸지 않고(행 높이가 제각각이 됨) 항상 한 줄 행을 유지한다
-      const heads = Array.from(t.querySelectorAll('thead th')).map(th => th.textContent.trim()); t.classList.add('rt');
+    if (!root || !root.querySelectorAll) return;
+    const over = w => w.scrollWidth > w.clientWidth + 2, ws = [...root.querySelectorAll('.tablewrap')].filter(w => w.clientWidth && w.querySelector('table') && !w.querySelector('table.rt'));
+    const o1 = ws.filter(over); if (!o1.length) return;
+    o1.forEach(w => w.querySelector('table').classList.add('tfit'));
+    let o2 = o1.filter(over); o2.forEach(w => w.querySelector('table').classList.add('tdense')); o2 = o2.filter(over); const stick = [];   /* ② 조금 넘치면 한 단계 더 촘촘하게 */
+    for (const w of o2) {
+      const t = w.querySelector('table'), heads = Array.from(t.querySelectorAll('thead th')).map(th => th.textContent.trim());
+      if (t.classList.contains('rost') || t.classList.contains('rec') || t.classList.contains('car') || heads.length >= 15 || !heads.length) { t.classList.add('tdense2'); if (over(w)) stick.push(t); else t.classList.add('tfitok'); continue; }   // 로스터·기록표는 행을 한 줄로 유지(카드로 바꾸면 행 높이가 제각각)
+      t.classList.add('rt');
       t.querySelectorAll('tbody tr').forEach(tr => Array.from(tr.children).forEach((td, i) => { if (heads[i] && td.tagName === 'TD' && !td.getAttribute('colspan')) td.dataset.l = heads[i]; }));
-    });
+    }
     layoutStacked(root);
+    stick.forEach(t => { t.classList.add('tstick'); const r0 = t.querySelector('thead tr') || t.querySelector('tr'); if (!r0) return; const c0 = r0.children[0], two = !!(c0 && c0.textContent.trim().length <= 1 && r0.children[1]), w0 = c0 ? c0.offsetWidth : 0;   // 「#」 순위 칸이 앞에 있으면 이름 칸까지 고정
+      t.querySelectorAll('tr').forEach(tr => { const a = tr.children[0], b = tr.children[1]; if (!a || a.getAttribute('colspan')) return; a.classList.add('sk'); if (two && b) { b.classList.add('sk'); b.style.left = w0 + 'px'; } }); });
   }
+  if (typeof document !== 'undefined') document.addEventListener('toggle', e => { if (e.target && e.target.open) stackTables(e.target); }, true);   /* 접힌 칸을 펼칠 때도 맞춘다 */
   /* 카드형 표 배치: 칸마다 실제 내용 폭(항목명+값)을 재서 짧으면 「항목명 …… 값」 한 줄(2~3열), 길면 행 전체 폭(항목명 위·내용 아래).
      읽기 1회(측정) → 쓰기 1회(배치)로 나눠 레이아웃 재계산을 최소화한다 */
   function layoutStacked(root) {
@@ -2957,7 +2966,7 @@
       const cols = p90 + GAP <= W / 3 ? 3 : 2, cw = (W - GAP * (cols - 1)) / cols; t.style.setProperty('--rtc', cols);
       for (const [td, w] of cells) td.classList.toggle('wide', w > cw), td.classList.toggle('kv', w <= cw);
       t.querySelectorAll('tbody tr').forEach(tr => { const f = tr.firstElementChild, n = f && f.nextElementSibling;   // 순위처럼 짧은 첫 칸(3자 이하)은 다음 칸 앞에 붙여 보여 준다(칸 하나를 통째로 쓰면 이름이 오른쪽으로 밀림)
-        if (f && n && f.tagName === 'TD' && n.tagName === 'TD' && !f.getAttribute('colspan') && !n.querySelector('.rkn') && f.textContent.trim() && f.textContent.trim().length <= 3 && !f.querySelector('img, svg, button, input, select')) {
+        if (f && n && f.tagName === 'TD' && n.tagName === 'TD' && !f.getAttribute('colspan') && !n.querySelector('.rkn') && /^[#\d]\S{0,2}$/.test(f.textContent.trim()) && !f.querySelector('img, svg, button, input, select')) {
           const sp = document.createElement('b'); sp.className = 'rkn'; sp.textContent = f.textContent.trim(); n.prepend(sp); f.classList.add('rkh'); n.classList.remove('kv'); n.classList.add('rkc'); } });
     }
   }
