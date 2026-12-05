@@ -959,3 +959,15 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
 .hold-n { visibility: hidden; animation: holdin .3s ease-out var(--hd, 0s) forwards; }
 @keyframes holdout { to { visibility: hidden; opacity: 0; } }
 @keyframes holdin { from { visibility: visible; opacity: 0; } to { visibility: visible; opacity: 1; } }
+
+/* 휴대폰 작전 서랍(시안 2): 배경을 가리지 않는 아래쪽 패널, 연 채로 진행 */
+.osheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; height: var(--osh, 48svh); display: flex; flex-direction: column; background: var(--surface); border-top: 3px solid var(--tp); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px rgba(0,0,0,.35); }
+.osheet .osb { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 6px max(10px, env(safe-area-inset-right, 0px)) 4px max(10px, env(safe-area-inset-left, 0px)); }
+.osheet .osb .opanel { margin: 0; border: 0; padding: 4px 0; background: none; }
+.osheet .osrec { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.osheet .osf { display: grid; grid-template-columns: 1fr 1.2fr 1.4fr; gap: 6px; padding: 6px max(10px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)); border-top: 1px solid var(--line); }
+.osheet .osf button { min-height: 46px; font-size: 15px; }
+.livedock .r2 .ophbtn { flex: 1; font-weight: 700; border-color: var(--tp); }
+body:has(.osheet) .oa.oo { display: none; }
+body:has(.osheet) .lvwrap { padding-bottom: var(--osh, 48svh); }
+@media (min-width: 1100px) { .osheet { display: none; } body:has(.osheet) .oa.oo { display: block; } body:has(.osheet) .lvwrap { padding-bottom: 0; } }
