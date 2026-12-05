@@ -971,3 +971,27 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
 body:has(.osheet) .oa.oo { display: none; }
 body:has(.osheet) .lvwrap { padding-bottom: var(--osh, 48svh); }
 @media (min-width: 1100px) { .osheet { display: none; } body:has(.osheet) .oa.oo { display: block; } body:has(.osheet) .lvwrap { padding-bottom: 0; } }
+
+/* 수 싸움 화면: 한 화면(휴대폰)에 들어가게 — 장면과 정보를 좌우로, 선택은 한 줄 3칸 */
+.sheet.duel { gap: 7px; padding-top: 12px; padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)); }
+.duel .dhead { font-size: 17px; line-height: 1.25; }
+.duel .dstake { padding: 4px 10px; }
+.duel .dvs { gap: 6px; } .duel .dvs .vs { font-size: 15px; }
+.duel .dpl { padding: 5px 8px; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; } .duel .dpl .nm { font-size: 15px; order: 1; } .duel .dpl > .small { font-size: 12px; } .duel .dpl > .small:first-child { width: 100%; }
+.duel .dpl > .small:last-child:not(:first-child) { order: 2; }
+.duel .dmid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 10px; align-items: start; } .duel .dmid.noscene { grid-template-columns: minmax(0, 1fr); }
+.duel .dmid .pwrap { width: 100%; }
+.duel .dside { display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.35; }
+.duel .dcnt { display: flex; align-items: center; justify-content: space-between; } .duel .dround { font-family: var(--font-display); font-weight: 700; color: var(--muted); }
+.duel .dlast { padding: 5px 8px; font-size: 13px; } .duel .dlast .small { font-size: 12px; }
+.duel .dtags { font-size: 12px; gap: 4px; } .duel .dtags .chip { font-size: 12px; padding: 1px 6px; white-space: normal; }
+.duel .dmine { font-size: 12px; }
+.duel .dres { font-size: 15px; line-height: 1.35; }
+.duel .dwp { display: flex; flex-direction: column; gap: 0; } .duel .dwp b { font-size: 18px; }
+.duel .dlog { padding-left: 0; list-style: none; font-size: 12px; } .duel .dlog li { padding: 1px 0; }
+.duel .dpick { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.duel .dpick button { min-height: 0; padding: 8px 7px; gap: 2px; } .duel .dpick button b { font-size: 14px; } .duel .dpick button .small { font-size: 11.5px; line-height: 1.3; }
+@media (max-width: 520px) { .duel .dpick { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.duel .dfoot { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } .duel .dfoot > button { flex: 1; }
+.duel .dhelp { font-size: 12px; color: var(--muted); } .duel .dhelp summary { cursor: pointer; padding: 6px 4px; } .duel .dfoot .dhelp { flex: none; } .duel .dfoot .dhelp[open] { flex-basis: 100%; }
+.duel .drow button.big { min-height: 50px; }
