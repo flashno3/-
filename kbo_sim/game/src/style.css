@@ -952,3 +952,10 @@ body:has(.ogrid) .lastplay { border-radius: 4px; }
   .livedock .r2 button, .livedock .r2 .unitseg button { min-height: 32px; font-size: 12.5px; }
   .livedock .r + .r { margin-top: 5px; }
 }
+
+/* 결과 숨김: 경기 화면 연출이 결과를 보여 줄 때(--hd)까지 이전 내용, 그 뒤 새 내용 */
+.hold { display: grid; } .hold > .hold-o, .hold > .hold-n { grid-area: 1 / 1; min-width: 0; }
+.hold-o { animation: holdout .01s linear var(--hd, 0s) forwards; }
+.hold-n { visibility: hidden; animation: holdin .3s ease-out var(--hd, 0s) forwards; }
+@keyframes holdout { to { visibility: hidden; opacity: 0; } }
+@keyframes holdin { from { visibility: visible; opacity: 0; } to { visibility: visible; opacity: 1; } }
