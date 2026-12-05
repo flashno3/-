@@ -512,7 +512,7 @@
   function setZ(ctx, k, v, W, H) { const z = ZM.z, cx = W / 2, cy = H / 2; ctx.setTransform(k * z, 0, 0, k * z, (-v.x * k - cx) * z + cx + ZM.dx * W, (-v.y * k - cy) * z + cy + ZM.dy * H); }
   function draw(sc, cv, el) {
     const ctx = cv.getContext('2d'); if (!ctx) return true; const v = VIEW[sc.view], W = cv.width, H = cv.height, k = W / v.w;
-    GLS = !NOGL && !(typeof self !== 'undefined' && self.KBO_NOGL) && typeof KBOBody !== 'undefined' && KBOBody.available() ? { W, H: Math.max(1, Math.round(v.h * k)), v, k, day: !!sc.spec.day, cm: null, dmax: 0 } : null;
+    GLS = (!NOGL || sc.view === 'pitch') && !(typeof self !== 'undefined' && self.KBO_NOGL) && typeof KBOBody !== 'undefined' && KBOBody.available() ? { W, H: Math.max(1, Math.round(v.h * k)), v, k, day: !!sc.spec.day, cm: null, dmax: 0 } : null;
     ZM = { z: 1, dx: 0, dy: 0 }; ctx.setTransform(k, 0, 0, k, -v.x * k, -v.y * k); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const day = !!sc.spec.day, out = []; let done = false;
     if (sc.view === 'pitch') {
@@ -537,21 +537,23 @@
     GLS = null; return done;
   }
   /* 적응형 화질: 프레임이 자주 밀리는 기기(느린 휴대폰)에서는 캔버스 해상도를 낮추고, 그래도 느리면 3D 몸을 끄고 2D 그림으로 그린다 */
-  let QMAX = 2, ema = 16.7, lastF = 0;
-  function size(cv) { const r = cv.getBoundingClientRect(); if (!r.width) return false; const dpr = Math.min(QMAX, (typeof devicePixelRatio !== 'undefined' && devicePixelRatio) || 1), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } return true; }
+  /* 화면을 다시 만든 직후(mount)의 프레임은 재지 않고, 다시 부드러워지면 화질을 되돌린다. 가까이 비추는 투구 화면(작은 캔버스)은 항상 3D·높은 해상도 */
+  let QMAX = 2, ema = 16.7, lastF = 0, good = 0, glTry = 0, upTry = 0;
+  function size(cv, pv) { const r = cv.getBoundingClientRect(); if (!r.width) return false; const dpr = Math.min(pv ? Math.max(QMAX, 1.75) : QMAX, (typeof devicePixelRatio !== 'undefined' && devicePixelRatio) || 1), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } return true; }
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  function resizeAll() { for (const sc of scenes.values()) if (sc.cv && sc.cv.isConnected) size(sc.cv, sc.view === 'pitch'); }
   function frame() {
-    raf = 0; let more = false; const tn = now(); if (lastF && tn - lastF < 200) { ema = ema * .9 + (tn - lastF) * .1; if (ema > 24 && QMAX > 1) { QMAX = Math.max(1, QMAX - .5); ema = 16.7; for (const sc of scenes.values()) if (sc.cv && sc.cv.isConnected) size(sc.cv); } else if (ema > 26 && QMAX <= 1 && !NOGL) { NOGL = true; ema = 16.7; } } lastF = tn;
+    raf = 0; let more = false; const tn = now(); if (lastF && tn - lastF < 120) { ema = ema * .9 + (tn - lastF) * .1; if (ema > 24 && QMAX > 1) { QMAX = Math.max(1, QMAX - .5); ema = 16.7; good = 0; resizeAll(); } else if (ema > 26 && QMAX <= 1 && !NOGL) { NOGL = true; ema = 16.7; good = 0; } else if (ema < 18.5) { if (++good > 150) { good = 0; if (NOGL && glTry < 2) { NOGL = false; glTry++; ema = 16.7; } else if (!NOGL && QMAX < 2 && upTry < 3) { QMAX = Math.min(2, QMAX + .5); upTry++; ema = 16.7; resizeAll(); } } } } lastF = tn;
     for (const sc of scenes.values()) { if (!sc.cv || !sc.cv.isConnected || sc.fin) continue; const el = reduce() ? 1e9 : (now() - sc.t0) / 1000; if (draw(sc, sc.cv, el)) sc.fin = true; else more = true; }
     if (more) raf = requestAnimationFrame(frame); else lastF = 0;
   }
   function mount(root) {
     if (!root || !root.querySelectorAll) return; let any = false;
     root.querySelectorAll('canvas.kcast').forEach(cv => {
-      const sc = scenes.get(cv.dataset.cast); if (!sc || !size(cv)) return; if (sc.t0 === null) sc.t0 = now(); sc.cv = cv; sc.fin = false;
+      const sc = scenes.get(cv.dataset.cast); if (!sc || !size(cv, sc.view === 'pitch')) return; if (sc.t0 === null) sc.t0 = now(); sc.cv = cv; sc.fin = false;
       const el = reduce() ? 1e9 : (now() - sc.t0) / 1000; if (draw(sc, cv, el)) sc.fin = true; else any = true;
     });
-    if (any && !raf && typeof requestAnimationFrame !== 'undefined') raf = requestAnimationFrame(frame);
+    lastF = 0; if (any && !raf && typeof requestAnimationFrame !== 'undefined') raf = requestAnimationFrame(frame);
   }
   /* 공개: 한 타석 연출. 반환 { key, s(게임 시각 → 화면 초), end(화면 초) } */
   function field(spec) { const B = fieldBuild(spec), key = add({ view: 'field', spec, B, t0: null }); return { key, s: B.s, end: B.end, inPlay: B.inPlay }; }
