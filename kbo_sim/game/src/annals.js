@@ -18,7 +18,7 @@
   proto._annalVerdict = function (e, prev) {
     const d = e.pre ? e.pre - e.rank : 0, mvp = e.mvp ? `${e.mvp.name}(WAR ${e.mvp.war})` : null;
     let s;
-    if (e.ps === '한국시리즈 우승') s = d >= 3 ? `전력 ${e.pre}위 예상을 뒤집고 정상에 오른 기적의 시즌` : prev && prev.ps === '한국시리즈 우승' ? '2년 연속 정상 — 왕좌를 지켜낸 시즌' : '마침내 정상 — 우승으로 끝난 시즌';
+    if (e.ps === '한국시리즈 우승') s = d >= 3 ? `전력 ${e.pre}위 예상을 뒤집고 정상에 오른 기적의 시즌` : this.titleStreak && this.titleStreak(e.team, e.y, true) >= 2 ? `${this.streakText(e.team, e.y, this.titleStreak(e.team, e.y, true))}` : prev && prev.ps === '한국시리즈 우승' ? '2년 연속 정상 — 왕좌를 지켜낸 시즌' : '마침내 정상 — 우승으로 끝난 시즌';
     else if (e.ps === '한국시리즈 준우승') s = '마지막 한 걸음이 모자랐던 준우승';
     else if (e.ps) s = d >= 3 ? `예상(${e.pre}위)을 뒤엎은 돌풍의 가을야구` : prev && !prev.ps ? '다시 가을로 돌아온 시즌' : '가을야구 진출, 숙제를 남긴 시즌';
     else if (e.rank >= 8) s = d <= -3 ? `전력 ${e.pre}위 기대에 크게 못 미친 시즌` : prev && prev.rank >= 8 ? '긴 겨울이 이어진 시즌' : '바닥을 확인한 시즌';

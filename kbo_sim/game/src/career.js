@@ -53,7 +53,7 @@
   /* ---------------- 커리어 업적 ---------------- */
   const ACH = [
     ['post1', '첫 가을야구', '감독으로 처음 포스트시즌 진출'], ['title1', '첫 우승', '처음으로 한국시리즈 우승'], ['title3', '우승 3회', '한국시리즈 통산 3회 우승'],
-    ['dyn3', '왕조의 시작', '같은 구단에서 3년 연속 가을야구'], ['under', '언더독', '지난 시즌 8위 이하였던 구단으로 가을야구'], ['phoenix', '꼴찌에서 정상으로', '10위로 마친 구단을 맡아 우승'],
+    ['dyn3', '왕조의 시작', '같은 구단에서 3년 연속 가을야구'], ['rep2', '2연패', '같은 구단에서 한국시리즈 2년 연속 우승'], ['rep3', '왕조', '같은 구단에서 한국시리즈 3년 연속 우승'], ['recStreak', '전설의 왕조', 'KBO 최다 연속 우승 기록 경신(이전 최다 4연패: 해태·삼성)'], ['under', '언더독', '지난 시즌 8위 이하였던 구단으로 가을야구'], ['phoenix', '꼴찌에서 정상으로', '10위로 마친 구단을 맡아 우승'],
     ['mvpHome', '내가 키운 MVP', '우리 구단이 뽑은 선수가 MVP'], ['rkHome', '내가 키운 신인왕', '우리 구단이 뽑은 선수가 신인왕'],
     ['w100', '통산 100승', '감독 통산 100승'], ['w300', '통산 300승', '감독 통산 300승'], ['w500', '통산 500승', '감독 통산 500승'],
     ['s10', '10년 감독', '감독 10시즌'], ['twoClubs', '두 구단의 우승', '서로 다른 두 구단에서 우승'], ['legend', '전설을 만든 감독', '내가 맡은 구단 선수의 영구결번'], ['plan', '약속을 지킨 감독', '장기 계획 달성']
@@ -64,6 +64,9 @@
     const add = id => { if (have.has(id)) return; have.add(id); const d = ACH.find(a => a[0] === id); (S.achv = S.achv || []).push({ id, y: S.year, label: d[1] }); got.push(d[1]); };
     if (sz.some(x => x.rank <= 5)) add('post1'); const titles = sz.filter(x => x.champ); if (titles.length) add('title1'); if (titles.length >= 3) add('title3');
     if (new Set(titles.map(x => x.t).filter(Boolean)).size >= 2) add('twoClubs');
+    { let run = 0, best = 0; for (let i = 0; i < titles.length; i++) { run = i && titles[i].t && titles[i].t === titles[i - 1].t && titles[i].y === titles[i - 1].y + 1 ? run + 1 : 1; best = Math.max(best, run);
+        if (run >= 2) { const x = titles[i], k = this.titleStreak ? this.titleStreak(x.t, x.y) : run, R = this.streakRecord ? this.streakRecord(x.y - k + 1) : { n: 4 }; if (k > R.n) add('recStreak'); } }
+      if (best >= 2) add('rep2'); if (best >= 3) add('rep3'); }
     for (let i = 2; i < sz.length; i++) if ([sz[i - 2], sz[i - 1], sz[i]].every(x => x.rank <= 5 && x.t && x.t === sz[i].t) && sz[i - 1].y === sz[i].y - 1 && sz[i - 2].y === sz[i].y - 2) add('dyn3');
     const H = S.history || []; for (const x of sz) { if (!x.t) continue; const prev = H.find(h => h.year === x.y - 1), pRank = prev ? (prev.ranks ? prev.ranks[x.t] : prev.userTeam === x.t ? prev.userRank : null) : null; if (x.rank <= 5 && pRank && pRank >= 8) add('under'); }
     for (const x of titles) { if (!x.t) continue; const tenth = H.some(h => h.year < x.y && h.userTeam === x.t && h.userRank === 10) || (S.takeRank && S.takeRank[x.t] === 10); if (tenth) add('phoenix'); }

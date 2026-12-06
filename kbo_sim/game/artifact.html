@@ -5018,16 +5018,41 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
     const rank = 1 + all.filter(x => x[1] > ys.length).length, ref = S.phase === 'offseason' ? S.year : S.year - 1, last = ys.length ? ys[ys.length - 1] : null;
     return { t, c, titles: ys, count: ys.length, rank, last, gap: last === null ? null : Math.max(0, ref - last), ref, ret: c.ret.slice(), gameTitles: sumTitles(this, t).game };
   };
+  /* ---- 연속 우승(N연패)·왕조: 1층 우승 연도 + 게임 우승으로만 계산 ----
+   *  titleStreak(t, y, won): y년(won이면 y년도 우승으로 보고)까지 이어진 연속 우승 수
+   *  streakRecord(y): y년 이전까지의 KBO 최다 연속 우승과 보유 구단(데이터: 해태 1986~1989 · 삼성 2011~2014 4연패) */
+  const eraName = (t, y) => { const c = CLUBS[t]; if (!c) return t; let nm = c.lineage[0][1]; for (const [y0, n] of c.lineage) if (y0 <= y) nm = n; return nm.split(' ')[0]; };
+  proto.clubEraName = function (t, y) { return eraName(t, y); };
+  proto.titleStreak = function (t, y, won) { const ys = new Set(this.clubTitleYears(t)); if (won) ys.add(y); let n = 0; while (ys.has(y - n)) n++; return n; };
+  proto.streakRecord = function (y) {
+    let best = 0, hold = [];
+    for (const t of TEAMS) { const ys = this.clubTitleYears(t).filter(v => y === undefined || v < y); let run = 0, prev = null, from = null;
+      for (const v of ys) { if (prev !== null && v === prev + 1) run++; else { run = 1; from = v; } prev = v;
+        if (run > best) { best = run; hold = [{ t, from, to: v }]; } else if (run === best) { hold = hold.filter(h => !(h.t === t && h.from === from)).concat([{ t, from, to: v }]); } } }
+    return { n: best, holders: hold.map(h => ({ t: h.t, from: h.from, to: h.to, name: eraName(h.t, h.from) })) };
+  };
+  /* N연패 한 줄(뉴스·연감·구단 이야기 공용) — n은 이번 우승까지 연속 횟수 */
+  proto.streakText = function (t, y, n) {
+    if (n < 2) return ''; const R = this.streakRecord(y - n + 1), hs = R.holders.filter(h => !(h.t === t && h.to >= y - n + 1)).map(h => `${h.name} ${h.from}~${h.to}`).join(' · ');
+    if (n === 2) return '2연패 — 왕좌를 지켜냈습니다';
+    if (n < R.n) return `${n}연패 — 왕조의 반열에 올랐습니다. KBO 최다 ${R.n}연패${hs ? `(${hs})` : ''}까지 ${R.n - n}걸음`;
+    if (n === R.n) return `${n}연패 — KBO 최다 연속 우승 타이${hs ? `(${hs}와 나란히)` : ''}`;
+    if (n === R.n + 1) return `${n}연패 — KBO 역사상 처음 가는 길, 최다 연속 우승 신기록(종전 ${R.n}연패${hs ? ` ${hs}` : ''})`;
+    return `${n}연패 — 스스로 다시 쓰는 KBO 최다 연속 우승 기록(이 우승 행진 전까지 최다 ${R.n}연패${hs ? ` ${hs}` : ''})`;
+  };
   /* 2층: 역사에서 만들어지는 문구(사실 주장은 1층 데이터와 게임 기록으로만 구성) */
   proto.clubNarrative = function (t) {
     const P = this.clubProfile(t); if (!P) return []; const c = P.c, out = [];
     if (!P.count) out.push(`창단 이래 한국시리즈 우승이 없습니다${c.runner.length ? ` (준우승 ${c.runner.length}회: ${c.runner.join('·')}년)` : ''}. 첫 우승이 구단의 숙원입니다.`);
-    else if (P.gap === 0) out.push(`${P.last}년 우승 — 디펜딩 챔피언입니다. 통산 ${P.count}회, 타이틀 방어에 대한 기대가 큽니다.`);
+    else if (P.gap === 0) { const k = this.titleStreak(t, P.last); out.push(k >= 2 ? `${P.last - k + 1}~${P.last}년 ${k}년 연속 우승 — ${this.streakText(t, P.last, k).replace(/^\d+연패 — /, '')}. 통산 ${P.count}회, 이제 ${k + 1}연패에 도전합니다.` : `${P.last}년 우승 — 디펜딩 챔피언입니다. 통산 ${P.count}회, 타이틀 방어에 대한 기대가 큽니다.`); }
     else if (P.gap <= 3) out.push(`${P.last}년 우승 이후 ${P.gap}년. 통산 ${P.count}회로 정상 탈환을 노릴 시점입니다.`);
     else if (P.gap < 10) out.push(`마지막 우승은 ${P.last}년 — ${P.gap}년째 정상에서 멀어져 있습니다(통산 ${P.count}회).`);
     else out.push(`마지막 우승은 ${P.last}년 — ${P.gap}년째 우승 갈증입니다(통산 ${P.count}회). 팬들의 인내가 한계에 가깝습니다.`);
     if (P.count && P.rank <= 3) out.push(`통산 우승 ${P.rank === 1 ? '리그 최다' : '리그 ' + P.rank + '위'} — ${c.founded < 1990 ? '명문의' : '구단 역사의'} 무게가 따릅니다.`);
     if (P.ret.length) out.push(`영구결번 ${P.ret.length}명: ${P.ret.map(r => `${r[1]}(${r[0]}번)`).join(' · ')}.`);
+    { const ys = P.titles; let best = null, run = 0, from = null; for (let i = 0; i < ys.length; i++) { if (i && ys[i] === ys[i - 1] + 1) run++; else { run = 1; from = ys[i]; } if (run >= 3 && (!best || run >= best.n)) best = { n: run, from, to: ys[i] }; }
+      if (best && !(P.gap === 0 && best.to === P.last)) out.push(`구단 역사의 왕조: ${best.from}~${best.to}년 ${best.n}연패${best.to >= 2027 ? '(이 게임에서 쓴 역사)' : ''}.`);
+      const R = this.streakRecord(), mine = R.holders.find(h => h.t === t); if (mine && R.n >= 4) out.push(`KBO 최다 연속 우승(${R.n}연패) 보유 구단 — ${mine.from}~${mine.to}년${R.holders.length > 1 ? `(${R.holders.filter(h => h !== mine).map(h => `${h.name} ${h.from}~${h.to}`).join(' · ')}와 공동)` : ''}.`); }
     if (P.gameTitles.length) out.push(`이 게임에서 만든 우승 ${P.gameTitles.length}회(${P.gameTitles.join('·')}년)가 구단 역사에 이어졌습니다.`);
     return out;
   };
@@ -5035,7 +5060,7 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   proto.clubGoalNote = function (t) {
     const P = this.clubProfile(t); if (!P) return '';
     if (!P.count) return '창단 첫 우승을 바라는 팬들의 기대가 이사회에도 전해집니다.';
-    if (P.gap === 0) return '디펜딩 챔피언 — 이사회는 정상 방어를 기대합니다.';
+    if (P.gap === 0) { const k = this.titleStreak(t, P.last), R = this.streakRecord(P.last + 1); return k >= 2 ? `${k}연패 중 — 이사회와 팬은 ${k + 1}연패${k + 1 > R.n ? '(KBO 최다 기록 경신)' : k + 1 === R.n ? '(KBO 최다 타이)' : ''}를 기대합니다.` : '디펜딩 챔피언 — 이사회는 정상 방어를 기대합니다.'; }
     if (P.gap >= 10) return `${P.gap}년 우승 갈증 — 이사회와 팬 모두 결과를 원합니다.`;
     if (P.gap <= 3) return '최근 정상을 경험한 구단 — 가을야구는 기본, 한국시리즈를 바랍니다.';
     return P.c.founded < 1990 ? '명문의 자존심이 걸린 시즌 — 이사회는 가을야구 복귀를 기대합니다.' : '구단의 도약이 걸린 시즌 — 이사회는 가을야구 진출을 기대합니다.';
@@ -6577,7 +6602,7 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   proto._card = function (p, title, rarity, line) { const S = this.S; S.cardSeq = (S.cardSeq || 0) + 1; const c = { id: S.cardSeq, pid: p.id, ko: p.ko, team: p.team in S.teams ? p.team : S.userTeam, y: S.year, title, rarity, line, pos: p.type === 'P' ? (p.role === 'SP' ? '선발' : '구원') : p.pos, age: p.age }; (S.cards = S.cards || []).push(c); return c; };
   proto._seasonMoments = function (aw) {
     const S = this.S, t = S.userTeam, out = [], st = S.stats || { bat: {}, pit: {} };
-    if (S.post && S.post.champion === t) { const me = this.standings().find(x => x.team === t); const best = this.players(t).filter(p => !p.foreign || true).sort((a, b) => this.war(b) - this.war(a))[0]; this._front('champ', { head: `${KO0[t]}, ${S.year} 한국시리즈 우승!`, sub: `정규시즌 ${me.w}승 ${me.l}패${me.d ? ' ' + me.d + '무' : ''} · ${me.rank}위`, pid: best ? best.id : null, facts: [`상대 ${KO0[S.post.runnerUp] || S.post.runnerUp}`, best ? `팀 최고 WAR ${best.ko} ${this.war(best).toFixed(1)}` : ''] }); }
+    if (S.post && S.post.champion === t) { const me = this.standings().find(x => x.team === t); const best = this.players(t).filter(p => !p.foreign || true).sort((a, b) => this.war(b) - this.war(a))[0]; const k = this.titleStreak ? this.titleStreak(t, S.year, true) : 1; if (k >= 2 && this.story) this.story('dynasty', `${S.year} 한국시리즈 ${this.streakText(t, S.year, k)}`, 3); this._front('champ', { head: k >= 2 ? `${KO0[t]}, 한국시리즈 ${k}연패!${k >= 3 ? ' 왕조의 시대' : ''}` : `${KO0[t]}, ${S.year} 한국시리즈 우승!`, sub: (k >= 2 ? this.streakText(t, S.year, k) + ' · ' : '') + `정규시즌 ${me.w}승 ${me.l}패${me.d ? ' ' + me.d + '무' : ''} · ${me.rank}위`, pid: best ? best.id : null, facts: [`상대 ${KO0[S.post.runnerUp] || S.post.runnerUp}`, best ? `팀 최고 WAR ${best.ko} ${this.war(best).toFixed(1)}` : ''] }); }
     for (const a of (aw || []).filter(x => x.team === t && S.players[x.id])) { const p = S.players[a.id], r = a.label === 'MVP' ? 'holo' : a.label === '신인왕' ? 'gold' : 'silver'; out.push(this._card(p, `${S.year} ${a.label}`, r, a.text || '')); }
     for (const p of this.players(t)) {
       if (p.type === 'B') { const b = st.bat[p.id]; if (!b || !b.PA) continue; const H = (b['1B'] || 0) + (b['2B'] || 0) + (b['3B'] || 0) + (b.HR || 0), AB = b.PA - (b.BB || 0) - (b.HBP || 0) - (b.SF || 0), avg = AB ? H / AB : 0, line = `${b.PA}타석 · 타율 ${avg.toFixed(3).replace(/^0/, '')} · ${b.HR || 0}홈런 · ${b.RBI || 0}타점`;
@@ -7125,7 +7150,7 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   wrap('_aiSwap', function (rec) { if (rec) this.lgNews('트레이드', `${KO0[rec.a]}·${KO0[rec.b]} 트레이드 — ${rec.pa.ko} ↔ ${rec.pb.ko}`, `${jo(KO0[rec.a], '이', '가')} ${rec.pa.ko}(${rec.pa.pos}·${rec.pa.age}세)${jo(rec.pa.ko, '을', '를').slice(rec.pa.ko.length)} 내주고 ${KO0[rec.b]}의 ${rec.pb.ko}(${rec.pb.pos}·${rec.pb.age}세)${jo(rec.pb.ko, '을', '를').slice(rec.pb.ko.length)} 받았습니다.`, { teams: [rec.a, rec.b], imp: 2 }); });
   wrap('executeTrade', function (ev, a) { if (ev && ev.ok) { const S = this.S, X = this._pkExec, nz = id => this._tiName ? this._tiName(id) : S.players[id].ko, give = (X ? X.give : a[1]).map(nz), get = (X ? X.get : a[2]).map(nz); this.lgNews('트레이드', `${KO0[S.userTeam]}·${KO0[a[0]]} 트레이드 — ${give.join('·')} ↔ ${get.join('·')}`, `${jo(KO0[S.userTeam], '이', '가')} ${jo(give.join(', '), '을', '를')} 내주고 ${KO0[a[0]]}의 ${jo(get.join(', '), '을', '를')} 영입했습니다.`, { teams: [S.userTeam, a[0]], imp: 2 }); } });
   wrap('_aiSign', function (ok, a) { if (!ok) return; const [t, p, per, y] = a; if (!p || this.war(p) < 1.5) return; this.lgNews('FA', `FA ${p.ko}, ${KO0[t]}행 — ${y}년 총 ${(per * y).toFixed(1)}억`, `${jo(p.ko, '이', '가')} ${jo(KO0[t], '과', '와')} ${y}년 총 ${(per * y).toFixed(1)}억 원에 계약했습니다.`, { teams: [t], pid: p.id, imp: per * y >= 50 ? 3 : 2 }); });
-  wrap('postRecord', function (ended) { const P = this.S.post; if (!ended || !P) return; if (P.done) this.lgNews('포스트시즌', `${KO0[P.champion]}, ${this.S.year} 한국시리즈 우승!`, `${jo(KO0[P.champion], '이', '가')} ${jo(KO0[P.runnerUp], '을', '를')} 꺾고 정상에 올랐습니다.`, { teams: [P.champion, P.runnerUp], imp: 3 });
+  wrap('postRecord', function (ended) { const P = this.S.post; if (!ended || !P) return; if (P.done) { const k = this.titleStreak ? this.titleStreak(P.champion, this.S.year, true) : 1, sx = k >= 2 ? this.streakText(P.champion, this.S.year, k) : ''; this.lgNews('포스트시즌', k >= 2 ? `${KO0[P.champion]}, 한국시리즈 ${k}연패!${k >= 3 ? ' 왕조' : ''}` : `${KO0[P.champion]}, ${this.S.year} 한국시리즈 우승!`, `${jo(KO0[P.champion], '이', '가')} ${jo(KO0[P.runnerUp], '을', '를')} 꺾고 정상에 올랐습니다.${sx ? ' ' + sx + '.' : ''}`, { teams: [P.champion, P.runnerUp], imp: 3 }); }
     else { const prev = P.rounds.filter(Boolean).filter(s => s.winner && s !== P.cur).slice(-1)[0]; if (prev) this.lgNews('포스트시즌', `${KO0[prev.winner]}, ${prev.name} 통과`, `${jo(KO0[prev.winner], '이', '가')} ${prev.name}에서 ${jo(KO0[prev.winner === prev.hi ? prev.lo : prev.hi], '을', '를')} 꺾고 ${P.cur.name}에 진출했습니다.`, { teams: [prev.hi, prev.lo], imp: 2 }); } });
   wrap('_intlRun', function (h) { if (!h) return; this.lgNews('국제대회', h.out ? `한국 야구, ${h.name} 본선 진출 실패` : `${h.name}: 한국 ${h.res || h.medal || h.place + '위'}`, h.out ? h.note : `${h.games.filter(g => g.ks > g.os).length}승 ${h.games.filter(g => g.ks < g.os).length}패${h.note ? ' · ' + h.note : ''}${h.exempt && h.exempt.length ? ` · 병역 특례 ${h.exempt.length}명` : ''}`, { imp: h.medal ? 3 : 2 }); });
   wrap('_clinchDay', function () { const S = this.S, C = S.clinch || {}; for (const t of TEAMS) { const k = this.postClinch ? this.postClinch(t) : null; const M = S.lgCl = S.lgCl && S.lgCl.y === S.year ? S.lgCl : { y: S.year, cl: {} }; if (!k || M.cl[t] === k) continue; M.cl[t] = k; if (k === 'in') this.lgNews('순위', `${KO0[t]}, 가을야구 확정`, `${jo(KO0[t], '이', '가')} 포스트시즌 진출을 확정했습니다.`, { teams: [t], imp: 2 }); else if (k === 'out') this.lgNews('순위', `${KO0[t]}, 가을야구 탈락 확정`, `${KO0[t]}의 포스트시즌 진출이 좌절됐습니다.`, { teams: [t], imp: 1 }); } });
@@ -9869,7 +9894,7 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   /* ---------------- 커리어 업적 ---------------- */
   const ACH = [
     ['post1', '첫 가을야구', '감독으로 처음 포스트시즌 진출'], ['title1', '첫 우승', '처음으로 한국시리즈 우승'], ['title3', '우승 3회', '한국시리즈 통산 3회 우승'],
-    ['dyn3', '왕조의 시작', '같은 구단에서 3년 연속 가을야구'], ['under', '언더독', '지난 시즌 8위 이하였던 구단으로 가을야구'], ['phoenix', '꼴찌에서 정상으로', '10위로 마친 구단을 맡아 우승'],
+    ['dyn3', '왕조의 시작', '같은 구단에서 3년 연속 가을야구'], ['rep2', '2연패', '같은 구단에서 한국시리즈 2년 연속 우승'], ['rep3', '왕조', '같은 구단에서 한국시리즈 3년 연속 우승'], ['recStreak', '전설의 왕조', 'KBO 최다 연속 우승 기록 경신(이전 최다 4연패: 해태·삼성)'], ['under', '언더독', '지난 시즌 8위 이하였던 구단으로 가을야구'], ['phoenix', '꼴찌에서 정상으로', '10위로 마친 구단을 맡아 우승'],
     ['mvpHome', '내가 키운 MVP', '우리 구단이 뽑은 선수가 MVP'], ['rkHome', '내가 키운 신인왕', '우리 구단이 뽑은 선수가 신인왕'],
     ['w100', '통산 100승', '감독 통산 100승'], ['w300', '통산 300승', '감독 통산 300승'], ['w500', '통산 500승', '감독 통산 500승'],
     ['s10', '10년 감독', '감독 10시즌'], ['twoClubs', '두 구단의 우승', '서로 다른 두 구단에서 우승'], ['legend', '전설을 만든 감독', '내가 맡은 구단 선수의 영구결번'], ['plan', '약속을 지킨 감독', '장기 계획 달성']
@@ -9880,6 +9905,9 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
     const add = id => { if (have.has(id)) return; have.add(id); const d = ACH.find(a => a[0] === id); (S.achv = S.achv || []).push({ id, y: S.year, label: d[1] }); got.push(d[1]); };
     if (sz.some(x => x.rank <= 5)) add('post1'); const titles = sz.filter(x => x.champ); if (titles.length) add('title1'); if (titles.length >= 3) add('title3');
     if (new Set(titles.map(x => x.t).filter(Boolean)).size >= 2) add('twoClubs');
+    { let run = 0, best = 0; for (let i = 0; i < titles.length; i++) { run = i && titles[i].t && titles[i].t === titles[i - 1].t && titles[i].y === titles[i - 1].y + 1 ? run + 1 : 1; best = Math.max(best, run);
+        if (run >= 2) { const x = titles[i], k = this.titleStreak ? this.titleStreak(x.t, x.y) : run, R = this.streakRecord ? this.streakRecord(x.y - k + 1) : { n: 4 }; if (k > R.n) add('recStreak'); } }
+      if (best >= 2) add('rep2'); if (best >= 3) add('rep3'); }
     for (let i = 2; i < sz.length; i++) if ([sz[i - 2], sz[i - 1], sz[i]].every(x => x.rank <= 5 && x.t && x.t === sz[i].t) && sz[i - 1].y === sz[i].y - 1 && sz[i - 2].y === sz[i].y - 2) add('dyn3');
     const H = S.history || []; for (const x of sz) { if (!x.t) continue; const prev = H.find(h => h.year === x.y - 1), pRank = prev ? (prev.ranks ? prev.ranks[x.t] : prev.userTeam === x.t ? prev.userRank : null) : null; if (x.rank <= 5 && pRank && pRank >= 8) add('under'); }
     for (const x of titles) { if (!x.t) continue; const tenth = H.some(h => h.year < x.y && h.userTeam === x.t && h.userRank === 10) || (S.takeRank && S.takeRank[x.t] === 10); if (tenth) add('phoenix'); }
@@ -11079,7 +11107,7 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   proto._annalVerdict = function (e, prev) {
     const d = e.pre ? e.pre - e.rank : 0, mvp = e.mvp ? `${e.mvp.name}(WAR ${e.mvp.war})` : null;
     let s;
-    if (e.ps === '한국시리즈 우승') s = d >= 3 ? `전력 ${e.pre}위 예상을 뒤집고 정상에 오른 기적의 시즌` : prev && prev.ps === '한국시리즈 우승' ? '2년 연속 정상 — 왕좌를 지켜낸 시즌' : '마침내 정상 — 우승으로 끝난 시즌';
+    if (e.ps === '한국시리즈 우승') s = d >= 3 ? `전력 ${e.pre}위 예상을 뒤집고 정상에 오른 기적의 시즌` : this.titleStreak && this.titleStreak(e.team, e.y, true) >= 2 ? `${this.streakText(e.team, e.y, this.titleStreak(e.team, e.y, true))}` : prev && prev.ps === '한국시리즈 우승' ? '2년 연속 정상 — 왕좌를 지켜낸 시즌' : '마침내 정상 — 우승으로 끝난 시즌';
     else if (e.ps === '한국시리즈 준우승') s = '마지막 한 걸음이 모자랐던 준우승';
     else if (e.ps) s = d >= 3 ? `예상(${e.pre}위)을 뒤엎은 돌풍의 가을야구` : prev && !prev.ps ? '다시 가을로 돌아온 시즌' : '가을야구 진출, 숙제를 남긴 시즌';
     else if (e.rank >= 8) s = d <= -3 ? `전력 ${e.pre}위 기대에 크게 못 미친 시즌` : prev && prev.rank >= 8 ? '긴 겨울이 이어진 시즌' : '바닥을 확인한 시즌';
@@ -14253,8 +14281,8 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
       <div class="small muted" style="margin-top:8px">출처: ${esc(c.src)}. ${c.yv ? '' : '우승 연도 일부는 우승 횟수와 대조한 값이라 확인이 필요합니다(⚠). '}준우승 기록은 확인된 것만 표시되며, 현대 유니콘스(2008 해체)의 우승은 키움이 아닌 별도 구단 기록입니다.</div></div>`;
   }
   function histPanel() {
-    const h = L.clubHistory(); const rows = h.rows.slice(0, 20).map(r => `<tr><td class="l">${r.year}</td><td>${r.rank}위</td><td>${r.w}승 ${r.l}패${r.d ? ' ' + r.d + '무' : ''}</td><td class="l">${r.champ ? '<span class="chip ks">우승</span>' : r.runner ? '<span class="chip in">준우승</span>' : r.rank <= 5 ? '<span class="chip">가을야구</span>' : ''}</td></tr>`).join('');
-    return clubIntroCard() + legendCard() + abroadCard(true) + `<div class="card"><h2>${KO[U()]} 구단 역사 (이 게임의 시즌)</h2><div class="kpis"><div class="kpi"><div class="l">우승</div><div class="v">${h.titles}회</div></div><div class="kpi"><div class="l">준우승</div><div class="v">${h.runners}회</div></div><div class="kpi"><div class="l">가을야구</div><div class="v">${h.post}회</div></div></div>${rows ? `<div class="tablewrap"><table><thead><tr><th class="l">시즌</th><th>순위</th><th>성적</th><th class="l">비고</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="small muted" style="margin-top:6px">완료된 시즌이 아직 없습니다. 이 게임에서 치른 시즌이 쌓입니다.</div>'}</div>
+    const h = L.clubHistory(); const rows = h.rows.slice(0, 20).map(r => `<tr><td class="l">${r.year}</td><td>${r.rank}위</td><td>${r.w}승 ${r.l}패${r.d ? ' ' + r.d + '무' : ''}</td><td class="l">${r.champ ? `<span class="chip ks">우승${(() => { const k = L.titleStreak ? L.titleStreak(U(), r.year) : 1; return k >= 2 ? ' · ' + k + '연패' : ''; })()}</span>` : r.runner ? '<span class="chip in">준우승</span>' : r.rank <= 5 ? '<span class="chip">가을야구</span>' : ''}</td></tr>`).join('');
+    return clubIntroCard() + legendCard() + abroadCard(true) + `<div class="card"><h2>${KO[U()]} 구단 역사 (이 게임의 시즌)</h2><div class="kpis"><div class="kpi"><div class="l">우승</div><div class="v">${h.titles}회</div></div><div class="kpi"><div class="l">준우승</div><div class="v">${h.runners}회</div></div><div class="kpi"><div class="l">가을야구</div><div class="v">${h.post}회</div></div>${(() => { const best = h.rows.filter(r => r.champ).reduce((m, r) => Math.max(m, L.titleStreak ? L.titleStreak(U(), r.year) : 1), 0); return best >= 2 ? `<div class="kpi"><div class="l">최장 연속 우승</div><div class="v">${best}연패</div></div>` : ''; })()}</div>${rows ? `<div class="tablewrap"><table><thead><tr><th class="l">시즌</th><th>순위</th><th>성적</th><th class="l">비고</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="small muted" style="margin-top:6px">완료된 시즌이 아직 없습니다. 이 게임에서 치른 시즌이 쌓입니다.</div>'}</div>
       <div class="card"><h2>명예의 전당</h2>${h.hof.length ? h.hof.map(x => `<div class="stl"><span class="d">${x.y}</span><span><b>${esc(x.name)}</b> <span class="muted small">${esc(x.pos)} · 근속 ${x.tn}년${x.summary ? ' · ' + esc(x.summary) : ''}${x.awards.length ? ' · ' + esc(x.awards.join(', ')) : ''}</span></span></div>`).join('') : '<div class="small muted">우리 구단에서 6년 이상 뛰었거나 시상 경력이 있는 선수가 은퇴하면 헌액됩니다.</div>'}</div>
       <div class="card"><h2>구단 수상 기록</h2>${h.awards.length ? h.awards.slice(0, 30).map(x => `<div class="stl"><span class="d">${x.y}</span><span><b>${esc(x.label)}</b> ${esc(x.name)} <span class="muted small">${esc(x.txt || '')}</span></span></div>`).join('') : '<div class="small muted">아직 없습니다.</div>'}</div>`;
   }
