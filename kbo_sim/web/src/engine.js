@@ -84,7 +84,7 @@
   /* 주자 있을 때 타석 전 진루 사건(한 난수로 구간 판정 → 폭투 결과·난수 흐름은 그대로): 폭투 wp · 포일 pb · 보크 bk · 주자 진루 실책 ea. 빈도는 2026 실측 팀 경기당 폭투 0.424·포일 0.056·보크 0.019·실책 0.673 중 타자 출루 실책(엔진 ROE 0.293)을 뺀 0.38을 폭투 기회와 같은 비율로 환산. 진루 실책은 상황·진루 폭 자료가 없어 모든 주자 한 베이스 진루로 단순화(⚠) */
   /* 홈 어드밴티지(ENV.hfa): 홈팀 타자는 타구 질·홈런·볼넷을 올리고 원정팀은 같은 폭만큼 내린다(리그 평균 불변, 홈 승률 보정). 3바퀴째 효과(ENV.tto): 선발 투수를 상대하는 누적 타자 수(1~9 · 10~18 · 19~)별 삼진·볼넷·홈런·BABIP 배율 [k, bb, hr, babip] */
   const homeMod = sgn => ENV.hfa ? { babip: 1 + sgn * ENV.hfa, hr: 1 + sgn * 2.5 * ENV.hfa, bb: 1 + sgn * 0.5 * ENV.hfa } : null;   // sgn +1 홈 / −1 원정(리그 평균은 그대로, 홈-원정 격차만 만든다)
-  const mulMod = (a, t) => ({ k: (a && a.k || 1) * t[0], bb: (a && a.bb || 1) * t[1], hr: (a && a.hr || 1) * t[2], babip: (a && a.babip || 1) * t[3] });
+  const mulMod = (a, t) => Object.assign({}, a, { k: (a && a.k || 1) * t[0], bb: (a && a.bb || 1) * t[1], hr: (a && a.hr || 1) * t[2], babip: (a && a.babip || 1) * t[3] });   // 다른 보정 항목(mod.hbp 등)은 그대로 둔다
   const K2 = 0.004, BOFF = 0.003;
   // 좌우 매치업(플래툰). 단위 u: 타자 입장에서 유리할수록 +. 타자 유형별 평균 노출(투수 우투 약 72%)을 빼서 리그 평균은 변하지 않게 맞춘다.
   const PL = { dk: -0.07, dbb: 0.035, dhr: 0.16, dbabip: 0.02 };
@@ -197,7 +197,7 @@
 
     function pa(b, p, rng, dm, mod) {
       const bp = b.p, pp = p.p;
-      let k = comb(bp.k, pp.k, LB.k), bb = comb(bp.bb, pp.bb, LB.bb) * ENV.bbs; const hbp = comb(bp.hbp, pp.hbp, LB.hbp); let hr = comb(bp.hr, pp.hr, LB.hr) * CURPF.hr * ENV.hrs;
+      let k = comb(bp.k, pp.k, LB.k), bb = comb(bp.bb, pp.bb, LB.bb) * ENV.bbs; const hbp = comb(bp.hbp, pp.hbp, LB.hbp) * (mod && mod.hbp || 1); let hr = comb(bp.hr, pp.hr, LB.hr) * CURPF.hr * ENV.hrs;   /* mod.hbp: 감독 모드 승부처(인플레이 확정 타석)에서만 쓴다 */
       const pm = M.platoon ? platoonMod(b, p) : null;
       if (pm) { k *= pm.k; bb *= pm.bb; hr *= pm.hr; }
       if (mod) { if (mod.k) k *= mod.k; if (mod.bb) bb *= mod.bb; if (mod.hr) hr *= mod.hr; }
@@ -222,7 +222,7 @@
       const save = CURPF; if (home && PFS[home]) CURPF = PFS[home];
       try {
         const bp = b.p, pp = p.p;
-        let k = comb(bp.k, pp.k, LB.k), bb = comb(bp.bb, pp.bb, LB.bb) * ENV.bbs; const hbp = comb(bp.hbp, pp.hbp, LB.hbp); let hr = comb(bp.hr, pp.hr, LB.hr) * CURPF.hr * ENV.hrs;
+        let k = comb(bp.k, pp.k, LB.k), bb = comb(bp.bb, pp.bb, LB.bb) * ENV.bbs; const hbp = comb(bp.hbp, pp.hbp, LB.hbp) * (mod && mod.hbp || 1); let hr = comb(bp.hr, pp.hr, LB.hr) * CURPF.hr * ENV.hrs;   /* mod.hbp: 감독 모드 승부처(인플레이 확정 타석)에서만 쓴다 */
         const pm = M.platoon ? platoonMod(b, p) : null;
         if (pm) { k *= pm.k; bb *= pm.bb; hr *= pm.hr; }
         if (mod) { if (mod.k) k *= mod.k; if (mod.bb) bb *= mod.bb; if (mod.hr) hr *= mod.hr; }

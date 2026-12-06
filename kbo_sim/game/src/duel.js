@@ -21,7 +21,9 @@
     ['빠른 공을 노리고 있었다 — 정타성 타구가 아슬아슬하게 파울', '변화구를 기다리던 방망이가 빠른 공에 늦었다', '기다리던 타자 앞으로 꽂히는 빠른 공'],
     ['빠른 공 타이밍에 떨어지는 변화구 — 헛스윙', '노리던 변화구가 들어왔다 — 강한 타구가 파울라인을 살짝 벗어났다', '변화구가 존 구석에 걸쳤다 — 지켜볼 수밖에 없었다'],
     ['빠른 공 노림수에 유인구 — 방망이가 따라 나갔다', '변화구 노림수가 유인구에 끌려 나갔다', '유인구에 속지 않았다 — 볼, 타자가 카운트를 잡았다']];
-  const K = { rounds: 3, k: 0.025, bb: 0.03, hr: 0.025, babip: 0.0075, lean: 0.35, read: 0.6, pMin: 0.15, pMax: 0.6, swing: 0.18, maxPerGame: 8 };
+  /* 공 하나 = 한 번의 수 싸움. 카운트 모델(⚠ 게임 설정): 파울 비율 PF 고정, 볼·스트라이크 확률은 엔진이 계산한 이 타석의 삼진·볼넷 확률이 그대로 나오도록 맞춘다(무작위로 고르면 엔진과 같은 분포).
+   * A: 수 싸움 결과가 스트라이크 확률을 움직이는 폭(투수 승 +A, 타자 승 −2A, 비율) · W: 결정구 카운트(2스트라이크·3볼) 배율 · QB/QH: 누적 우세가 인플레이 타구의 안타·홈런 확률을 움직이는 폭 · cap: 공 수 상한 */
+  const K = { lean: 0.35, read: 0.6, pMin: 0.15, pMax: 0.6, swing: 0.18, maxPerGame: 8, PF: 0.18, A: 0.2, W: 1.5, QB: 0.02, QH: 0.05, cap: 12 };
   proto.duelTerms = function () { return Object.assign({ labels: Object.assign({}, LBL) }, K); };
 
   /* ---- 승리 확률 참고 모델(화면의 '우리 승리 확률'과 같은 식) ---- */
@@ -84,22 +86,58 @@
       if (!ch || free.length <= 1) { const out = [0, 1, 2].map(i => fx[i] !== null ? fx[i] : p[i] / sf * rem); const t3 = out.reduce((a, x) => a + x, 0); return out.map(x => x / t3); } }
     return fx.map(x => x === null ? 1 / 3 : x);
   };
-  /* 수 싸움 시작: 사용자 역할('pit' 내가 수비, 'bat' 내가 공격) */
-  proto.duelStart = function (g, userRole, hist) {
+  /* ---- 카운트 모델 ---- */
+  /* 카운트 (b,s)에서 끝날 때까지의 삼진·볼넷·인플레이 확률. q(b,s) = 공 하나의 { B, S, F, X } (2스트라이크 파울은 카운트 그대로라 나머지로 다시 나눈다) */
+  const chain = (q, b0, s0) => { const memo = {}; const f = (b, s) => { const k = b * 3 + s; if (memo[k]) return memo[k]; let { B, S, F, X } = q(b, s); if (s === 2) { const t = B + S + X; B /= t; S /= t; X /= t; F = 0; }
+    const r = { K: 0, BB: 0, X }; const add = (w, o) => { r.K += w * o.K; r.BB += w * o.BB; r.X += w * o.X; };
+    if (b === 3) r.BB += B; else add(B, f(b + 1, s)); if (s === 2) r.K += S; else { add(S, f(b, s + 1)); add(F, f(b, s + 1)); } return (memo[k] = r); }; return f(b0, s0); };
+  const flat = (pb, ps) => () => ({ B: pb, S: ps, F: K.PF, X: Math.max(1e-4, 1 - pb - ps - K.PF) });
+  /* 엔진의 삼진·볼넷 확률에 맞는 볼·스트라이크 확률(이분법 두 겹) */
+  function fitCount(tk, tb) { tk = clamp(tk, 0.02, 0.5); tb = clamp(tb, 0.01, 0.3); let lo = 0.02, hi = 0.75, pb = 0.36, ps = 0.25;
+    for (let i = 0; i < 36; i++) { pb = (lo + hi) / 2; let l2 = 0.005, h2 = 1 - K.PF - pb - 1e-4; for (let j = 0; j < 36; j++) { ps = (l2 + h2) / 2; if (chain(flat(pb, ps), 0, 0).K < tk) l2 = ps; else h2 = ps; } if (chain(flat(pb, ps), 0, 0).BB < tb) lo = pb; else hi = pb; }
+    return { B: pb, S: ps, F: K.PF, X: Math.max(1e-4, 1 - pb - ps - K.PF) }; }
+  /* 수 싸움 결과로 이 공의 확률을 움직인다: 스트라이크 ↔ (볼·인플레이) 사이로만 옮기고 파울은 그대로. v·w에 정비례 → 무작위 선택이면 평균 변화 0 */
+  const shifted = (q, v, w) => { const t = K.A * v * w * q.S, bx = q.B + q.X; return { S: q.S + t, B: q.B - t * q.B / bx, X: q.X - t * q.X / bx, F: q.F }; };
+  const W8 = (b, s) => (s === 2 || b === 3 ? K.W : 1);
+  /* 인플레이 타구가 출루로 이어질 확률(엔진 확률, 삼진·볼넷을 뺀 조건부) — 누적 우세(투수 쪽 +)만큼 안타·홈런 쪽을 움직인다 */
+  const xObp = (d, q) => { const p = d.pr, rest = Math.max(1e-6, 1 - p.K - p.BB), hr = p.HR / rest * (1 - K.QH * q), hit = (p['1B'] + p['2B'] + p['3B'] + p.ROE) / rest * (1 - K.QB * q); return clamp(p.HBP / rest + hr + hit, 0, 1); };
+  /* 지금 카운트에서 이 타석이 끝날 확률(남은 공은 평범하게 진행된다고 보고) */
+  proto.duelOdds = function (d) { if (d.term) { const t = d.term; return { K: t === 'K' ? 1 : 0, BB: t === 'BB' ? 1 : 0, X: t === 'X' ? 1 : 0, obp: t === 'BB' ? 1 : t === 'X' ? xObp(d, d.q) : 0 }; } const o = chain(() => d.base, Math.min(3, d.b), Math.min(2, d.s)); return { K: o.K, BB: o.BB, X: o.X, obp: o.BB + o.X * xObp(d, d.q) }; };
+  /* 수 싸움 시작: 사용자 역할('pit' 내가 수비, 'bat' 내가 공격). E = 경기 엔진(이 타석 확률을 경기 계산식 그대로 구한다) */
+  proto.duelStart = function (g, userRole, hist, E) {
     const ai = userRole === 'pit' ? 'bat' : 'pit', sw = this.duelSwing(g);
-    return { role: userRole, ai, r: 0, edge: 0, b: 0, s: 0, log: [], tags: this.duelLean(g, ai).tags, swing: sw, hist: (hist || []).slice(), key: g.log.length, done: false };
+    let pr = null; try { const dm0 = g.duelMod; g.duelMod = null; g._mods(); g.duelMod = dm0; if (E && E.paProbs) { let m = g.h.mod ? Object.assign({}, g.h.mod) : {}; const ss = g.staff[g.fldSide], T = E.env && E.env.tto; if (T && ss && ss.cur === ss.sp) { const t = T[Math.min(2, Math.floor((ss.bf || 0) / 9))]; m = { k: (m.k || 1) * t[0], bb: (m.bb || 1) * t[1], hr: (m.hr || 1) * t[2], babip: (m.babip || 1) * t[3] }; } pr = E.paProbs(g.batter, g.pitcher, g.dm[g.fldSide], g.home, m); } }   /* 선발 상대 타순 바퀴 효과(엔진 advance와 같은 식)까지 포함 */ catch (e) { pr = null; }
+    if (!pr) { const lb = this.S.calib.lb, babip = lb.babip || 0.3, rest = 1 - lb.k - lb.bb - lb.hbp - lb.hr; pr = { K: lb.k, BB: lb.bb, HBP: lb.hbp, HR: lb.hr, '1B': rest * babip * 0.75, '2B': rest * babip * 0.22, '3B': rest * babip * 0.03, ROE: rest * 0.012, OUT: rest * (1 - babip - 0.012) }; }
+    const d = { role: userRole, ai, r: 0, edge: 0, q: 0, b: 0, s: 0, log: [], tags: this.duelLean(g, ai).tags, swing: sw, hist: (hist || []).slice(), key: g.log.length, done: false, term: null, pr, base: fitCount(pr.K, pr.BB) };
+    d.odds0 = this.duelOdds(d); return d;
   };
-  /* 한 번 주고받기. pick = 사용자 선택 인덱스(0~2). AI 선택은 경기 시드·로그 길이로 정한다(같은 상황이면 같은 결과) */
+  /* 공 하나 주고받기. pick = 사용자 선택(0~2). AI 선택·공의 결과는 경기 시드로 정한다(같은 상황이면 같은 결과).
+   * 3스트라이크면 삼진, 4볼이면 볼넷, 인플레이면 타구 결과를 엔진이 계산 → d.done */
+  const RES_TXT = { S: ['노림수를 피했다', '노린 공이 왔지만 놓쳤다'], B: ['노림수는 피했지만 존을 벗어났다', '속지 않고 골라냈다'], F: ['타이밍을 뺏었다 — 겨우 걷어냈다', '노린 공 — 강한 타구가 파울라인 밖으로'], X: ['노림수를 피한 공 — 타구가 나왔다', '노린 공을 받아쳤다!'] };
+  proto.duelAiPick = function (g, d) { const p = this.duelProbs(g, d.ai, d.hist), r = rngFor(this.S.seed, this.S.day, 9800, d.key * 10 + d.r).random(); let ai = 0, acc = 0; for (; ai < 2; ai++) { acc += p[ai]; if (r < acc) break; } return { p, ai }; };
   proto.duelRound = function (g, d, pick) {
     if (d.done || pick < 0 || pick > 2) return null;
-    const p = this.duelProbs(g, d.ai, d.hist), r = rngFor(this.S.seed, this.S.day, 9800, d.key * 10 + d.r).random(); let ai = 0, acc = 0; for (; ai < 2; ai++) { acc += p[ai]; if (r < acc) break; }
-    const pi = d.role === 'pit' ? pick : ai, bi = d.role === 'pit' ? ai : pick, v = M[pi][bi];
-    let call; if (v > 0) { if (d.s < 2) { d.s++; call = pi === 2 || bi === 0 && pi === 1 || bi === 1 && pi === 0 ? '헛스윙' : '스트라이크'; } else call = '파울'; } else if (pi === 2) { d.b++; call = '볼'; } else { if (d.s < 2) d.s++; call = '파울'; }
-    d.edge += v; d.r++; d.hist.push(pick); const row = { r: d.r, pi, bi, v, call, txt: TXT[pi][bi], pitLbl: LBL[PIT[pi]], batLbl: LBL[BAT[bi]], pAi: Math.round(p[ai] * 100) };
-    d.log.push(row); if (d.r >= K.rounds) d.done = true; return row;
+    const { p, ai } = this.duelAiPick(g, d);
+    const pi = d.role === 'pit' ? pick : ai, bi = d.role === 'pit' ? ai : pick, v = M[pi][bi], w = W8(d.b, d.s), b0 = d.b, s0 = d.s, before = this.duelOdds(d);
+    let q = shifted(d.base, v, w); if (s0 === 2) { const t = q.B + q.S + q.X; q = { B: q.B / t, S: q.S / t, X: q.X / t, F: 0 }; }
+    const x = rngFor(this.S.seed, this.S.day, 9801, d.key * 20 + d.r).random(); let o = x < q.B ? 'B' : x < q.B + q.S ? 'S' : x < q.B + q.S + q.F ? 'F' : 'X';
+    if (d.r + 1 >= K.cap && o === 'F') o = 'X';   /* 끝없는 파울 방지 */
+    let res, call; if (o === 'B') { res = 'ball'; call = '볼'; d.b++; if (d.b >= 4) { d.term = 'BB'; call = '볼넷!'; } }
+    else if (o === 'S') { res = bi === 2 ? 'look' : 'whiff'; call = bi === 2 ? '스트라이크' : '헛스윙'; d.s++; if (d.s >= 3) { d.term = 'K'; call = '삼진!'; } }
+    else if (o === 'F') { res = 'foul'; call = '파울'; if (d.s < 2) d.s++; }
+    else { res = 'inplay'; call = '타격!'; d.term = 'X'; }
+    d.edge += v * w; d.q += v * w; d.r++; d.hist.push(pick); if (d.term) d.done = true;
+    const after = this.duelOdds(d), row = { r: d.r, pi, bi, v, w, b: b0, s: s0, res, call, o, txt: RES_TXT[o][v > 0 ? 0 : 1], pitLbl: LBL[PIT[pi]], batLbl: LBL[BAT[bi]], pAi: Math.round(p[ai] * 100), obp0: before.obp, obp1: d.done ? null : after.obp };
+    d.log.push(row); return row;
   };
-  /* 우세도 → 타석 확률 보정(엔진 h.mod 에 곱해진다) */
-  proto.duelMod = function (edge) { const e = edge; if (!e) return null; return { k: 1 + K.k * e, bb: 1 - K.bb * e, hr: 1 - K.hr * e, babip: 1 - K.babip * e }; };
+  /* 타석 결과를 엔진에 넘기는 보정: 삼진·볼넷은 그대로 확정, 인플레이는 삼진·볼넷을 뺀 엔진 확률(홈런은 조건부로 키움) + 누적 우세. 끝나지 않았으면 null */
+  proto.duelMod = function (d) {
+    if (!d || !d.term) return null; if (d.term === 'K') return { k: 1e9 }; if (d.term === 'BB') return { k: 1e-9, bb: 1e9 };
+    const p = d.pr, rest = Math.max(0.05, 1 - p.K - p.BB); return { k: 1e-9, bb: 1e-9, hbp: 1 / rest, hr: Math.max(0.05, (1 - K.QH * d.q)) / rest, babip: Math.max(0.5, 1 - K.QB * d.q) };
+  };
+  /* 수 싸움 공 기록 → 투구 단위 표시(pitchseq.js 형식, 마지막 공은 엔진 결과 e로 맞춤) */
+  proto.duelSeq = function (d, e) { const IN = { '1B': 'hit', '2B': 'hit', '3B': 'hit', HR: 'hr', OUT: 'weak', ROE: 'weak', HBP: 'hbp' }, CL = { hit: '안타', hr: '홈런', weak: '타격', hbp: '몸에 맞는 공' };
+    return d.log.map((x, i) => { const last = i === d.log.length - 1, res = last && x.res === 'inplay' ? (IN[e] || 'weak') : x.res; return { n: i + 1, b: x.b, s: x.s, kind: x.pi, res, call: res in CL ? CL[res] : x.call.replace('!', '').replace('삼진', x.res === 'look' ? '스트라이크' : '헛스윙').replace('볼넷', '볼'), last }; }); };
   proto.duelLabels = function (role) { return (role === 'pit' ? PIT : BAT).map(k => LBL[k]); };
   /* ---------------- 판단의 여파(경기 플레이 3단계) ----------------
    *  경기 화면에서 직접 한 수 싸움(ctx.duels: 앱이 타석이 끝난 승부만 넘긴다)을 경기 뒤에 기록하고, 그 경기의 '결정적 승부' 하나만 여파를 남긴다.

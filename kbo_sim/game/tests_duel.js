@@ -1,16 +1,20 @@
 /* 승부처 수 싸움(duel.js): 표 균형, 무작위 선택의 기댓값 0, AI 읽기, 결정성, 엔진 적용·해제, 승리 확률(이번 이닝 점수 포함), 승부처 빈도 */
 const fs = require('fs'), assert = require('assert'); const { League } = require(__dirname + '/src/league.js'); require(__dirname + '/src/offseason.js');
 const base = JSON.parse(fs.readFileSync(__dirname + '/src/gamedata.json')); let n = 0; const ok = (c, m) => { n++; if (!c) throw new assert.AssertionError({ message: m }); };
-const M = [[-2, 1, 1], [1, -2, 1], [1, 1, -2]];
+const M = [[-2, 1, 1], [1, -2, 1], [1, 1, -2]]; const KP = require(__dirname + '/src/pitchseq.js');
 for (let i = 0; i < 3; i++) { ok(M[i].reduce((a, x) => a + x, 0) === 0, '가로줄 합 0'); ok(M.reduce((a, r) => a + r[i], 0) === 0, '세로줄 합 0'); }
 const L = League.create(base, 'Lions', 2027); const T = L.duelTerms();
-ok(T.rounds === 3 && T.swing === 0.18 && T.maxPerGame === 8, '설정값');
-ok(L.duelMod(0) === null, '우세도 0이면 보정 없음');
-{ const a = L.duelMod(3), b = L.duelMod(-3); ok(Math.abs(a.k + b.k - 2) < 1e-12 && Math.abs(a.bb + b.bb - 2) < 1e-12 && Math.abs(a.hr + b.hr - 2) < 1e-12 && Math.abs(a.babip + b.babip - 2) < 1e-12, '보정은 우세도에 대해 직선(대칭)'); ok(Math.abs(L.duelMod(-6).k - 0.85) < 1e-12 && Math.abs(L.duelMod(-6).bb - 1.18) < 1e-12, '−6이면 삼진 ×0.85·볼넷 ×1.18'); }
+ok(T.swing === 0.18 && T.maxPerGame === 8 && T.W === 1.5, '설정값');
+ok(L.duelMod(null) === null && L.duelMod({ term: null }) === null, '끝나지 않은 수 싸움은 보정 없음');
+ok(L.duelMod({ term: 'K' }).k > 1e6 && L.duelMod({ term: 'BB' }).bb > 1e6 && L.duelMod({ term: 'BB' }).k < 1e-6, '삼진·볼넷 확정 보정');
 let r = L.advance(5, true); ok(r.status === 'userGame', '내 경기');
 const ctx = L.startUserGame(r.game, r.idx), g = ctx.live;
 /* 엔진: duelMod 는 한 타석에만 곱해지고 지워진다 */
-{ g._mods(); const before = g.h.mod ? Object.assign({}, g.h.mod) : {}; g.duelMod = L.duelMod(3); g._mods(); const m = g.h.mod; ok(Math.abs((m.k || 1) / (before.k || 1) - 1.075) < 1e-9, '삼진 보정 곱해짐'); ok(Math.abs((m.bb || 1) / (before.bb || 1) - 0.91) < 1e-9, '볼넷 보정 곱해짐'); g.step(); ok(g.duelMod === null, '타석 뒤 해제'); }
+{ for (const [term, want] of [['K', e => e === 'K'], ['BB', e => e === 'BB'], ['X', e => e !== 'K' && e !== 'BB']]) { const d = L.duelStart(g, 'pit', [], ctx.E); d.term = term; d.done = true; const n0 = g.log.length; g.duelMod = L.duelMod(d); g.step(); const pa = g.log.slice(n0).find(x => x.k === 'PA'); if (pa) ok(want(pa.e), '확정 결과가 엔진에 반영 ' + term + '→' + pa.e); ok(g.duelMod === null, '타석 뒤 해제'); } }
+/* 카운트 모델: 시작 확률이 엔진의 삼진·볼넷 확률과 같고, 무작위로 고르면 같은 분포(모의 6,000번), 수 싸움 보정은 평균 0 */
+{ const d0 = L.duelStart(g, 'pit', [], ctx.E); ok(Math.abs(d0.odds0.K - Math.min(0.5, d0.pr.K)) < 2e-3 && Math.abs(d0.odds0.BB - Math.min(0.3, d0.pr.BB)) < 2e-3, '시작 삼진·볼넷 확률 = 엔진 ' + d0.odds0.K.toFixed(3) + '/' + d0.pr.K.toFixed(3));
+  let rs = 11; const T0 = { K: 0, BB: 0, X: 0 }, N = 6000; for (let i = 0; i < N; i++) { const d = L.duelStart(g, i % 2 ? 'bat' : 'pit', [], ctx.E); d.key = 50000 + i; let gd = 0; while (!d.done && gd++ < 40) { rs = rs * 16807 % 2147483647; L.duelRound(g, d, rs % 3); } T0[d.term]++; ok(d.b <= 4 && d.s <= 3, '카운트 범위'); }
+  ok(Math.abs(T0.K / N - d0.odds0.K) < 0.02 && Math.abs(T0.BB / N - d0.odds0.BB) < 0.015, '무작위 선택 = 엔진 분포 K ' + (T0.K / N).toFixed(3) + ' BB ' + (T0.BB / N).toFixed(3)); }
 /* 무작위 사용자의 기댓값 0: AI 확률이 무엇이든 세로줄 합이 0 */
 let checked = 0, sweep = 0, spots = 0, minSw = 1;
 while (!g.finished) {
@@ -26,7 +30,8 @@ ok(checked > 100, '여러 상황 확인'); console.log('최소 승부 크기', m
 r = L.advance(5, true); const c2 = L.startUserGame(r.game, r.idx), g2 = c2.live;
 { const p0 = L.duelProbs(g2, 'bat', []), p1 = L.duelProbs(g2, 'bat', [0, 0, 0, 0, 0]); ok(p1[0] > p0[0] && p1[0] === Math.max(...p1), '빠른 공만 던지면 빠른 공 노림이 늘어난다');
   const q1 = L.duelProbs(g2, 'pit', [2, 2, 2, 2]); ok(q1[2] === Math.min(...q1), '계속 기다리면 투수는 유인구를 줄인다'); }
-{ const d1 = L.duelStart(g2, 'pit', []), d2 = L.duelStart(g2, 'pit', []); for (const k of [0, 1, 2]) { L.duelRound(g2, d1, k); L.duelRound(g2, d2, k); } ok(JSON.stringify(d1.log) === JSON.stringify(d2.log) && d1.edge === d2.edge, '결정적'); ok(d1.done && L.duelRound(g2, d1, 0) === null, '3번 뒤 끝'); ok(d1.b <= 3 && d1.s <= 2, '카운트는 끝나지 않는 범위(볼 3·스트라이크 2 이하)'); ok([3, 0, -3, -6].includes(d1.edge), '우세도 값'); }
+{ const d1 = L.duelStart(g2, 'pit', [], c2.E), d2 = L.duelStart(g2, 'pit', [], c2.E); let k = 0; while (!d1.done && k < 40) { L.duelRound(g2, d1, k % 3); L.duelRound(g2, d2, k % 3); k++; } ok(JSON.stringify(d1.log) === JSON.stringify(d2.log) && d1.edge === d2.edge, '결정적'); ok(d1.done && ['K', 'BB', 'X'].includes(d1.term) && L.duelRound(g2, d1, 0) === null, '삼진·볼넷·인플레이로 끝'); ok(d1.log.length <= T.cap, '공 수 상한');
+  const sq = L.duelSeq(d1, d1.term === 'K' ? 'K' : d1.term === 'BB' ? 'BB' : 'OUT'); ok(KP.check(d1.term === 'K' ? 'K' : d1.term === 'BB' ? 'BB' : 'OUT', sq), '투구 기록이 결과와 맞음 ' + JSON.stringify(sq.map(x => x.res))); }
 /* 9회말 동점 만루: 단타면 끝내기 */
 { const h = L.wpHomeAt(9, false, 1, [true, true, true], 0, 11); ok(h > 0.5 && h < 1, '9회말 동점 만루 홈 우세'); }
 /* 승부처 빈도: 경기당 평균 3~7번 */

@@ -1073,3 +1073,6 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
 .lvc .lvmenu > button, .lvc .lvmenu .lvm2 button { min-height: 40px; }
 @media (max-width: 1099px) and (min-aspect-ratio: 5/4) { .lvc .lvfw, .lvc .lvsub { width: min(56vw, calc((100dvh - 120px) * 240 / 206)); } }
 .lvc .lvpane { padding-bottom: 6px; }
+.duel .dodds { font-size: 12.5px; margin: 2px 0 4px; } .duel .dodds b { font-size: 14px; }
+.duel .ddec { color: #FFD44D; font-size: 11.5px; border: 1px solid #FFD44D; border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+.duel .dobp { margin: 4px 0; }
