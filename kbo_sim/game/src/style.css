@@ -1063,3 +1063,13 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
 .olite .olg button { min-height: 40px; font-size: 13px; padding: 4px 2px; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .olite .olg button[aria-pressed=true] { background: var(--accent); color: #fff; border-color: var(--accent); }
 .olite .olf { display: flex; gap: 5px; flex-wrap: wrap; } .olite .olf button { min-height: 34px; font-size: 12.5px; } .olite .olf button[aria-pressed=true] { background: var(--accent); color: #fff; border-color: var(--accent); }
+/* 휴대폰: 작전 탭이 스크롤 없이 한 화면에 — 경기장 높이를 남는 공간에 맞추고 버튼을 촘촘하게 */
+.lvc .lvfw, .lvc .lvsub { width: min(100%, calc(max(170px, min(42dvh, 100dvh - 380px)) * 240 / 206)); }
+.lvc .lvpane { padding-top: 5px; }
+.olite { gap: 5px; padding: 7px 8px !important; }
+.olite .olrec { padding: 3px 4px 3px 8px; } .olite .olrec .olt { -webkit-line-clamp: 1; white-space: nowrap; display: block; text-overflow: ellipsis; } .olite .olrec button { min-height: 30px; }
+.olite .olg button { min-height: 36px; }
+.lvc .lvmenu .lvm2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .lvc .lvmenu .lvm2 button { min-height: 44px; font-size: 15px; } .lvc .lvmenu button[aria-pressed=true] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.lvc .lvmenu > button, .lvc .lvmenu .lvm2 button { min-height: 40px; }
+@media (max-width: 1099px) and (min-aspect-ratio: 5/4) { .lvc .lvfw, .lvc .lvsub { width: min(56vw, calc((100dvh - 120px) * 240 / 206)); } }
+.lvc .lvpane { padding-bottom: 6px; }
