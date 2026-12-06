@@ -17,4 +17,8 @@ for(const [seed,team] of [[5,'Lions'],[9,'Tigers']]){const L=League.create(base,
  // 다시 FA 종료 안내 → 그대로 확정
  L._excAtFAEnd();ok(S.cbt.excPrompt&&S.cbt.exc[t]===el[0].id,'재안내: 다시 최고 보수 선수');ok(L.confirmExc(el[0].id)===null&&!S.cbt.excPrompt,'그대로 확정');
  L._excAtFAEnd();L.startNewSeason();ok(!S.cbt.excPrompt,'새 시즌 시작 시 안내 정리');ok(!!S.cbt.exc[t]||true,'지정 유지')}
+// 소속선수(2군 포함) 등록 시즌 수: 1군 등록일수가 없어도 소속 구단에 있으면 1시즌씩 센다(생성 선수 포함)
+{const L=League.create(base,'Bears',3),S=L.S;L.faAdvance(75);L.closeFA();const t=S.userTeam,p=L.players(t).find(q=>!q.foreign);p.tnTeam=t;p.tn=6;p.active=false;p.fa.regDays=0;L._closeSeason();ok(p.tn===7,'2군만 있어도 소속 시즌 +1 '+p.tn);ok(L.excEligible(p,t),'7시즌 → 예외 선수 자격');
+ const q=L.players(t).find(x=>!x.foreign&&x!==p);q.tnTeam=t;q.tn=0;q.seasons=[{y:2026,t:'Lions'}].concat([2027,2028,2029,2030,2031,2032,2033].map(y=>({y,t,farmOnly:true})));const S2=JSON.parse(L.save());delete S2.tnReg;const L2=League.fromJSON(S2);ok(L2.S.players[q.id].tn===7&&L2.S.tnReg===1,'예전 저장 보정: 게임 안 연속 소속 7시즌 '+L2.S.players[q.id].tn);
+ S2.players[q.id].tn=0;const L3=League.fromJSON(JSON.parse(L2.save()));ok(L3.S.players[q.id].tn===0,'보정은 한 번만(보정 표시가 저장에 남음)');}
 console.log('exc tests ok',n);

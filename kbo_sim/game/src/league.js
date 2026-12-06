@@ -112,6 +112,9 @@
       L._legacyFin = !S.fin;   // 예전 저장: 재정 데이터 없음(데이터 파일이 필요해 복원하지 않음)
       for (const id in S.players) { const p = S.players[id]; if (p.foreign === undefined) p.foreign = !/[가-힣]/.test(p.ko || ''); }
       if (L._mgrSeat) L._mgrSeat();   // 예전 저장: 실존 감독이 남아 있으면 퇴임 처리
+      if (!S.tnReg) {   // 예전 저장: 예외 선수 자격(소속 시즌 수)을 1군 등록 30일 이상 시즌만 셌던 것을 소속선수(2군 포함) 기준으로 보정 — 게임 안 시즌 기록(2군만 뛴 시즌 포함)에서 현 구단 연속 시즌을 다시 세고, 기존 값보다 클 때만 올린다
+        for (const id in S.players) { const p = S.players[id]; if (!p || p.retired || !(p.team in S.teams) || p.tnTeam !== p.team) continue; const rows = (p.seasons || []).filter(x => x.y >= 2027).sort((a, b) => a.y - b.y); let c = 0; for (const x of rows) c = x.t === p.team ? c + 1 : 0; if (c > (p.tn || 0)) p.tn = c; }
+        S.tnReg = 1; }
       return L; }
     save() { return JSON.stringify(this.S); }
     static load(str) { return League.fromJSON(JSON.parse(str)); }
