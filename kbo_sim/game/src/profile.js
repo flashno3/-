@@ -45,7 +45,7 @@
   /* 등번호: 가상 선수(또는 게임 안 이적 선수), 구단에서 비어 있는 번호(투수는 11~69, 야수는 1~69에서 먼저, 없으면 70~99, 그것도 다 차면 100~199) */
   proto._virtNo = function (p, game) {
     const S = this.S; if (!p || !(p.team in S.teams) || (p.no !== undefined && p.no !== null && p.no !== '') || !(isVirtualPerson(p) || game)) return;
-    const used = new Set(this.players(p.team).map(q => q.no).filter(x => x !== undefined && x !== null && x !== '').map(String)), r = rngFor(S.seed, idNum(p.id), 7302);
+    const used = new Set([...(this.retiredNos ? this.retiredNos(p.team) : [])].concat(this.players(p.team).map(q => q.no).filter(x => x !== undefined && x !== null && x !== '').map(String))), r = rngFor(S.seed, idNum(p.id), 7302);
     const pref = []; for (let n = p.type === 'P' ? 11 : 1; n <= 69; n++) pref.push(n); for (let i = pref.length - 1; i > 0; i--) { const j = Math.floor(r.random() * (i + 1)); [pref[i], pref[j]] = [pref[j], pref[i]]; }
     const all = pref.concat(Array.from({ length: 30 }, (_, i) => 70 + i), Array.from({ length: 100 }, (_, i) => 100 + i));   /* 1~99가 다 차면 세 자리(100~199, 실제 육성선수 번호 방식) */ const n = all.find(x => !used.has(String(x))); if (n !== undefined) { p.no = String(n); p.virtNo = true; p.noT = p.team; }
   };

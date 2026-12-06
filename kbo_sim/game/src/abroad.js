@@ -16,7 +16,7 @@
   const K = { seasons: 7, krw: 1400, age: 30, tiers: [
     { min: 75, guar: [60, 110], yrs: 6, deal: 0.95, ask: 0.6, star: 0.8 },
     { min: 68, guar: [15, 35], yrs: 4, deal: 0.8, ask: 0.6, star: 0.55 },
-    { min: 64, guar: [4, 15], yrs: 2, deal: 0.5, ask: 0.35, star: 0.3 }], allowContend: 0.5, allowOther: 0.8, faAbroad: 0.4, retLen: 4, share: 0.75, reup: 0.6 };
+    { min: 64, guar: [4, 15], yrs: 2, deal: 0.5, ask: 0.35, star: 0.3 }], allowContend: 0.5, allowOther: 0.8, faAbroad: 0.4, retLen: 4, share: 0.75, reup: 0.6, call: 1, visit: 3, visitCost: 0.5, relMax: 10, relDisc: 0.015, relPri: 5 };
   proto.usdText = usd;
   proto.abroadTerms = function () { return JSON.parse(JSON.stringify(K)); };
   /* MLB 이적료(만 달러): 보장액 누적 구간 */
@@ -32,6 +32,7 @@
     const S = this.S; if (S.abroadOff) return; const st = A(this);
     for (const p of this.abroadList()) { const a = p.abroad, tr = tierOf(this, p) || K.tiers[2], r = rngFor(S.seed, S.year, 9600, parseInt(p.id.slice(1))).random();
       const res = r < tr.star ? '주전' : r < tr.star + 0.3 ? '백업' : '마이너'; a.log.push({ y: S.year, res }); p.abroadYrs = (p.abroadYrs || 0) + 1;
+      if (this._abroadMine(p)) news(this, `해외 소식: ${p.ko}, ${S.year}시즌 ${res === '주전' ? '주전으로 활약' : res === '백업' ? '백업으로 출전' : '마이너리그에서 시즌'}(게임 속 결과) · 해외 ${a.log.length}/${a.yrs}시즌`);
       const n = a.log.length, minors = a.log.slice(-2).every(x => x.res === '마이너') && n >= 2, done = n >= a.yrs, rr = rngFor(S.seed, S.year, 9601, parseInt(p.id.slice(1))).random();
       if (done && a.log.filter(x => x.res === '주전').length * 2 >= n && p.age <= 32 && rr < K.reup) { a.yrs += 3; news(this, `해외 소식: ${p.ko}, 해외 구단과 3년 재계약(게임 속 결과)`); continue; }
       if (done || (minors && rr < 0.5) || p.age >= 36) this._abroadReturn(p);
@@ -65,7 +66,7 @@
   };
   /* 복귀: 포스팅 → 원소속 구단, 해외 FA → FA 시장 */
   proto._abroadReturn = function (p) {
-    const S = this.S, a = p.abroad, t = a.from, ask = this.askSalary(p); p.abroadDone = (p.abroadDone || []).concat([{ y0: a.y0, y1: S.year, via: a.via, log: a.log }]); delete p.abroad;
+    const S = this.S, a = p.abroad, t = a.from, rel = a.rel || 0, ask0 = this.askSalary(p), ask = a.via === 'posting' && t === S.userTeam && rel > 0 ? r1(Math.max(this.minSal ? this.minSal() : 0.3, ask0 * (1 - K.relDisc * rel))) : ask0; p.abroadDone = (p.abroadDone || []).concat([{ y0: a.y0, y1: S.year, via: a.via, log: a.log }]); delete p.abroad;
     if (a.via === 'posting' && S.teams[t]) {
       if (t === S.userTeam) { p.team = 'FA'; p.active = false; p.faInfo = { from: t, grade: null, prev: p.contract ? p.contract.salary : 0, ret: true }; p.retHold = t;
         this._evAdd({ type: 'abroadret', ttl: 9999, def: 'sign', rec: 'sign', data: { id: p.id, ask }, title: `${p.ko} 국내 복귀`, text: `해외에서 ${a.log.length}시즌을 마친 ${p.ko}(${p.age}세), 국내로 돌아옵니다. 포스팅으로 나갔던 선수라 우리 구단으로 복귀합니다(규정). 요구 조건: ${K.retLen}년 연봉 ${ask}억.`,
@@ -73,18 +74,33 @@
         news(this, `해외 복귀: ${p.ko}, 국내 복귀 결정 — 우리 구단과 복귀 협상`); return; }
       this._abroadSign(t, p, ask); news(this, `해외 복귀: ${p.ko}, 원소속 ${KO0[t] || t}와 ${K.retLen}년 ${ask}억 계약`); return;
     }
+    if (rel >= K.relPri && S.teams[S.userTeam]) {   // 해외 FA 출신이라도 교류를 이어 온 구단에 먼저 연락(⚠ 게임 설정)
+      p.team = 'FA'; p.active = false; p.faInfo = { from: t, grade: null, prev: p.contract ? p.contract.salary : 0, ret: true }; p.retHold = S.userTeam;
+      this._evAdd({ type: 'abroadret', ttl: 9999, def: 'sign', rec: 'sign', data: { id: p.id, ask }, title: `${p.ko} 국내 복귀 — 우리 구단에 먼저 연락`, text: `해외에서 ${a.log.length}시즌을 마친 ${p.ko}(${p.age}세)이(가) 국내로 돌아옵니다. 해외 FA로 나가 원래는 모든 구단과 협상할 수 있지만, 그동안 교류를 이어 온 우리 구단에 먼저 연락해 왔습니다. 요구 조건: ${K.retLen}년 연봉 ${ask}억.`,
+        choices: [{ k: 'sign', label: `${K.retLen}년 ${ask}억에 계약`, hint: '교류의 결실' }, { k: 'pass', label: '정중히 사양한다', hint: '선수는 FA 시장으로 갑니다' }] });
+      news(this, `해외 복귀: ${p.ko}(해외 FA 출신), 교류해 온 우리 구단과 먼저 협상`); return; }
     p.team = 'FA'; p.active = false; p.faInfo = { from: t, grade: null, prev: p.contract ? p.contract.salary : 0, ret: true }; (S.fa = S.fa || []).includes(p.id) || S.fa.push(p.id); p.contract = { salary: ask, years: 1 };
     news(this, `해외 복귀: ${p.ko}(해외 FA 출신), FA 신분으로 국내 복귀 — 모든 구단과 협상 가능`);
   };
   proto._abroadSign = function (t, p, ask) { const S = this.S; S.fa = (S.fa || []).filter(x => x !== p.id); delete p.retHold; p.team = t; p.active = false; S.teams[t].ids.push(p.id); p.contract = { salary: ask, years: K.retLen }; if (t === S.userTeam) p.myFrom = { y: S.year, how: '해외 복귀' }; this.invalidate(); };
   proto._evHooks.abroadret = function (e, k) { const S = this.S, p = S.players[e.data.id]; if (!p || p.retHold !== S.userTeam) return '이미 처리됐습니다.';
     if (k === 'sign') { this._abroadSign(S.userTeam, p, e.data.ask); return `${p.ko} 복귀 계약(${K.retLen}년 ${e.data.ask}억).`; }
-    delete p.retHold; (S.fa = S.fa || []).includes(p.id) || S.fa.push(p.id); p.contract = { salary: e.data.ask, years: 1 }; const f = S.fin && S.fin.teams[S.userTeam]; if (f && f.fl !== undefined) f.fl = Math.max(55, r1(f.fl - 3)); else if (f) f.fl = 97;
+    delete p.retHold; (S.fa = S.fa || []).includes(p.id) || S.fa.push(p.id); p.contract = { salary: e.data.ask, years: 1 }; if (p.faInfo && p.faInfo.from !== S.userTeam) return `${p.ko}의 제안을 사양했습니다 — FA 시장으로.`; const f = S.fin && S.fin.teams[S.userTeam]; if (f && f.fl !== undefined) f.fl = Math.max(55, r1(f.fl - 3)); else if (f) f.fl = 97;
     return `${p.ko}의 복귀 권리를 포기했습니다 — FA 시장으로(팬 충성도 지수 −3).`; };
   { const o = proto.startOffseason; proto.startOffseason = function () { const r = o.apply(this, arguments); try { this._abroadYear(); } catch (e) { /* 진행 우선 */ } return r; }; }
   { const o = proto.finishContracts; proto.finishContracts = function () { try { for (const e of (this.S.events && this.S.events.list) || []) if (e.status === 'open' && (e.type === 'posting' || e.type === 'abroadret')) this.resolveEvent ? this.resolveEvent(e.id, e.def, true) : null; } catch (e) { /* 진행 우선 */ }
     const r = o.apply(this, arguments); try { this._abroadResolve(); } catch (e) { /* 진행 우선 */ } return r; }; }
   { const o = proto.playShare; if (o) proto.playShare = function (p) { return p && p.team === 'ABR' ? K.share : o.apply(this, arguments); }; }
-  proto.abroadInfo = function () { const S = this.S, t = S.userTeam; return { out: this.abroadList().map(p => ({ id: p.id, name: p.ko, age: p.age, from: p.abroad.from, via: p.abroad.via, yrs: p.abroad.yrs, guar: p.abroad.guar, fee: p.abroad.fee, log: p.abroad.log.slice(), mine: p.abroad.from === t })),
+  /* 교류(⚠ 게임 설정): 우리 출신(포스팅·해외 FA) 또는 해외 FA로 나간 선수에게 시즌마다 한 번 안부 연락(무료, 관계 +1) 또는 현지 방문·선물(0.5억, +3).
+   *  효과: 포스팅 복귀 선수는 복귀 요구 연봉이 관계 1당 1.5% 낮아짐(최대 15%), 해외 FA 출신은 관계 5 이상이면 복귀 때 우리 구단과 먼저 협상. */
+  proto._abroadMine = function (p) { const a = p && p.abroad; return !!a && (a.from === this.S.userTeam || (a.rel || 0) > 0); };
+  proto.abroadCanContact = function (p) { const a = p && p.abroad; if (!a || p.team !== 'ABR') return '해외에서 뛰는 선수가 아닙니다.'; if (a.via === 'posting' && a.from !== this.S.userTeam) return '다른 구단의 포스팅 선수는 원소속 구단으로 복귀합니다(교류 대상 아님).'; if (a.cY === this.S.year) return '올 시즌에는 이미 연락했습니다.'; if ((a.rel || 0) >= K.relMax) return '이미 관계가 최고입니다.'; return null; };
+  proto.abroadContact = function (id, kind) { const S = this.S, p = S.players[id], e = this.abroadCanContact(p); if (e) return e; const a = p.abroad, visit = kind === 'visit';
+    if (visit) { const f = S.fin && S.fin.teams[S.userTeam]; if (f) f.evCost = r1((f.evCost || 0) + K.visitCost); }
+    a.rel = Math.min(K.relMax, (a.rel || 0) + (visit ? K.visit : K.call)); a.cY = S.year; (a.cLog = a.cLog || []).push({ y: S.year, k: visit ? 'visit' : 'call' });
+    news(this, visit ? `교류: ${p.ko}의 해외 구단을 찾아 응원하고 선물을 전했습니다(${K.visitCost}억) — 관계 ${a.rel}/${K.relMax}` : `교류: ${p.ko}에게 안부를 전했습니다 — 관계 ${a.rel}/${K.relMax}`); this.invalidate(); return null; };
+  proto.abroadReturnInfo = function (p) { const a = p && p.abroad; if (!a) return null; const end = a.y0 + a.yrs - 1;   // 계약 마지막 시즌 → 그 시즌이 끝난 오프시즌에 복귀(해외 재계약·조기 복귀로 달라질 수 있음)
+    return { end, back: end + 1, played: a.log.length, left: Math.max(0, a.yrs - a.log.length), rel: a.rel || 0, relMax: K.relMax, can: this.abroadCanContact(p), via: a.via, from: a.from }; };
+  proto.abroadInfo = function () { const S = this.S, t = S.userTeam; return { out: this.abroadList().map(p => Object.assign({ id: p.id, name: p.ko, age: p.age, from: p.abroad.from, via: p.abroad.via, yrs: p.abroad.yrs, y0: p.abroad.y0, guar: p.abroad.guar, fee: p.abroad.fee, log: p.abroad.log.slice(), mine: p.abroad.from === t }, this.abroadReturnInfo(p))),
     elig: this.players(t).filter(p => !p.foreign && this.kboSeasons(p) >= K.seasons - 1 && tierOf(this, p)).map(p => ({ id: p.id, name: p.ko, age: p.age, ovr: this.ovr(p), seasons: this.kboSeasons(p), err: this.postEligible(p), pend: !!A(this).pend[p.id] })), log: A(this).log.slice(-10) }; };
 });

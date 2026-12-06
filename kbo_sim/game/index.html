@@ -5782,7 +5782,13 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
     }
     return out.sort((a, b) => b.war - a.war);
   };
-  proto.legendList = function (team) { return (this.legends().list || []).filter(x => !team || x.team === team); };
+  proto.legendList = function (team) { return (this.legends().list || []).filter(x => !team || x.team === team).map(x => { if (x.no === undefined) { const v = this._legendNo(this.S.players[x.pid], x.team); if (v) x.no = v; } return x; }); };
+  /* 결번할 등번호: 그 구단에서 달던 번호(현재 번호가 그 구단 번호이면 그대로, 다른 구단 번호로 바뀐 뒤면 직전 번호). 확인되지 않으면 null */
+  proto._legendNo = function (p, team) { if (!p) return null; const ok = v => v !== undefined && v !== null && v !== '' ? String(v) : null;
+    if (ok(p.no) && (!p.noT || p.noT === team)) return ok(p.no); if (p.noT && p.noT !== team && ok(p.noPrev)) return ok(p.noPrev); return null; };
+  /* 구단의 결번(실제 + 이 게임 지정): 새 등번호 배정에서 제외 */
+  proto.retiredNos = function (team) { const P = this.clubProfile ? this.clubProfile(team) : null, out = new Set((P && P.ret || []).map(r => String(r[0])));
+    for (const x of this.legendList(team)) if (x.no) out.add(String(x.no)); return out; };
   proto._legendClub = function (p) { return p.legClub || (p.faInfo && p.faInfo.from) || p.tnTeam || null; };
   /* 은퇴 직후(그리고 시즌 전환 직전) 호출: 새 은퇴자를 평가해 대기열에 넣고, 구단마다 해마다 한 건만 심의한다 */
   proto._legendProcess = function () {
@@ -5808,8 +5814,8 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   };
   proto._legendGrant = function (c, by) {
     const S = this.S, LGd = this.legends(); LGd.q = LGd.q.filter(x => x !== c);
-    LGd.list.push({ team: c.team, pid: c.pid, name: c.name, pos: c.pos, y: S.year, war: c.war, tier: c.tier, by, yrs: c.yrs });
-    const text = `${KO0[c.team] || c.team} 영구결번 지정: ${c.name}(${c.pos}, 구단 ${c.yrs}시즌 · 구단 WAR ${c.war.toFixed(1)})`;
+    LGd.list.push({ team: c.team, pid: c.pid, name: c.name, pos: c.pos, y: S.year, war: c.war, tier: c.tier, by, yrs: c.yrs, no: this._legendNo(S.players[c.pid], c.team) });
+    const no0 = LGd.list[LGd.list.length - 1].no, text = `${KO0[c.team] || c.team} 영구결번 지정: ${c.name}${no0 ? ` ${no0}번` : ''}(${c.pos}, 구단 ${c.yrs}시즌 · 구단 WAR ${c.war.toFixed(1)})`;
     this._lnews(text); if (c.team === S.userTeam) this.story('legend', `${c.name} 영구결번 — ${c.pos}, ${c.yrs}시즌 · 구단 WAR ${c.war.toFixed(1)}`, 3);
   };
   proto._legendEvent = function (c) {
@@ -10617,7 +10623,7 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   /* 등번호: 가상 선수(또는 게임 안 이적 선수), 구단에서 비어 있는 번호(투수는 11~69, 야수는 1~69에서 먼저, 없으면 70~99, 그것도 다 차면 100~199) */
   proto._virtNo = function (p, game) {
     const S = this.S; if (!p || !(p.team in S.teams) || (p.no !== undefined && p.no !== null && p.no !== '') || !(isVirtualPerson(p) || game)) return;
-    const used = new Set(this.players(p.team).map(q => q.no).filter(x => x !== undefined && x !== null && x !== '').map(String)), r = rngFor(S.seed, idNum(p.id), 7302);
+    const used = new Set([...(this.retiredNos ? this.retiredNos(p.team) : [])].concat(this.players(p.team).map(q => q.no).filter(x => x !== undefined && x !== null && x !== '').map(String))), r = rngFor(S.seed, idNum(p.id), 7302);
     const pref = []; for (let n = p.type === 'P' ? 11 : 1; n <= 69; n++) pref.push(n); for (let i = pref.length - 1; i > 0; i--) { const j = Math.floor(r.random() * (i + 1)); [pref[i], pref[j]] = [pref[j], pref[i]]; }
     const all = pref.concat(Array.from({ length: 30 }, (_, i) => 70 + i), Array.from({ length: 100 }, (_, i) => 100 + i));   /* 1~99가 다 차면 세 자리(100~199, 실제 육성선수 번호 방식) */ const n = all.find(x => !used.has(String(x))); if (n !== undefined) { p.no = String(n); p.virtNo = true; p.noT = p.team; }
   };
@@ -11201,7 +11207,7 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   const K = { seasons: 7, krw: 1400, age: 30, tiers: [
     { min: 75, guar: [60, 110], yrs: 6, deal: 0.95, ask: 0.6, star: 0.8 },
     { min: 68, guar: [15, 35], yrs: 4, deal: 0.8, ask: 0.6, star: 0.55 },
-    { min: 64, guar: [4, 15], yrs: 2, deal: 0.5, ask: 0.35, star: 0.3 }], allowContend: 0.5, allowOther: 0.8, faAbroad: 0.4, retLen: 4, share: 0.75, reup: 0.6 };
+    { min: 64, guar: [4, 15], yrs: 2, deal: 0.5, ask: 0.35, star: 0.3 }], allowContend: 0.5, allowOther: 0.8, faAbroad: 0.4, retLen: 4, share: 0.75, reup: 0.6, call: 1, visit: 3, visitCost: 0.5, relMax: 10, relDisc: 0.015, relPri: 5 };
   proto.usdText = usd;
   proto.abroadTerms = function () { return JSON.parse(JSON.stringify(K)); };
   /* MLB 이적료(만 달러): 보장액 누적 구간 */
@@ -11217,6 +11223,7 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
     const S = this.S; if (S.abroadOff) return; const st = A(this);
     for (const p of this.abroadList()) { const a = p.abroad, tr = tierOf(this, p) || K.tiers[2], r = rngFor(S.seed, S.year, 9600, parseInt(p.id.slice(1))).random();
       const res = r < tr.star ? '주전' : r < tr.star + 0.3 ? '백업' : '마이너'; a.log.push({ y: S.year, res }); p.abroadYrs = (p.abroadYrs || 0) + 1;
+      if (this._abroadMine(p)) news(this, `해외 소식: ${p.ko}, ${S.year}시즌 ${res === '주전' ? '주전으로 활약' : res === '백업' ? '백업으로 출전' : '마이너리그에서 시즌'}(게임 속 결과) · 해외 ${a.log.length}/${a.yrs}시즌`);
       const n = a.log.length, minors = a.log.slice(-2).every(x => x.res === '마이너') && n >= 2, done = n >= a.yrs, rr = rngFor(S.seed, S.year, 9601, parseInt(p.id.slice(1))).random();
       if (done && a.log.filter(x => x.res === '주전').length * 2 >= n && p.age <= 32 && rr < K.reup) { a.yrs += 3; news(this, `해외 소식: ${p.ko}, 해외 구단과 3년 재계약(게임 속 결과)`); continue; }
       if (done || (minors && rr < 0.5) || p.age >= 36) this._abroadReturn(p);
@@ -11250,7 +11257,7 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   };
   /* 복귀: 포스팅 → 원소속 구단, 해외 FA → FA 시장 */
   proto._abroadReturn = function (p) {
-    const S = this.S, a = p.abroad, t = a.from, ask = this.askSalary(p); p.abroadDone = (p.abroadDone || []).concat([{ y0: a.y0, y1: S.year, via: a.via, log: a.log }]); delete p.abroad;
+    const S = this.S, a = p.abroad, t = a.from, rel = a.rel || 0, ask0 = this.askSalary(p), ask = a.via === 'posting' && t === S.userTeam && rel > 0 ? r1(Math.max(this.minSal ? this.minSal() : 0.3, ask0 * (1 - K.relDisc * rel))) : ask0; p.abroadDone = (p.abroadDone || []).concat([{ y0: a.y0, y1: S.year, via: a.via, log: a.log }]); delete p.abroad;
     if (a.via === 'posting' && S.teams[t]) {
       if (t === S.userTeam) { p.team = 'FA'; p.active = false; p.faInfo = { from: t, grade: null, prev: p.contract ? p.contract.salary : 0, ret: true }; p.retHold = t;
         this._evAdd({ type: 'abroadret', ttl: 9999, def: 'sign', rec: 'sign', data: { id: p.id, ask }, title: `${p.ko} 국내 복귀`, text: `해외에서 ${a.log.length}시즌을 마친 ${p.ko}(${p.age}세), 국내로 돌아옵니다. 포스팅으로 나갔던 선수라 우리 구단으로 복귀합니다(규정). 요구 조건: ${K.retLen}년 연봉 ${ask}억.`,
@@ -11258,19 +11265,34 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
         news(this, `해외 복귀: ${p.ko}, 국내 복귀 결정 — 우리 구단과 복귀 협상`); return; }
       this._abroadSign(t, p, ask); news(this, `해외 복귀: ${p.ko}, 원소속 ${KO0[t] || t}와 ${K.retLen}년 ${ask}억 계약`); return;
     }
+    if (rel >= K.relPri && S.teams[S.userTeam]) {   // 해외 FA 출신이라도 교류를 이어 온 구단에 먼저 연락(⚠ 게임 설정)
+      p.team = 'FA'; p.active = false; p.faInfo = { from: t, grade: null, prev: p.contract ? p.contract.salary : 0, ret: true }; p.retHold = S.userTeam;
+      this._evAdd({ type: 'abroadret', ttl: 9999, def: 'sign', rec: 'sign', data: { id: p.id, ask }, title: `${p.ko} 국내 복귀 — 우리 구단에 먼저 연락`, text: `해외에서 ${a.log.length}시즌을 마친 ${p.ko}(${p.age}세)이(가) 국내로 돌아옵니다. 해외 FA로 나가 원래는 모든 구단과 협상할 수 있지만, 그동안 교류를 이어 온 우리 구단에 먼저 연락해 왔습니다. 요구 조건: ${K.retLen}년 연봉 ${ask}억.`,
+        choices: [{ k: 'sign', label: `${K.retLen}년 ${ask}억에 계약`, hint: '교류의 결실' }, { k: 'pass', label: '정중히 사양한다', hint: '선수는 FA 시장으로 갑니다' }] });
+      news(this, `해외 복귀: ${p.ko}(해외 FA 출신), 교류해 온 우리 구단과 먼저 협상`); return; }
     p.team = 'FA'; p.active = false; p.faInfo = { from: t, grade: null, prev: p.contract ? p.contract.salary : 0, ret: true }; (S.fa = S.fa || []).includes(p.id) || S.fa.push(p.id); p.contract = { salary: ask, years: 1 };
     news(this, `해외 복귀: ${p.ko}(해외 FA 출신), FA 신분으로 국내 복귀 — 모든 구단과 협상 가능`);
   };
   proto._abroadSign = function (t, p, ask) { const S = this.S; S.fa = (S.fa || []).filter(x => x !== p.id); delete p.retHold; p.team = t; p.active = false; S.teams[t].ids.push(p.id); p.contract = { salary: ask, years: K.retLen }; if (t === S.userTeam) p.myFrom = { y: S.year, how: '해외 복귀' }; this.invalidate(); };
   proto._evHooks.abroadret = function (e, k) { const S = this.S, p = S.players[e.data.id]; if (!p || p.retHold !== S.userTeam) return '이미 처리됐습니다.';
     if (k === 'sign') { this._abroadSign(S.userTeam, p, e.data.ask); return `${p.ko} 복귀 계약(${K.retLen}년 ${e.data.ask}억).`; }
-    delete p.retHold; (S.fa = S.fa || []).includes(p.id) || S.fa.push(p.id); p.contract = { salary: e.data.ask, years: 1 }; const f = S.fin && S.fin.teams[S.userTeam]; if (f && f.fl !== undefined) f.fl = Math.max(55, r1(f.fl - 3)); else if (f) f.fl = 97;
+    delete p.retHold; (S.fa = S.fa || []).includes(p.id) || S.fa.push(p.id); p.contract = { salary: e.data.ask, years: 1 }; if (p.faInfo && p.faInfo.from !== S.userTeam) return `${p.ko}의 제안을 사양했습니다 — FA 시장으로.`; const f = S.fin && S.fin.teams[S.userTeam]; if (f && f.fl !== undefined) f.fl = Math.max(55, r1(f.fl - 3)); else if (f) f.fl = 97;
     return `${p.ko}의 복귀 권리를 포기했습니다 — FA 시장으로(팬 충성도 지수 −3).`; };
   { const o = proto.startOffseason; proto.startOffseason = function () { const r = o.apply(this, arguments); try { this._abroadYear(); } catch (e) { /* 진행 우선 */ } return r; }; }
   { const o = proto.finishContracts; proto.finishContracts = function () { try { for (const e of (this.S.events && this.S.events.list) || []) if (e.status === 'open' && (e.type === 'posting' || e.type === 'abroadret')) this.resolveEvent ? this.resolveEvent(e.id, e.def, true) : null; } catch (e) { /* 진행 우선 */ }
     const r = o.apply(this, arguments); try { this._abroadResolve(); } catch (e) { /* 진행 우선 */ } return r; }; }
   { const o = proto.playShare; if (o) proto.playShare = function (p) { return p && p.team === 'ABR' ? K.share : o.apply(this, arguments); }; }
-  proto.abroadInfo = function () { const S = this.S, t = S.userTeam; return { out: this.abroadList().map(p => ({ id: p.id, name: p.ko, age: p.age, from: p.abroad.from, via: p.abroad.via, yrs: p.abroad.yrs, guar: p.abroad.guar, fee: p.abroad.fee, log: p.abroad.log.slice(), mine: p.abroad.from === t })),
+  /* 교류(⚠ 게임 설정): 우리 출신(포스팅·해외 FA) 또는 해외 FA로 나간 선수에게 시즌마다 한 번 안부 연락(무료, 관계 +1) 또는 현지 방문·선물(0.5억, +3).
+   *  효과: 포스팅 복귀 선수는 복귀 요구 연봉이 관계 1당 1.5% 낮아짐(최대 15%), 해외 FA 출신은 관계 5 이상이면 복귀 때 우리 구단과 먼저 협상. */
+  proto._abroadMine = function (p) { const a = p && p.abroad; return !!a && (a.from === this.S.userTeam || (a.rel || 0) > 0); };
+  proto.abroadCanContact = function (p) { const a = p && p.abroad; if (!a || p.team !== 'ABR') return '해외에서 뛰는 선수가 아닙니다.'; if (a.via === 'posting' && a.from !== this.S.userTeam) return '다른 구단의 포스팅 선수는 원소속 구단으로 복귀합니다(교류 대상 아님).'; if (a.cY === this.S.year) return '올 시즌에는 이미 연락했습니다.'; if ((a.rel || 0) >= K.relMax) return '이미 관계가 최고입니다.'; return null; };
+  proto.abroadContact = function (id, kind) { const S = this.S, p = S.players[id], e = this.abroadCanContact(p); if (e) return e; const a = p.abroad, visit = kind === 'visit';
+    if (visit) { const f = S.fin && S.fin.teams[S.userTeam]; if (f) f.evCost = r1((f.evCost || 0) + K.visitCost); }
+    a.rel = Math.min(K.relMax, (a.rel || 0) + (visit ? K.visit : K.call)); a.cY = S.year; (a.cLog = a.cLog || []).push({ y: S.year, k: visit ? 'visit' : 'call' });
+    news(this, visit ? `교류: ${p.ko}의 해외 구단을 찾아 응원하고 선물을 전했습니다(${K.visitCost}억) — 관계 ${a.rel}/${K.relMax}` : `교류: ${p.ko}에게 안부를 전했습니다 — 관계 ${a.rel}/${K.relMax}`); this.invalidate(); return null; };
+  proto.abroadReturnInfo = function (p) { const a = p && p.abroad; if (!a) return null; const end = a.y0 + a.yrs - 1;   // 계약 마지막 시즌 → 그 시즌이 끝난 오프시즌에 복귀(해외 재계약·조기 복귀로 달라질 수 있음)
+    return { end, back: end + 1, played: a.log.length, left: Math.max(0, a.yrs - a.log.length), rel: a.rel || 0, relMax: K.relMax, can: this.abroadCanContact(p), via: a.via, from: a.from }; };
+  proto.abroadInfo = function () { const S = this.S, t = S.userTeam; return { out: this.abroadList().map(p => Object.assign({ id: p.id, name: p.ko, age: p.age, from: p.abroad.from, via: p.abroad.via, yrs: p.abroad.yrs, y0: p.abroad.y0, guar: p.abroad.guar, fee: p.abroad.fee, log: p.abroad.log.slice(), mine: p.abroad.from === t }, this.abroadReturnInfo(p))),
     elig: this.players(t).filter(p => !p.foreign && this.kboSeasons(p) >= K.seasons - 1 && tierOf(this, p)).map(p => ({ id: p.id, name: p.ko, age: p.age, ovr: this.ovr(p), seasons: this.kboSeasons(p), err: this.postEligible(p), pend: !!A(this).pend[p.id] })), log: A(this).log.slice(-10) }; };
 });
 
@@ -13460,7 +13482,7 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
     const evalHtml = p.eval ? `<div class="card" style="margin:8px 0"><b>평가(사용자 제공)</b><div class="small">${esc(p.eval.text)}</div><div class="small muted">${esc(p.eval.src)} — 잠재력 하한 ${esc(p.eval.floor)}등급 이상으로 반영${p.eval.role === 'SP' ? ', 선발 후보 보직' : ''}</div></div>` : '';
     const dev = devBlock(p) || roleBlock(p) + (mine ? `<div class="card" style="margin:8px 0"><b>육성 방향</b><div class="small muted">${!L.S.coach ? '코치진 정보가 없어 육성 방향을 정할 수 없습니다.' : '30세 이상 선수는 육성 방향을 정하지 않습니다(성장보다 유지 단계). 대신 팀 훈련 방침이 적용됩니다.'}</div></div>` : '<div class="small muted">우리 팀 선수만 육성·훈련을 정할 수 있습니다.</div>');
     const slotNow = mine ? L.trainSlots().find(x => x.id === p.id) : null, trainInfo = mine ? `<div class="card" style="margin:8px 0"><b>훈련</b><div class="small muted">팀 훈련(타자/투수 집중 분야·강도)은 훈련 센터에서, 선수별 육성 방향은 위에서 정합니다. 이 선수만 따로 훈련시키려면 개별 훈련에 추가하세요.</div>${slotNow ? `<div class="small" style="margin-top:4px">개별 훈련 중: <b>${esc(L.trainFocusInfo(p.type === 'P' ? 'P' : 'B')[slotNow.focus].n)}</b> (${L.trainIntenName(slotNow.inten)}) ${riskChip(L.trainRisk(p))}</div>` : `<div class="small muted" style="margin-top:4px">${riskChip(L.trainRisk(p))}</div>`}<div class="row" style="gap:6px;margin-top:6px"><button class="sm primary" data-act="goTrain">훈련 센터 열기</button>${slotNow ? `<button class="sm" data-act="slotRemoveA" data-a="${p.id}">개별 훈련 종료</button>` : `<button class="sm" data-act="slotAddDo" data-a="${p.id}">개별 훈련에 추가</button>`}</div></div>` : '';
-    const body = tab === 'sum' ? `${injBlock(p)}${ovrTrend(p)}${prospectBlockFor(p)}<div class="pbars">${bars}</div>${fits}<div class="small">올 시즌 1군 기록: ${statLine(p)}</div>${(L.S.stats2.bat[p.id] || L.S.stats2.pit[p.id]) ? `<div class="small">올 시즌 2군 기록: ${p.type === 'B' ? batLine(p.id, true) : pitLine(p.id, true)}</div>` : ''}${p.lockUntil > L.S.day && p.team === U() && !p.active ? `<div class="small muted">1군 재등록 잠금: ${L.lockLeft(p)}경기일 남음</div>` : ''}`
+    const body = tab === 'sum' ? `${p.abroad ? `<div class="card" style="margin:8px 0"><b>✈ 해외에서 뛰는 중</b> <span class="small muted">${p.abroad.via === 'posting' ? '포스팅' : '해외 FA'} ${p.abroad.yrs}년 ${L.usdText(p.abroad.guar)}</span>${abroadDetail(p)}</div>` : ''}${injBlock(p)}${ovrTrend(p)}${prospectBlockFor(p)}<div class="pbars">${bars}</div>${fits}<div class="small">올 시즌 1군 기록: ${statLine(p)}</div>${(L.S.stats2.bat[p.id] || L.S.stats2.pit[p.id]) ? `<div class="small">올 시즌 2군 기록: ${p.type === 'B' ? batLine(p.id, true) : pitLine(p.id, true)}</div>` : ''}${p.lockUntil > L.S.day && p.team === U() && !p.active ? `<div class="small muted">1군 재등록 잠금: ${L.lockLeft(p)}경기일 남음</div>` : ''}`
       : tab === 'car' ? careerPanel(p) : tab === 'grow' ? `${dev}${trainInfo}` : `${contract}${negEntry}<div class="row" style="gap:6px">${chips}</div>${evalHtml}`;
     const tabs = [['sum', '능력·기록'], ['grow', '육성·훈련'], ['info', '계약·정보'], ['car', '커리어']].map(([k, t]) => `<button role="tab" aria-selected="${tab === k}" data-act="mtab2" data-a="${k}">${t}</button>`).join('');
     return `<div class="modal-bg" data-act="closeModal"><div class="modal" data-stop="1" role="dialog" aria-label="선수 상세"><div class="mhead"><div class="row" style="flex-wrap:nowrap"><button class="sm" data-act="mnav" data-a="-1" aria-label="이전 선수">◀</button><span class="mav">${avatar(p, 52)}</span><h2 style="flex:1;min-width:0;text-align:center;margin:0">${esc(p.name === p.ko ? p.ko : p.name)}</h2><button class="sm" data-act="mnav" data-a="1" aria-label="다음 선수">▶</button><button class="sm primary" data-act="closeModal" aria-label="닫기">✕</button></div>
@@ -14234,13 +14256,13 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
       <div class="kpis"><div class="kpi"><div class="l">창단(출범)</div><div class="v">${c.founded}</div></div><div class="kpi"><div class="l">연고</div><div class="v">${esc(c.city)}</div></div><div class="kpi"><div class="l">통산 우승</div><div class="v">${P.count}회</div></div></div>
       <div class="small" style="margin-top:8px">${lin}</div><div class="small muted" style="margin-top:4px">${esc(c.note)}</div>
       <div class="small" style="margin-top:8px"><b>한국시리즈 우승</b> ${ys}${game ? ' <span class="muted">(굵은 글씨: 이 게임에서 달성)</span>' : ''}</div>${c.retNote ? `<div class="small muted" style="margin-top:2px">${esc(c.retNote)}</div>` : ''}
-      <div class="small" style="margin-top:6px"><b>영구결번</b> ${c.ret.length ? c.ret.map(r => `${esc(r[1])} ${r[0]}번`).join(' · ') : '아직 없음(확인된 범위)'}</div>
+      <div class="small" style="margin-top:6px"><b>영구결번</b> ${(() => { const gm = L.legendList ? L.legendList(U()) : [], a = c.ret.map(r => `${esc(r[1])} ${r[0]}번`).concat(gm.map(x => `<b>${esc(x.name)}${x.no ? ' ' + x.no + '번' : ''}</b>`)); return a.length ? a.join(' · ') : '아직 없음(확인된 범위)'; })()}</div>
       ${nar.length ? `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)"><b class="small">구단 이야기</b>${nar.map(x => `<div class="small" style="margin-top:4px">${esc(x)}</div>`).join('')}</div>` : ''}
       <div class="small muted" style="margin-top:8px">출처: ${esc(c.src)}. ${c.yv ? '' : '우승 연도 일부는 우승 횟수와 대조한 값이라 확인이 필요합니다(⚠). '}준우승 기록은 확인된 것만 표시되며, 현대 유니콘스(2008 해체)의 우승은 키움이 아닌 별도 구단 기록입니다.</div></div>`;
   }
   function histPanel() {
     const h = L.clubHistory(); const rows = h.rows.slice(0, 20).map(r => `<tr><td class="l">${r.year}</td><td>${r.rank}위</td><td>${r.w}승 ${r.l}패${r.d ? ' ' + r.d + '무' : ''}</td><td class="l">${r.champ ? '<span class="chip ks">우승</span>' : r.runner ? '<span class="chip in">준우승</span>' : r.rank <= 5 ? '<span class="chip">가을야구</span>' : ''}</td></tr>`).join('');
-    return clubIntroCard() + legendCard() + `<div class="card"><h2>${KO[U()]} 구단 역사 (이 게임의 시즌)</h2><div class="kpis"><div class="kpi"><div class="l">우승</div><div class="v">${h.titles}회</div></div><div class="kpi"><div class="l">준우승</div><div class="v">${h.runners}회</div></div><div class="kpi"><div class="l">가을야구</div><div class="v">${h.post}회</div></div></div>${rows ? `<div class="tablewrap"><table><thead><tr><th class="l">시즌</th><th>순위</th><th>성적</th><th class="l">비고</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="small muted" style="margin-top:6px">완료된 시즌이 아직 없습니다. 이 게임에서 치른 시즌이 쌓입니다.</div>'}</div>
+    return clubIntroCard() + legendCard() + abroadCard(true) + `<div class="card"><h2>${KO[U()]} 구단 역사 (이 게임의 시즌)</h2><div class="kpis"><div class="kpi"><div class="l">우승</div><div class="v">${h.titles}회</div></div><div class="kpi"><div class="l">준우승</div><div class="v">${h.runners}회</div></div><div class="kpi"><div class="l">가을야구</div><div class="v">${h.post}회</div></div></div>${rows ? `<div class="tablewrap"><table><thead><tr><th class="l">시즌</th><th>순위</th><th>성적</th><th class="l">비고</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="small muted" style="margin-top:6px">완료된 시즌이 아직 없습니다. 이 게임에서 치른 시즌이 쌓입니다.</div>'}</div>
       <div class="card"><h2>명예의 전당</h2>${h.hof.length ? h.hof.map(x => `<div class="stl"><span class="d">${x.y}</span><span><b>${esc(x.name)}</b> <span class="muted small">${esc(x.pos)} · 근속 ${x.tn}년${x.summary ? ' · ' + esc(x.summary) : ''}${x.awards.length ? ' · ' + esc(x.awards.join(', ')) : ''}</span></span></div>`).join('') : '<div class="small muted">우리 구단에서 6년 이상 뛰었거나 시상 경력이 있는 선수가 은퇴하면 헌액됩니다.</div>'}</div>
       <div class="card"><h2>구단 수상 기록</h2>${h.awards.length ? h.awards.slice(0, 30).map(x => `<div class="stl"><span class="d">${x.y}</span><span><b>${esc(x.label)}</b> ${esc(x.name)} <span class="muted small">${esc(x.txt || '')}</span></span></div>`).join('') : '<div class="small muted">아직 없습니다.</div>'}</div>`;
   }
@@ -14248,7 +14270,7 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
     if (!L.legendList) return ''; const t = U(), P = L.clubProfile(t), real = P ? P.ret : [], mine = L.legendList(t), cands = L.legendCandidates(t), lg = L.legends().q.filter(x => x.team === t);
     const tierChip = x => x === 'sure' ? '<span class="chip ks">확실</span>' : x === 'gray' ? '<span class="chip in">회색</span>' : '<span class="chip">근접</span>';
     const realRows = real.map(r => `<div class="stl"><span class="d">${r[0]}번</span><span><b>${esc(r[1])}</b> <span class="muted small">${r[2] ? r[2] + '년 지정' : ''}</span></span></div>`).join('');
-    const gameRows = mine.slice().reverse().map(x => `<div class="stl"><span class="d">${x.y}</span><span><b>${esc(x.name)}</b> <span class="muted small">${esc(x.pos)} · ${x.yrs}시즌 · 구단 WAR ${x.war.toFixed(1)}${x.by === 'user' ? ' · 내가 지정' : ''}</span></span></div>`).join('');
+    const gameRows = mine.slice().reverse().map(x => `<div class="stl"><span class="d">${x.no ? x.no + '번' : '번호 미상'}</span><span><b>${esc(x.name)}</b> <span class="muted small">${x.y}년 지정 · ${esc(x.pos)} · ${x.yrs}시즌 · 구단 WAR ${x.war.toFixed(1)}${x.by === 'user' ? ' · 내가 지정' : ''}</span></span></div>`).join('');
     const candRows = cands.map(c => `<tr class="click" data-act="player" data-a="${c.id}"><td class="l"><b>${esc(c.name)}</b> <span class="muted small">${esc(c.pos)} · ${c.age}세 · ${c.yrs}시즌</span></td><td class="n">${c.war.toFixed(1)}</td><td>${tierChip(c.tier)}</td></tr>`).join('');
     return `<div class="card"><h2>영구결번</h2><div class="small muted" style="margin:-4px 0 6px">실제 영구결번과 이 게임에서 지정한 결번, 그리고 현역 후보입니다. 후보는 한 구단에서만 뛴 선수(이적 경력·외국인 제외)이며, 구단 WAR 50 이상(구원 30)은 확실, 40 이상(구원 24)은 회색으로 봅니다(⚠ 이 게임의 제안 기준).</div>
       ${realRows ? `<h3 style="margin:8px 0 2px">실제 영구결번</h3>${realRows}` : '<div class="small muted">실제 영구결번이 없는 구단입니다.</div>'}
@@ -14426,12 +14448,23 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   }
   const pressCard = () => { const pr = (L.S.press || []).slice(0, 3); if (!pr.length) return storyTopCard(); return `<div class="card"><div class="row"><h2 style="margin:0">언론·팬 반응</h2><span class="sp"></span><button class="sm" data-act="go" data-a="story">스토리</button></div>${pr.map(x => `<div class="press"><b>${esc(x.head)}</b>${x.fan ? `<div class="small muted">${esc(x.fan)}</div>` : ''}</div>`).join('')}</div>${storyTopCard()}`; };
   /* ---------------- 장기 몰입(L1·L3·L4·L6) ---------------- */
-  function abroadCard() {   // 해외 진출(포스팅)·해외 선수·복귀
-    if (!L.abroadInfo) return ''; const A = L.abroadInfo(), T = L.abroadTerms(); if (!A.elig.length && !A.out.length && !A.log.length) return '';
+  /* 해외 선수 한 명: 계약 기간·복귀 예정·해외 기록·교류 */
+  function abroadDetail(p) {
+    const R = L.abroadReturnInfo ? L.abroadReturnInfo(p) : null; if (!R) return ''; const a = p.abroad, T = L.abroadTerms();
+    const dest = R.via === 'posting' ? `원소속 구단(${esc(KO[R.from] || R.from)})으로 복귀(규정)` : R.rel >= T.relPri ? 'FA 신분 — 교류해 온 우리 구단과 먼저 협상' : 'FA 신분으로 복귀(모든 구단과 협상)';
+    const lg = a.log.length ? a.log.map(r => `${r.y} <b>${r.res}</b>`).join(' · ') : '아직 해외 시즌 결과 없음';
+    const dots = Array.from({ length: R.relMax }, (_, i) => i < R.rel ? '●' : '○').join('');
+    const canTalk = R.via === 'fa' || R.from === U(), eff = R.via === 'posting' ? `복귀 요구 연봉 −${(R.rel * T.relDisc * 100).toFixed(1).replace(/\.0$/, '')}%` : R.rel >= T.relPri ? '복귀 때 우리와 먼저 협상' : `관계 ${T.relPri} 이상이면 복귀 때 우리와 먼저 협상`;
+    const talk = canTalk ? `<div class="row small" style="gap:6px;margin-top:4px;flex-wrap:wrap"><span>교류 <span style="letter-spacing:1px">${dots}</span> ${R.rel}/${R.relMax}</span><span class="muted">${eff}</span><span class="sp"></span><button class="sm" data-act="abrCall" data-a="${p.id}" ${R.can ? `disabled title="${esc(R.can)}"` : ''}>안부 연락</button><button class="sm" data-act="abrVisit" data-a="${p.id}" ${R.can ? `disabled title="${esc(R.can)}"` : ''}>현지 방문·선물 ${T.visitCost}억</button></div>${R.can && R.rel < R.relMax ? `<div class="small muted">${esc(R.can)}</div>` : ''}` : '';
+    return `<div class="small" style="margin-top:2px">계약 ${a.y0}~${R.end}시즌 · <b>복귀 예정: ${R.end}시즌 뒤 오프시즌 → ${R.back}시즌부터 국내</b> (남은 계약 ${R.left}시즌) · ${dest}</div>
+      <div class="small muted">해외 성적: ${lg} · 계약 절반 이상 주전이면 해외 재계약(3년) 가능, 2년 연속 마이너면 조기 복귀 가능, 36세가 되면 복귀(⚠ 게임 설정)</div>${talk}`;
+  }
+  function abroadCard(hist) {   // 해외 진출(포스팅)·해외 선수·복귀
+    if (!L.abroadInfo) return ''; const A = L.abroadInfo(), T = L.abroadTerms(); if (hist) { A.elig = []; if (!A.out.length) return ''; } if (!A.elig.length && !A.out.length && !A.log.length) return '';
     const el = A.elig.map(x => `<tr><td class="l"><b>${esc(x.name)}</b> <span class="small muted">${x.age}세 · OVR ${x.ovr} · KBO ${x.seasons}시즌</span></td><td class="l small">${x.pend ? '<span class="chip in">포스팅 중</span>' : x.err ? esc(x.err) : '포스팅 가능'}</td><td>${!x.err && !x.pend ? `<button class="sm" data-act="postReq" data-a="${x.id}">포스팅 공시</button>` : ''}</td></tr>`).join('');
-    const out = A.out.map(x => `<div class="small" style="margin-top:3px">✈ <b>${esc(x.name)}</b>(${x.age}세, 전 ${esc(KO[x.from] || x.from)}) · ${x.via === 'posting' ? '포스팅' : '해외 FA'} ${x.yrs}년 ${L.usdText(x.guar)}${x.log.length ? ' · ' + x.log.map(r => `${r.y} ${r.res}`).join(', ') : ''}${x.mine ? ' <span class="chip ks">우리 출신</span>' : ''}</div>`).join('');
+    const out = A.out.map(x => `<div class="slotrow" style="margin-top:4px"><div class="small">✈ <b class="click" data-act="player" data-a="${x.id}">${esc(x.name)}</b>(${x.age}세, 전 ${esc(KO[x.from] || x.from)}) · ${x.via === 'posting' ? '포스팅' : '해외 FA'} ${x.yrs}년 ${L.usdText(x.guar)}${x.mine ? ' <span class="chip ks">우리 출신</span>' : ''}</div>${abroadDetail(L.S.players[x.id])}</div>`).join('');
     const lg = A.log.slice().reverse().map(x => `<div class="small muted">${x.y} · ${esc((L.S.players[x.id] || {}).ko || '')}(${esc(KO[x.t] || x.t)}) ${x.ok ? (x.fa ? '해외 FA 이적' : `포스팅 성사 — 이적료 ${L.usdText(x.fee)}(약 ${x.krw}억)`) : '포스팅 불발'}</div>`).join('');
-    return `<div class="card"><h2>해외 진출</h2>${el ? `<div class="tablewrap"><table><thead><tr><th class="l">후보</th><th class="l">상태</th><th></th></tr></thead><tbody>${el}</tbody></table></div>` : '<div class="small muted">포스팅할 수 있는 선수가 없습니다.</div>'}
+    return `<div class="card"><h2>해외 진출</h2>${hist ? '' : el ? `<div class="tablewrap"><table><thead><tr><th class="l">후보</th><th class="l">상태</th><th></th></tr></thead><tbody>${el}</tbody></table></div>` : '<div class="small muted">포스팅할 수 있는 선수가 없습니다.</div>'}${hist ? '<div class="small muted">포스팅 공시는 오프시즌 화면에서 할 수 있습니다.</div>' : ''}
       ${out ? `<div style="margin-top:8px"><b class="small">해외에서 뛰는 선수</b>${out}</div>` : ''}${lg ? `<div style="margin-top:8px"><b class="small">최근 해외 이적</b>${lg}</div>` : ''}
       ${moreTip(`실제 규정(확인): KBO ${T.seasons}시즌 + 구단 허가로 포스팅, 메이저리그 이적료는 보장액 2,500만 달러까지 20% · 다음 2,500만 달러 17.5% · 초과분 15%(김하성 552.5만·이정후 1,882.5만 달러와 일치), 불발이면 이적료 없이 잔류, 포스팅으로 나간 선수는 원소속 구단으로 복귀, 해외 FA로 나간 선수는 복귀 때 FA. 게임 설정: 시즌 수는 데뷔 연도부터 셈(1군 145일 기준 미적용), 메이저리그 관심·계약 규모·해외 성적·복귀 시점은 OVR로 정한 게임 속 결과, 환율 1달러 = ${T.krw.toLocaleString()}원. 일본 경로는 이적료 구조를 확인하지 못해 넣지 않았습니다.`)}</div>`;
   }
@@ -16006,6 +16039,8 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
     storyTab(a) { ui.storyTab = a; render(); }, storyMin(a) { ui.storyMin = +a; render(); },
     rolePick(a) { const [id, r] = a.split('|'), e = L.setRole(id, r); if (e) toast(e); else { toast(`${P(id).ko}: ${r === 'SP' ? '선발' : '구원'}로 지정`); autosave(); } render(); },
     devPlan(a) { const [id, pl] = a.split('|'), e = L.setDevPlan(id, pl); if (e) toast(e); else { toast(`${P(id).ko}: 육성 방향 ${L.planName(pl)}`); autosave(); } render(); },
+    abrCall(a) { const e = L.abroadContact(a, 'call'); toast(e || '안부를 전했습니다.'); if (!e) autosave(); render(); },
+    abrVisit(a) { const e = L.abroadContact(a, 'visit'); toast(e || '현지를 찾아 응원했습니다.'); if (!e) autosave(); render(); },
     postReq(a) { const e = L.requestPosting(a); toast(e || '포스팅을 공시했습니다. 결과는 재계약 마감 때 나옵니다.'); if (!e) autosave(); render(); },
     grantIv(a) { const e = L.grantInterview(a); toast(e || '단독 인터뷰를 했습니다.'); if (!e) autosave(); render(); },
     hireCoach(a) { const e = L.hireCoach(a); if (e) toast(e); else { toast('코치를 영입했습니다.'); autosave(); } render(); },

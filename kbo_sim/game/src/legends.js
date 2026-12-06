@@ -50,7 +50,13 @@
     }
     return out.sort((a, b) => b.war - a.war);
   };
-  proto.legendList = function (team) { return (this.legends().list || []).filter(x => !team || x.team === team); };
+  proto.legendList = function (team) { return (this.legends().list || []).filter(x => !team || x.team === team).map(x => { if (x.no === undefined) { const v = this._legendNo(this.S.players[x.pid], x.team); if (v) x.no = v; } return x; }); };
+  /* 결번할 등번호: 그 구단에서 달던 번호(현재 번호가 그 구단 번호이면 그대로, 다른 구단 번호로 바뀐 뒤면 직전 번호). 확인되지 않으면 null */
+  proto._legendNo = function (p, team) { if (!p) return null; const ok = v => v !== undefined && v !== null && v !== '' ? String(v) : null;
+    if (ok(p.no) && (!p.noT || p.noT === team)) return ok(p.no); if (p.noT && p.noT !== team && ok(p.noPrev)) return ok(p.noPrev); return null; };
+  /* 구단의 결번(실제 + 이 게임 지정): 새 등번호 배정에서 제외 */
+  proto.retiredNos = function (team) { const P = this.clubProfile ? this.clubProfile(team) : null, out = new Set((P && P.ret || []).map(r => String(r[0])));
+    for (const x of this.legendList(team)) if (x.no) out.add(String(x.no)); return out; };
   proto._legendClub = function (p) { return p.legClub || (p.faInfo && p.faInfo.from) || p.tnTeam || null; };
   /* 은퇴 직후(그리고 시즌 전환 직전) 호출: 새 은퇴자를 평가해 대기열에 넣고, 구단마다 해마다 한 건만 심의한다 */
   proto._legendProcess = function () {
@@ -76,8 +82,8 @@
   };
   proto._legendGrant = function (c, by) {
     const S = this.S, LGd = this.legends(); LGd.q = LGd.q.filter(x => x !== c);
-    LGd.list.push({ team: c.team, pid: c.pid, name: c.name, pos: c.pos, y: S.year, war: c.war, tier: c.tier, by, yrs: c.yrs });
-    const text = `${KO0[c.team] || c.team} 영구결번 지정: ${c.name}(${c.pos}, 구단 ${c.yrs}시즌 · 구단 WAR ${c.war.toFixed(1)})`;
+    LGd.list.push({ team: c.team, pid: c.pid, name: c.name, pos: c.pos, y: S.year, war: c.war, tier: c.tier, by, yrs: c.yrs, no: this._legendNo(S.players[c.pid], c.team) });
+    const no0 = LGd.list[LGd.list.length - 1].no, text = `${KO0[c.team] || c.team} 영구결번 지정: ${c.name}${no0 ? ` ${no0}번` : ''}(${c.pos}, 구단 ${c.yrs}시즌 · 구단 WAR ${c.war.toFixed(1)})`;
     this._lnews(text); if (c.team === S.userTeam) this.story('legend', `${c.name} 영구결번 — ${c.pos}, ${c.yrs}시즌 · 구단 WAR ${c.war.toFixed(1)}`, 3);
   };
   proto._legendEvent = function (c) {
