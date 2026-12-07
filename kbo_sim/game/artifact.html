@@ -9931,16 +9931,16 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 
   /* ---------------- 스카우트의 목소리(S2) ----------------
    * 의견은 그 스카우트 자신의 관찰 평균(b.mc/b.n)과 공개 평가(p.scout.ceil)만으로 만든다(진짜 값은 쓰지 않음). 스카우트는 가상 인물이라 직접 인용한다.
-   * 확신을 건 추천·거품 경고: 스카우트마다 시즌당 1회. 관찰 3회 이상, 리그(AI 구단 평균) 평가 62 이하인 후보를 자기 추정 57 이상·리그보다 10 이상 높게 보면 '이름을 건 추천', 10 이상 낮고 리그 평가 58 이상이면 '거품 경고'.
-   * 정산: 3년 뒤 드래프트 때 진짜 정점으로 판정(추천 = 그때 리그 평가 +4 이상, 경고 = −4 이하면 적중) → 스카우트 신뢰 기록. ⚠ 기준값은 게임 설정 */
+   * 확신을 건 추천·거품 경고: 스카우트마다 시즌당 1회. 관찰 3회 이상, 공개 기본 평가(성장 상한) 62 이하인 후보를 자기 추정 57 이상·공개 평가보다 10 이상 높게 보면 '이름을 건 추천', 10 이상 낮고 공개 평가 58 이상이면 '거품 경고'.
+   * 정산: 3년 뒤 드래프트 때 진짜 정점으로 판정(추천 = 그때 공개 평가 +4 이상, 경고 = −4 이하면 적중) → 스카우트 신뢰 기록. ⚠ 기준값은 게임 설정 */
   const VOICE = {
     raw: { up: ['지금 숫자는 잊으세요. 3년 뒤를 보셔야 합니다.', '몸이 아직 덜 여물었을 뿐입니다. 공 끝이 다릅니다.', '다듬어지지 않은 원석입니다. 이런 선수는 잘 안 나옵니다.'], mid: ['가능성은 보입니다. 다만 아직 확신은 이릅니다.', '눈에 띄는 도구가 하나는 있습니다. 좀 더 보겠습니다.'], down: ['솔직히 크게 자랄 그림이 안 그려집니다.', '도구가 평범합니다. 지금이 거의 다일 것 같습니다.'] },
     stat: { up: ['기록이 말해 줍니다. 나이에 비해 내용이 꽉 차 있습니다.', '숫자가 꾸준합니다. 운으로 낸 성적이 아닙니다.', '상대 수준을 감안해도 지표가 좋습니다. 계산이 서는 선수입니다.'], mid: ['지표는 무난합니다. 표본이 더 필요합니다.', '좋은 날과 나쁜 날의 차이가 큽니다. 더 지켜보겠습니다.'], down: ['기록이 평판을 못 따라갑니다.', '숫자가 버텨 주지 않습니다. 기대치를 낮추셔야 합니다.'] },
     bal: { up: ['전체적으로 빈틈이 적습니다. 추천할 만합니다.', '여러 번 봤는데 볼 때마다 좋았습니다.'], mid: ['장단점이 뚜렷합니다. 팀 사정에 따라 판단하시죠.', '아직은 반반입니다.'], down: ['기대만큼은 아니었습니다.', '이번 학년에서는 우선순위가 낮다고 봅니다.'] }
   };
   const vpick = (arr, h) => arr[Math.abs(h) % arr.length], KO1 = LG.KO || {};
-  proto._consCeil = function (p) {   // 리그(AI 구단들) 평균 평가 상한 — 확신을 건 추천의 비교 기준(화면에 수치는 내지 않는다)
-    const T = Engine.TEAMS.filter(t => t !== this.S.userTeam); let a = 0; for (const t of T) a += p.scout.ceil + this.aiScoutQ(t) * (p.hid ? HID_AI : 1) * (p.peak - p.scout.ceil); return a / T.length;
+  proto._consCeil = function (p) {   // 비교 기준 = 공개 기본 평가 상한. 예전에는 AI 구단 평균(진짜 정점이 일부 섞임)을 써서 의견 분류·추천에 정답이 새어 나갔다 → 공개 값만 쓴다
+    return p.scout.ceil;
   };
   proto.scoutVoices = function (p) {   // 이 후보를 본 현직 스카우트들의 의견(관찰 2회 이상)
     const S = this.S; if (!p || !p.sc || !p.sc.by) return [];
@@ -9964,7 +9964,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
         if (kind === 'up' && est >= 57 && pub <= 62 && d >= 10 && d > bv) { best = p; bv = d; } else if (kind === 'down' && pub >= 58 && d <= -10 && -d > bv) { best = p; bv = -d; } }
       if (!best) continue; const b = best.sc.by[sc.id], est = r1(b.mc / b.n), pub = r1(this._consCeil(best));
       L0.push({ y: S.year, d: S.day, sid: sc.id, name: sc.name, sty: sc.sty || 'bal', pid: best.id, ko: best.ko, kind, est, pub }); made++;
-      this._scoutNews(kind === 'up' ? `스카우트 ${sc.name}(${this.scoutStyle(sc).label}): "${best.ko}, 제 이름을 걸겠습니다." — 자기 추정 상한 ${est}, 리그 평가보다 크게 높게 봄` : `스카우트 ${sc.name}(${this.scoutStyle(sc).label}): "${best.ko}은(는) 이름값만큼 크기 어렵습니다." — 자기 추정 상한 ${est}, 리그 평가보다 크게 낮게 봄`);
+      this._scoutNews(kind === 'up' ? `스카우트 ${sc.name}(${this.scoutStyle(sc).label}): "${best.ko}, 제 이름을 걸겠습니다." — 자기 추정 상한 ${est}, 공개 평가보다 크게 높게 봄` : `스카우트 ${sc.name}(${this.scoutStyle(sc).label}): "${best.ko}은(는) 이름값만큼 크기 어렵습니다." — 자기 추정 상한 ${est}, 공개 평가보다 크게 낮게 봄`);
     }
     if (L0.length > 60) L0.splice(0, L0.length - 60); return made;
   };

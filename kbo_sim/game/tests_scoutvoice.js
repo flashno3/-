@@ -19,6 +19,10 @@ const mk = seed => { const L = League.create(base, 'Lions', seed); L.faAdvance(7
   for (const seed of [9, 12, 15]) { const L = mk(seed), S = L.S; for (let i = 0; i < 3; i++) L.scoutHire(S.scoutMkt[0].id);
     L.scoutAutoWatch(12); for (const p of L.prospectList().filter(p => p.hint && p.hint !== 'done').slice(0, 12)) L.scoutWatch(p.id); L.advance(140, false);
     for (const p of L.prospectList()) { const v = L.scoutVoices(p); for (const x of v) { ok(x.n >= 2 && typeof x.text === 'string' && x.text.length > 5, '의견은 관찰 2회 이상'); ok(!('peak' in x) && !/peak/.test(JSON.stringify(x)), '의견에 진짜 값 없음'); } }
+    { const ps = L.prospectList(), snap = () => JSON.stringify(ps.map(p => L.scoutVoices(p).map(v => [v.k, v.text]))), v0 = snap(), sv = ps.map(p => [p, p.peak, p.hid]);
+      for (const p of ps) { p.peak = Math.min(85, p.peak + 15); if (p.hid) p.hid = { k: 'x' }; } const v1 = snap(); ok(v0 === v1, '의견 분류에 진짜 정점 미사용');
+      const S0 = JSON.stringify(S.scStake || []); delete S.scStake; L._scoutStakeCheck(); const s1 = JSON.stringify((S.scStake || []).map(x => [x.pid, x.kind])); S.scStake = JSON.parse(S0);
+      for (const [p, pk, h] of sv) { p.peak = pk; p.hid = h; } delete S.scStake; L._scoutStakeCheck(); ok(JSON.stringify((S.scStake || []).map(x => [x.pid, x.kind])) === s1, '추천·경고 선정에 진짜 정점 미사용'); S.scStake = JSON.parse(S0); }
     const st = L.scoutStakes(); stakes += st.length;
     for (const sc of S.scouts) for (const k of ['up', 'down']) ok(st.filter(x => x.sid === sc.id && x.kind === k && x.y === S.year).length <= 1, '스카우트·종류별 시즌 1회');
     for (const x of st) { const p = S.players[x.pid], b = p.sc.by[x.sid]; ok(b.n >= 3, '관찰 3회 이상'); if (x.kind === 'up') { ok(x.est >= 57 && x.pub <= 62 && x.est - x.pub >= 10 - 0.1, '추천 조건 ' + JSON.stringify(x)); nUp++; if (p.peak >= x.pub + 4) hitUp++; } else ok(x.pub >= 58 && x.pub - x.est >= 10 - 0.1, '경고 조건'); }
