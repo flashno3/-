@@ -162,7 +162,7 @@
    * 내 평가 순위(userScore: 내 스카우트 관찰 추정, 미관찰은 공개 평가)가 언론보다 1.5라운드(⚠ 설정) 이상 앞서면 저평가, 뒤지면 고평가 주의. */
   const MOCK_GAP = 1.5;
   proto.mockDraft = function (cls) {
-    const S = this.S, list = (cls === 2 ? this.prospectList2() : this.prospectList()), nt = Object.keys(S.teams).length, R = (this.dr() && this.dr().rounds) || 11;
+    const S = this.S, list = (cls === 2 ? this.prospectList2() : this.prospectList()).filter(p => !(p.pro && p.pro.unl)), nt = Object.keys(S.teams).length, R = (this.dr() && this.dr().rounds) || 11;
     const key = `${S.year}|${S.day}|${S.phase}|${cls}|${list.length}|${S.scoutObs || 0}`; this._mock = this._mock || {}; if (this._mock[cls] && this._mock[cls].key === key) return this._mock[cls].v;
     const byPub = list.slice().sort((a, b) => this.scoutScore(b) - this.scoutScore(a) || (a.id < b.id ? -1 : 1)), byMe = list.slice().sort((a, b) => this.userScore(b) - this.userScore(a) || (a.id < b.id ? -1 : 1));
     const me = new Map(byMe.map((p, i) => [p.id, i + 1])), v = new Map(), slot = k => { if (k > nt * R) return { rd: null, tier: null, label: '지명권 밖' }; const rd = Math.ceil(k / nt), i = k - (rd - 1) * nt, tier = i <= Math.round(nt * 0.3) ? '상' : i <= Math.round(nt * 0.7) ? '중' : '하'; return { rd, tier, label: `${rd}R ${tier}` }; };
@@ -183,7 +183,7 @@
   proto.scoutBrief = function (p) {
     const S = this.S, e = this.scoutEst(p); if (!e) return null; const rp = this.scoutReport(p), m = this.mockOf(p), Y0 = baseYear(S), nt = Object.keys(S.teams).length, d = this.dr();
     const R = (d && d.rounds) || 11; let myAbs;
-    if (m) myAbs = m.my; else if (d && d.pool && d.pool.includes(p.id)) { const pool = d.pool.map(id => S.players[id]).filter(Boolean).sort((a, b) => this.userScore(b) - this.userScore(a)); myAbs = d.pick + pool.findIndex(q => q.id === p.id) + 1; } else myAbs = null;
+    if (m) myAbs = m.my; else if (d && d.pool && d.pool.includes(p.id)) { const pool = d.pool.map(id => S.players[id]).filter(q => q && (!this.scKnown || this.scKnown(q))).sort((a, b) => this.userScore(b) - this.userScore(a)); myAbs = d.pick + pool.findIndex(q => q.id === p.id) + 1; } else myAbs = null;
     const rd = myAbs && myAbs <= nt * R ? Math.ceil(myAbs / nt) : null;
     const verdict = e.n === 0 ? { k: 'need', t: '관찰 필요', s: '공개 기본 평가뿐' } : !rd ? { k: 'no', t: '지명 비추천', s: '지명권 밖 평가' } : rd <= 5 ? { k: 'go', t: '지명 추천', s: `${rd}라운드 이내` } : rd <= 9 ? { k: 'maybe', t: '지명 검토', s: `${rd}라운드 전후` } : { k: 'late', t: '하위 라운드 후보', s: `${rd}라운드 이후` };
     const advice = []; if (m && m.val === 'under' && m.rd && rd) advice.push(`언론 예상 ${m.label} — ${rd}~${m.rd}라운드 사이에서 노려볼 만함`); else if (m && m.val === 'under' && !m.rd && rd) advice.push(`언론은 지명권 밖으로 봄 — ${rd}라운드 이후 늦게 노려볼 만함`);

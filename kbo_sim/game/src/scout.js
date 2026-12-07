@@ -84,7 +84,7 @@
   const styMul = (sc, p) => sc.sty === 'raw' ? (isRaw(p) ? 0.8 : isRipe(p) ? 1.15 : 1) : sc.sty === 'stat' ? (isRipe(p) ? 0.8 : isRaw(p) ? 1.15 : 1) : 1;
   const styBias = (sc, p) => sc.sty === 'raw' ? (isRaw(p) ? 2.5 : 0) : sc.sty === 'stat' ? (p.age <= 19 ? -2.5 : 0) : 0;
   proto.scoutStyle = function (sc) { const k = (sc && sc.sty) || 'bal'; return { k, label: STY[k], desc: k === 'raw' ? '어리고 덜 다듬어진 후보(고졸·단서 있는 후보)를 정확히 보지만 대체로 후하게 봅니다. 대학·완성형 후보는 덜 정확합니다.' : k === 'stat' ? '대학·완성된 후보를 정확히 보지만 어린 고졸 후보는 박하게 보고 덜 정확합니다.' : '어떤 후보든 고르게 봅니다.' }; };
-  const focusOk = (sc, p) => { const f = sc.focus || 'auto'; if (f === 'auto') return true; if (f === 'foreign') return false; if (f === 'high') return !(p.pro && p.pro.univ); if (f === 'univ') return !!(p.pro && p.pro.univ); return p.type === f; };
+  const focusOk = (sc, p) => { if (proto._regOk && !proto._regOk(sc, p)) return false; const f = sc.focus || 'auto'; if (f === 'auto') return true; if (f === 'foreign') return false; if (f === 'high') return !(p.pro && p.pro.univ); if (f === 'univ') return !!(p.pro && p.pro.univ); return p.type === f; };
   /* 관찰 잡음 보정: 스카우트의 성장 평가 능력(proj)·전문 분야 일치 여부. 새로 영입한 스카우트에게만 적용(필드가 없는 기존 스카우트는 이전과 같음) */
   const projMul = (sc, p) => sc.proj === undefined ? 1 : clamp(1 - 0.006 * (sc.proj - 50), 0.75, 1.25) * (sc.spec && sc.spec !== '-' ? (sc.spec === p.type ? 0.85 : 1.15) : 1);
   const toolMul = (sc, p) => sc.tool === undefined ? 1 : clamp(1 - 0.008 * (sc.tool - 50), 0.6, 1.4) * (sc.spec && sc.spec !== '-' ? (sc.spec === p.type ? 0.9 : 1.1) : 1);
@@ -127,7 +127,7 @@
     if (this._reportDay) this._reportDay();   // 정기 보고서(스카우트·훈련)
   };
   proto._scoutObserve = function (id, sc, week, idx, mul) {   // mul: 관찰 잡음 배율(출장 관찰 <1 · 영상 분석 >1, 기본 1)
-    const S = this.S, p = S.players[id]; if (!p || p.team !== 'DRAFT') return false; const rating = p.pro && p.pro.univ ? sc.univ : sc.high, se = clamp(16 - 0.17 * (rating - 40), 7, 16) * (p.pro && p.pro.cls === 2 ? 1.25 : 1) * projMul(sc, p) * (mul || 1), seo = SE_O * toolMul(sc, p) * (mul || 1);   // 내년 후보는 더 어려서 관찰 잡음 ×1.25
+    const S = this.S, p = S.players[id]; if (!p || p.team !== 'DRAFT') return false; const rating = p.pro && p.pro.univ ? sc.univ : sc.high, se = clamp(16 - 0.17 * (rating - 40), 7, 16) * (p.pro && p.pro.cls === 2 ? 1.25 : 1) * projMul(sc, p) * (mul || 1) * (this._regMul ? this._regMul(sc, p) : 1), seo = SE_O * toolMul(sc, p) * (mul || 1);   // 내년 후보는 더 어려서 관찰 잡음 ×1.25
     const si = idn(sc.id), rb = rngFor(S.seed, S.year, idn(id) * 997 + si, 7410), bc = gauss(rb, 0, BIAS_C), bo = gauss(rb, 0, BIAS_O);   // 스카우트×선수 고정 편향
     const rn = rngFor(S.seed, S.year, idn(id) * 131 + week * 7 + idx, 7420 + si % 50);
     const sm = styMul(sc, p), mc = clamp(p.peak + bc + styBias(sc, p) + gauss(rn, 0, se * sm), 20, 90), mo = this.ovr(p) + bo + gauss(rn, 0, seo);
@@ -137,7 +137,7 @@
   proto._scoutWeek = function () {
     const S = this.S, pr = S.prospects; if (!pr || pr.y !== S.year) return; const watch = this.scoutWatchList(); if (!watch.length) return;
     const order = []; for (const w of watch) { order.push(w.id); if (w.star) order.push(w.id); }
-    if ((S.scouts || []).some(sc => sc.focus && sc.focus !== 'auto')) {   // 담당이 정해진 스카우트가 있으면 각자 담당 후보만 돌아가며 관찰(전부 '자동'이면 아래 기존 방식)
+    if ((S.scouts || []).some(sc => (sc.focus && sc.focus !== 'auto') || sc.reg)) {   // 권역을 맡은 스카우트가 있어도 각자 범위만   // 담당이 정해진 스카우트가 있으면 각자 담당 후보만 돌아가며 관찰(전부 '자동'이면 아래 기존 방식)
       const week = Math.floor(S.day / 7); let total = 0; const touched = new Set();
       (S.scouts || []).forEach((sc, si) => { const mine = order.filter(id => S.players[id] && focusOk(sc, S.players[id])); if (!mine.length) return; let k = (sc.ptr || 0) % mine.length; const cap = this.scoutCap(sc);
         for (let i = 0; i < cap; i++) { const id = mine[k % mine.length]; k++; if (this._scoutObserve(id, sc, week, i)) { total++; touched.add(id); } } sc.ptr = k % mine.length; });
@@ -227,7 +227,7 @@
   proto.setDraftNeedOn = function (on) { this.S.draftNeedOn = !!on; return null; };
   proto.draftBoardScore = function (p) { const base = this.userScore(p), S = this.S; if (!S.draftNeedOn) return base; const nd = this.draftNeeds()[this.draftGroupOf(p)]; return base + 4 * (nd ? nd.need : 0); };   // 필요 포지션 가중(켰을 때만, 최대 +4점 ⚠ 가정)
   proto.draftTags = function (p) {
-    const e = this.scoutEst(p), d = this.dr(), pool = d ? d.pool.map(id => this.S.players[id]).filter(Boolean) : [], tags = [];
+    const e = this.scoutEst(p), d = this.dr(), pool = d ? d.pool.map(id => this.S.players[id]).filter(q => q && (!this.scKnown || this.scKnown(q))) : [], tags = [];
     const os = pool.map(q => this.scoutEst(q).o).sort((a, b) => b - a), top = os.length ? os[Math.max(0, Math.floor(os.length * 0.15) - 1)] : 99;
     if (e.o >= top && os.length) tags.push({ k: 'ready', label: '즉전감', cls: 'in' }); if (e.ceil - e.o >= 10) tags.push({ k: 'grow', label: '성장 여력', cls: 'in' });
     if (e.ceilSd >= 10 && e.ceil >= 60) tags.push({ k: 'risk', label: '고위험·고수익', cls: 'warn' }); else if (e.conf === '높음') tags.push({ k: 'safe', label: '안정적', cls: '' });
@@ -235,9 +235,9 @@
     const nd = this.draftNeeds()[this.draftGroupOf(p)]; if (nd && nd.level === 'high') tags.push({ k: 'need', label: '필요 포지션', cls: 'in' });
     return tags;
   };
-  proto.draftExpect = function () {   // AI 구단들의 평가 합의 순위(남은 후보 중): id → { rank, avail }. avail = 내 다음 지명까지 남아 있을 가능성(순위가 (내 순번까지 남은 지명 수 + 여유)보다 뒤면 'likely')
-    const S = this.S, d = this.dr(); if (!d) return {}; const ai = Engine.TEAMS.filter(t => t !== S.userTeam), pool = d.pool.map(id => S.players[id]).filter(Boolean);
-    const sc = pool.map(p => ({ id: p.id, v: ai.reduce((a, t) => a + (this.aiScoutScore ? this.aiScoutScore(t, p) : this.scoutScore(p)), 0) / ai.length })).sort((a, b) => b.v - a.v);
+  proto.draftExpect = function () {   // 언론 예상 순위(남은 후보 중, 공개 기본 평가 scoutScore만 — 예전엔 AI 구단 평가 평균이라 진짜 능력이 섞여 정답이 새었다): id → { rank, avail }. avail = 내 다음 지명까지 남아 있을 가능성(순위가 (내 순번까지 남은 지명 수 + 여유)보다 뒤면 'likely')
+    const S = this.S, d = this.dr(); if (!d) return {}; const pool = d.pool.map(id => S.players[id]).filter(p => p && !(p.pro && p.pro.unl));   // 언론은 공개 명단 밖 후보를 모른다
+    const sc = pool.map(p => ({ id: p.id, v: this.scoutScore(p) })).sort((a, b) => b.v - a.v || (a.id < b.id ? -1 : 1));
     const dd = this.draftDay ? this.draftDay() : null, until = dd && dd.untilMine !== null && dd.untilMine !== undefined ? dd.untilMine : null, out = {};
     sc.forEach((x, i) => { const rank = i + 1; out[x.id] = { rank, avail: until === null ? '' : until === 0 ? 'now' : rank > until + 6 ? 'likely' : rank > until ? 'maybe' : 'gone' }; });
     return out;
@@ -341,6 +341,7 @@
 
   /* ---------------- 성격 정보: 인성 조사 ---------------- */
   const TRAIT_KEYS = ['clutch', 'model', 'free', 'leader', 'shy'], PROBE_COST = 0.3, FSD0 = 6, FBIAS = 3;
+  proto._scoutSpend = function (cost) { return spend(this, cost); };
   proto.scoutProbeCost = function () { return PROBE_COST; };
   const spend = function (L, cost) {   // 스카우팅 조사비는 새 시즌 행사 비용(evCost)로 계상
     const S = L.S, f = S.fin && S.fin.teams && S.fin.teams[S.userTeam]; if (!f) return '재정 정보가 없습니다.'; const room = L.faRoom(S.userTeam); if (room < cost) return `예산 부족: 조사비 ${cost}억이 FA 여유자금 ${room.toFixed(1)}억을 넘습니다.`;

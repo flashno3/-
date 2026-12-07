@@ -1239,3 +1239,30 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 @media(max-width:600px){.srg{grid-template-columns:1fr 1fr 1fr;gap:6px}.srn{font-size:22px}.srg2{grid-template-columns:1fr}.srhd{flex-wrap:wrap}.srv{min-width:0;flex:1 1 100%;flex-direction:row;gap:8px;align-items:baseline;justify-content:center}}
 .fmtop > .cbtc { flex-shrink: 1; min-width: 60px; }
 .fmtop > .fmsearch { flex-shrink: 1; overflow: hidden; }
+
+/* 지역 스카우팅(지도형) */
+.rgmap { padding: 0; overflow: hidden; }
+.rgmap > .small.muted, .rgmap > .rg-body, .rgmap > .rg-news { margin-left: 16px; margin-right: 16px; }
+.rg-hd { background: var(--nav); color: var(--nav-fg); padding: 14px 16px; }
+.rg-hd h2 { margin: 0; color: #fff; } .rg-hd .small { opacity: .85; }
+.rg-em { font-style: normal; color: var(--gold); font-weight: 700; }
+.rg-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; margin-bottom: 14px; }
+.rg-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "seoul gg abroad" "cc dg dg" "hn dg dg" "univ bs bs"; gap: 8px; }
+.rg-t { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 86px; padding: 10px 11px; border-radius: 12px; border: 2px solid transparent; color: #fff; cursor: pointer; font: inherit;
+  background: color-mix(in srgb, #14603D calc(var(--f, 0) * 100%), #7C8883); min-width: 0; }
+.rg-t.gray { background: #6E7A75; }
+.rg-t.sel { border-color: var(--gold); box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 45%, transparent); }
+.rg-t:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.rg-n { font-weight: 700; font-size: 14px; } .rg-n i { font-style: normal; font-size: 11px; background: rgba(255,255,255,.22); border-radius: 6px; padding: 0 5px; margin-left: 2px; }
+.rg-c { font-family: var(--font-num, inherit); font-size: 24px; line-height: 1.1; } .rg-c em { font-style: normal; color: #FFD66B; }
+.rg-s { font-size: 11.5px; opacity: .92; overflow-wrap: anywhere; margin-top: auto; }
+.rg-side { border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; }
+.rg-side h3 { margin: 0 0 4px; }
+.rg-off { opacity: .28; }
+.rg-bar { height: 8px; border-radius: 4px; background: var(--surface2); margin: 8px 0 4px; overflow: hidden; } .rg-bar i { display: block; height: 100%; background: var(--accent); }
+.rg-news { background: var(--surface2); border-left: 4px solid var(--accent); border-radius: 8px; padding: 8px 12px; margin-bottom: 14px; font-size: 13px; }
+@media (max-width: 760px) {
+  .rg-body { grid-template-columns: minmax(0, 1fr); }
+  .rg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "seoul gg" "cc dg" "hn bs" "univ abroad"; }
+  .rg-t { min-height: 78px; } .rg-c { font-size: 21px; }
+}

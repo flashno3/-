@@ -94,12 +94,12 @@
   };
   proto.draftPick = function (id) {
     const S = this.S, d = this.dr(); if (!d || this.draftOnClock() !== S.userTeam) return '아직 내 순서가 아닙니다.';
-    if (!d.pool.includes(id)) return '이미 지명된 선수입니다.'; if (this._draftUnivOnly(S.userTeam) && !this._draftIsUniv(id)) return '규약상 구단은 대졸 예정 선수를 1명 이상 지명해야 합니다. 마지막 지명에서는 대졸 예정 선수를 선택하세요.'; if (!d.live && S.teams[S.userTeam].ids.length >= ROSTER_MAX) return `보유 선수 ${ROSTER_MAX}명 제한입니다. 먼저 선수를 정리하세요.`;
+    if (!d.pool.includes(id)) return '이미 지명된 선수입니다.'; if (this.scKnown && !this.scKnown(S.players[id])) return '아직 파악하지 못한 선수입니다.'; if (this._draftUnivOnly(S.userTeam) && !this._draftIsUniv(id)) return '규약상 구단은 대졸 예정 선수를 1명 이상 지명해야 합니다. 마지막 지명에서는 대졸 예정 선수를 선택하세요.'; if (!d.live && S.teams[S.userTeam].ids.length >= ROSTER_MAX) return `보유 선수 ${ROSTER_MAX}명 제한입니다. 먼저 선수를 정리하세요.`;
     this._draftTake(S.userTeam, id); return null;
   };
   proto.draftAutoRest = function () {   // 내 순서도 자동 지명(추천 순)
     const S = this.S, d = this.dr(); if (!d) return;
-    while (d.pick < d.order.length) { if (this.draftOnClock() === S.userTeam) { if (!d.live && S.teams[S.userTeam].ids.length >= ROSTER_MAX) { d.pick++; continue; } const uo = this._draftUnivOnly(S.userTeam), best = d.pool.filter(id => !uo || this._draftIsUniv(id)).map(id => ({ id, s: this.draftBoardScore ? this.draftBoardScore(S.players[id]) : this.userScore ? this.userScore(S.players[id]) : this.scoutScore(S.players[id]) })).sort((a, b) => b.s - a.s)[0]; this._draftTake(S.userTeam, best.id); } else this.draftAiUntilUser(); }
+    while (d.pick < d.order.length) { if (this.draftOnClock() === S.userTeam) { if (!d.live && S.teams[S.userTeam].ids.length >= ROSTER_MAX) { d.pick++; continue; } const uo = this._draftUnivOnly(S.userTeam), best = d.pool.filter(id => (!uo || this._draftIsUniv(id)) && (!this.scKnown || this.scKnown(S.players[id]))).map(id => ({ id, s: this.draftBoardScore ? this.draftBoardScore(S.players[id]) : this.userScore ? this.userScore(S.players[id]) : this.scoutScore(S.players[id]) })).sort((a, b) => b.s - a.s)[0]; if (best) this._draftTake(S.userTeam, best.id); else d.pick++; } else this.draftAiUntilUser(); }
   };
   proto.finishDraft = function () {
     const S = this.S, d = this.dr(); if (!d) return; if (this._scoutSettle) this._scoutSettle();   // 스카우트 적중률 정산(후보의 숨은 정점이 사라지기 전에)
