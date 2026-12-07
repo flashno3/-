@@ -171,6 +171,38 @@
     this._mock[cls] = { key, v }; return v;
   };
   proto.mockOf = function (p) { if (!p || p.team !== 'DRAFT' || !p.pro) return null; const S = this.S; if (S.off && S.off.draft && S.off.draft.pool && S.off.draft.pool.includes(p.id)) return null; return this.mockDraft(p.pro.cls === 2 ? 2 : 1).get(p.id) || null; };
+
+  /* ---------------- 스카우트 보고서 요약(결론 먼저 + 능력 범위 + 스카우트 회의) ----------------
+   * 모두 화면에 보이는 값만: 스카우트 추정(scoutEst), 관찰 잡음이 섞인 세부 능력(scoutReport), 공개 기본 평가(p.scout), 내 뎁스 전망.
+   * 20–80 등급은 추정치를 5단위로 반올림, 미래 가치 범위 = 상한 추정 ± 오차. 파악도 = 1 − 상한 오차 ÷ 처음 오차(16) (⚠ 표시용 설정).
+   * 결론: 내 평가 순위로 예상 지명 라운드를 잡아 5R 이내 '지명 추천', 9R 이내 '지명 검토', 그 뒤 '하위 라운드 후보', 지명권 밖 '지명 비추천'(⚠ 구간 설정). */
+  const r5 = v => clamp(Math.round(v / 5) * 5, 20, 80);
+  const PRO = { 컨택: '공을 맞히는 능력이 또래보다 낫다', 선구: '공을 고르는 눈이 좋다', 파워: '힘이 좋아 장타 잠재력이 있다', 타구질: '강한 타구를 자주 만든다', 장타: '장타를 칠 줄 안다', 주력: '발이 빠르다', 수비: '수비 범위가 넓다', 구위: '공에 힘이 있어 삼진을 잡는다', 제구: '제구가 안정적이다', 피홈런: '큰 타구를 잘 허용하지 않는다', 타구억제: '약한 타구를 유도한다', 체력: '많은 이닝을 버틸 체력이 있다' };
+  const CON = { 컨택: '헛스윙이 많다', 선구: '공을 고르는 눈이 아직 부족하다', 파워: '힘이 부족하다', 타구질: '타구가 약하다', 장타: '장타력은 아직 거의 없다', 주력: '발이 느린 편이다', 수비: '수비 범위가 좁다', 구위: '구위가 약해 삼진이 적다', 제구: '제구가 흔들린다', 피홈런: '장타를 자주 맞는다', 타구억제: '강한 타구를 자주 맞는다', 체력: '체력이 약해 긴 이닝이 어렵다' };
+  proto.depthProj = (o, age, c, k) => projFrom(o, age, c, k);
+  proto.scoutBrief = function (p) {
+    const S = this.S, e = this.scoutEst(p); if (!e) return null; const rp = this.scoutReport(p), m = this.mockOf(p), Y0 = baseYear(S), nt = Object.keys(S.teams).length, d = S.off && S.off.draft;
+    const R = (d && d.rounds) || 11; let myAbs;
+    if (m) myAbs = m.my; else if (d && d.pool && d.pool.includes(p.id)) { const pool = d.pool.map(id => S.players[id]).filter(Boolean).sort((a, b) => this.userScore(b) - this.userScore(a)); myAbs = d.pick + pool.findIndex(q => q.id === p.id) + 1; } else myAbs = null;
+    const rd = myAbs && myAbs <= nt * R ? Math.ceil(myAbs / nt) : null;
+    const verdict = e.n === 0 ? { k: 'need', t: '관찰 필요', s: '공개 기본 평가뿐' } : !rd ? { k: 'no', t: '지명 비추천', s: '지명권 밖 평가' } : rd <= 5 ? { k: 'go', t: '지명 추천', s: `${rd}라운드 이내` } : rd <= 9 ? { k: 'maybe', t: '지명 검토', s: `${rd}라운드 전후` } : { k: 'late', t: '하위 라운드 후보', s: `${rd}라운드 이후` };
+    const advice = []; if (m && m.val === 'under' && m.rd && rd) advice.push(`언론 예상 ${m.label} — ${rd}~${m.rd}라운드 사이에서 노려볼 만함`); else if (m && m.val === 'under' && !m.rd && rd) advice.push(`언론은 지명권 밖으로 봄 — ${rd}라운드 이후 늦게 노려볼 만함`);
+    if (m && m.val === 'over') advice.push(`언론 예상 ${m.label}보다 낮게 봄 — 그 순번엔 과함`); if (e.n > 0 && e.conf === '낮음') advice.push('정보 부족 — 추가 관찰 권장');
+    const pros = rp.strengths.map(k => `${PRO[k] || k + ' 강점'}(${k} 상위)`), cons = rp.weaknesses.map(k => `${CON[k] || k + ' 보완 필요'}(${k} 하위)`);
+    if (e.n > 0 && e.ceil - e.o >= 25 && p.age <= 19) pros.push(`성장 여지가 크다(상한 추정 ${Math.round(e.ceil)})`);
+    if (e.o < 35) cons.push(`지금 당장 1군에서 쓰기엔 이르다(현재 ${Math.round(e.o)})`); if (e.n > 0 && e.ceil < 45) cons.push('성장 상한이 높게 보이진 않는다'); if (e.ceilSd >= 12) cons.push('정보가 적어 평가 폭이 넓다');
+    const plan = this.depthPlan(), f = this.depthFit(p, plan), s = slotOf(p); let role = null;
+    if (f) role = { t: f.kind === 'start' ? '주전 경쟁형' : f.kind === 'backup' ? '백업형' : '장기 육성형', s: f.txt + (f.hot ? ' · 공백이 큰 자리' : '') };
+    else if (s) { const y = plan.years[3], st = s === 'SP' || s === 'RP' ? null : y.d[s].st; role = { t: '2군 육성형', s: st ? `${SLOT_KO[s]} ${st.p.ko}(${Math.round(st.o)})이(가) ${y.Y}까지 주전 전망 — 당장 자리는 없음` : `${SLOT_KO[s]} 경쟁에서 아직 밀리는 전망` }; }
+    const ranges = e.n >= 1 ? rp.subs.map(([k, v]) => ({ k, v, lo: clamp(Math.round(v - rp.sd), 20, 80), hi: clamp(Math.round(v + rp.sd), 20, 80) })) : [];
+    const vo = this.scoutVoices(p), scouts = (S.scouts || []).map(sc => { const b = p.sc && p.sc.by && p.sc.by[sc.id], v = vo.find(x => x.sid === sc.id), st = this.scoutStyle(sc); return { sid: sc.id, name: sc.name, sty: st.label, n: b ? b.n : 0, est: b && b.n ? Math.round(b.mc / b.n * 10) / 10 : null, k: v ? (v.stake || v.k) : null, text: v ? v.text : null }; });
+    const J = p.team === 'DRAFT' ? Math.max(Y0 + 1, p.rookie || Y0 + 1) : Y0, path = [];
+    for (let k = 0; k <= 4; k++) { const Y = J + k, kk = Y - Y0; const yy = plan.years.find(x => x.Y === Y), lvl = !yy || !s ? null : s === 'SP' ? (yy.d.SP.list[4] ? yy.d.SP.list[4].o : 30) : s === 'RP' ? (yy.d.RP.list[5] ? yy.d.RP.list[5].o : 30) : (yy.d[s].st ? yy.d[s].st.o : null);
+      const pm = projFrom(e.o, p.age, e.ceil, kk), pl = projFrom(e.o, p.age, Math.max(e.o, e.ceil - e.ceilSd), kk), ph = projFrom(e.o, p.age, e.ceil + e.ceilSd, kk);
+      path.push({ Y, o: Math.round(pm * 10) / 10, lo: Math.round(Math.min(pm, pl, ph) * 10) / 10, hi: Math.round(Math.max(pm, pl, ph) * 10) / 10, bar: lvl === null ? null : Math.round(lvl * 10) / 10 }); }
+    const multi = scouts.filter(x => x.n >= 1).length >= 2;
+    return { e, now: r5(e.o), fv: r5(e.ceil), fvLo: r5(e.ceil - e.ceilSd), fvHi: r5(e.ceil + e.ceilSd), know: Math.round(clamp(1 - e.ceilSd / 16, 0, 1) * 100), verdict, advice, pros, cons, role, ranges, sd: rp.sd, scouts, pub: { ceil: Math.round(p.scout.ceil), label: m ? m.label : null }, path, slot: s, slotKo: s ? SLOT_KO[s] : '', multi, hot: !!(f && f.hot), mock: m, fit: f };
+  };
   /* 드래프트 필요도: 인원 부족과 뎁스 공백(내년~3년 뒤) 중 큰 값. 반환 형식은 기존과 같다 */
   const _needs = proto.draftNeeds;
   const GMAP = { C: ['C'], IF: ['1B', '2B', '3B', 'SS'], OF: ['LF', 'CF', 'RF'], SP: ['SP'], RP: ['RP'] };
