@@ -43,7 +43,7 @@ const season=L=>{L.advance(300,false);const P=L.startPostseason();let g=0;while(
  ok(S.nextId===nid0&&JSON.stringify(d.pool.slice().sort())===JSON.stringify(pool0.slice().sort()),'드래프트 풀 = 공개된 후보(새로 만들지 않음)');ok(S.prospects===null&&S.prospectsDone===S.year,'후보 풀 소진 표시');
  const watched=new Set(L.scoutWatchList().map(w=>w.id));ok(watched.size>=1,'관심 후보');
  // 내 차례에 관찰 높은 후보 지명 → 추정 승계
- L.draftAiUntilUser();const best=d.pool.map(id=>S.players[id]).sort((a,b)=>L.userScore(b)-L.userScore(a))[0];const e0=L.scoutEst(best);ok(L.draftPick(best.id)===null,'지명');if(e0.n>0){ok(best.scout.ceil===e0.ceil&&best.scout.o===Math.round(e0.o),'지명 후 스카우팅 추정 승계');}
+ L.draftAiUntilUser();const best=d.pool.map(id=>S.players[id]).filter(p=>L.scKnown(p)).sort((a,b)=>L.userScore(b)-L.userScore(a))[0];const e0=L.scoutEst(best);ok(L.draftPick(best.id)===null,'지명');if(e0.n>0){ok(best.scout.ceil===e0.ceil&&best.scout.o===Math.round(e0.o),'지명 후 스카우팅 추정 승계');}
  // 자동 지명은 내 추정(userScore) 기준
  L.draftAutoRest();ok(true,'자동 지명 완료');L.finishDraft();ok(L.prospectList().length===0,'지명·정리 후 후보 없음');
  L.faAdvance(75);L.closeFA();L.startNewSeason();ok(L.prospectList().length===120&&S.prospects.y===S.year&&S.scWatch.length===0&&L.scouts().length===1,'새 시즌: 새 후보 120명·관심 목록 초기화·스카우트 유지');}
