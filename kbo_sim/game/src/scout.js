@@ -55,6 +55,7 @@
     }
     { const r2 = rngFor(S.seed, S.year, 7305);   // 전문 분야·평가 항목 능력(기존 후보 값은 그대로 두려고 별도 난수열 사용)
       out.forEach(c => { const u = r2.random(); c.spec = u < 0.3 ? 'P' : u < 0.6 ? 'B' : '-'; c.tool = clamp(Math.round(gauss(r2, 50, 10)), 30, 82); c.proj = clamp(Math.round(gauss(r2, 50, 10)), 30, 82); c.char = clamp(Math.round(gauss(r2, 50, 10)), 30, 82); c.salary = this._scoutSalary(c.high, c.univ, c.abroad, c); }); }
+    { const r4 = rngFor(S.seed, S.year, 7315); out.forEach(c => { const u = r4.random(); c.sty = u < 0.35 ? 'raw' : u < 0.7 ? 'stat' : 'bal'; }); }   // 스카우트 성향(S2, 별도 난수열)
     const ex = (S.hof || []).filter(h => h.y === S.year - 1 || h.y === S.year).slice(-1)[0];   // 우리 구단에서 은퇴한 헌액 선수가 있으면 스카우트 후보로 합류
     if (ex) { const rr = rngFor(S.seed, S.year, 7310), high = clamp(Math.round(gauss(rr, 60, 6)), 45, 80), univ = clamp(Math.round(gauss(rr, 60, 6)), 45, 80), abroad = clamp(Math.round(gauss(rr, 45, 8)), 30, 70); { const r3 = rngFor(S.seed, S.year, 7306); const e5 = { id: `SC${S.year}-EX`, name: ex.name, age: ex.age || 40, high, univ, abroad, ex: true, tn: ex.tn, spec: '-', tool: clamp(Math.round(gauss(r3, 58, 6)), 40, 80), proj: clamp(Math.round(gauss(r3, 58, 6)), 40, 80), char: clamp(Math.round(gauss(r3, 62, 6)), 40, 80) }; e5.salary = this._scoutSalary(high, univ, abroad, e5); out[5] = e5; } }   // 은퇴 선수 출신은 성격 파악이 강점
     S.scoutMkt = out;
@@ -68,14 +69,21 @@
     const S = this.S; this.ensureProspects(); const c = (S.scoutMkt || []).find(x => x.id === id); if (!c) return '영입할 수 없는 스카우트입니다.';
     S.scouts = S.scouts || []; if (S.scouts.length >= this.scoutLimit()) return `스카우트는 ${this.scoutLimit()}명까지 둘 수 있습니다.`;
     const room = this.faRoom(S.userTeam); if (room < c.salary) return `예산 부족: 연봉 ${c.salary}억이 FA 여유자금 ${room.toFixed(1)}억을 넘습니다.`;
-    S.scouts.push({ id: c.id, name: c.name, age: c.age, high: c.high, univ: c.univ, abroad: c.abroad === undefined ? 45 : c.abroad, salary: c.salary, y: S.year, ex: !!c.ex, spec: c.spec, tool: c.tool, proj: c.proj, char: c.char, focus: 'auto' }); S.scoutMkt = S.scoutMkt.filter(x => x.id !== id); this.invalidate();
-    this._scoutNews(`스카우트 영입: ${c.name}${c.ex ? '(은퇴 선수 출신)' : ''}(고교 ${c.high} · 대학 ${c.univ} · 해외 ${c.abroad === undefined ? 45 : c.abroad}${c.tool !== undefined ? ` · 툴 ${c.tool} · 성장 ${c.proj} · 성격 ${c.char}${c.spec && c.spec !== '-' ? ' · ' + (c.spec === 'P' ? '투수' : '타자') + ' 전문' : ''}` : ''}) 연봉 ${c.salary}억`); return null;
+    S.scouts.push({ id: c.id, name: c.name, age: c.age, high: c.high, univ: c.univ, abroad: c.abroad === undefined ? 45 : c.abroad, salary: c.salary, y: S.year, ex: !!c.ex, spec: c.spec, tool: c.tool, proj: c.proj, char: c.char, sty: c.sty, focus: 'auto' }); S.scoutMkt = S.scoutMkt.filter(x => x.id !== id); this.invalidate();
+    this._scoutNews(`스카우트 영입: ${c.name}${c.ex ? '(은퇴 선수 출신)' : ''}(고교 ${c.high} · 대학 ${c.univ} · 해외 ${c.abroad === undefined ? 45 : c.abroad}${c.tool !== undefined ? ` · ${this.scoutStyle(c).label} · 툴 ${c.tool} · 성장 ${c.proj} · 성격 ${c.char}${c.spec && c.spec !== '-' ? ' · ' + (c.spec === 'P' ? '투수' : '타자') + ' 전문' : ''}` : ''}) 연봉 ${c.salary}억`); return null;
   };
   /* 스카우트 배치(담당): auto(전체) · high(고교만) · univ(대학만) · P(투수만) · B(타자만) · foreign(해외 후보군 전담) */
   const FOCUS = { auto: '자동(전체)', high: '고교', univ: '대학', P: '투수', B: '타자', foreign: '해외 전담' };
   proto.scoutFocusLabel = function (k) { return FOCUS[k || 'auto'] || '자동(전체)'; };
   proto.scoutFocusKeys = function () { return Object.keys(FOCUS); };
   proto.setScoutFocus = function (id, f) { const sc = (this.S.scouts || []).find(x => x.id === id); if (!sc) return '스카우트를 찾을 수 없습니다.'; if (!FOCUS[f]) return '알 수 없는 담당입니다.'; sc.focus = f; this.invalidate(); return null; };
+  /* 스카우트 성향(S2): 원석 감별형(raw)은 어린·덜 다듬어진 후보를 잘 보지만 낙관적, 기록 중시형(stat)은 대학·완성된 후보를 잘 보지만 어린 후보에 비관적, 균형형(bal)은 차이 없음.
+   * 관찰 잡음 배율과 체계적 편향(관찰값에 더해짐)으로만 작동하고 진짜 능력은 바꾸지 않는다. 성향이 없는 기존 스카우트는 균형형. ⚠ 배율·편향 크기는 게임 설정 */
+  const STY = { raw: '원석 감별형', stat: '기록 중시형', bal: '균형형' };
+  const isRaw = p => p.age <= 19 || (p.hint && p.hint !== 'done'), isRipe = p => (p.pro && p.pro.univ) || p.age >= 21;
+  const styMul = (sc, p) => sc.sty === 'raw' ? (isRaw(p) ? 0.8 : isRipe(p) ? 1.15 : 1) : sc.sty === 'stat' ? (isRipe(p) ? 0.8 : isRaw(p) ? 1.15 : 1) : 1;
+  const styBias = (sc, p) => sc.sty === 'raw' ? (isRaw(p) ? 2.5 : 0) : sc.sty === 'stat' ? (p.age <= 19 ? -2.5 : 0) : 0;
+  proto.scoutStyle = function (sc) { const k = (sc && sc.sty) || 'bal'; return { k, label: STY[k], desc: k === 'raw' ? '어리고 덜 다듬어진 후보(고졸·단서 있는 후보)를 정확히 보지만 대체로 후하게 봅니다. 대학·완성형 후보는 덜 정확합니다.' : k === 'stat' ? '대학·완성된 후보를 정확히 보지만 어린 고졸 후보는 박하게 보고 덜 정확합니다.' : '어떤 후보든 고르게 봅니다.' }; };
   const focusOk = (sc, p) => { const f = sc.focus || 'auto'; if (f === 'auto') return true; if (f === 'foreign') return false; if (f === 'high') return !(p.pro && p.pro.univ); if (f === 'univ') return !!(p.pro && p.pro.univ); return p.type === f; };
   /* 관찰 잡음 보정: 스카우트의 성장 평가 능력(proj)·전문 분야 일치 여부. 새로 영입한 스카우트에게만 적용(필드가 없는 기존 스카우트는 이전과 같음) */
   const projMul = (sc, p) => sc.proj === undefined ? 1 : clamp(1 - 0.006 * (sc.proj - 50), 0.75, 1.25) * (sc.spec && sc.spec !== '-' ? (sc.spec === p.type ? 0.85 : 1.15) : 1);
@@ -122,8 +130,8 @@
     const S = this.S, p = S.players[id]; if (!p || p.team !== 'DRAFT') return false; const rating = p.pro && p.pro.univ ? sc.univ : sc.high, se = clamp(16 - 0.17 * (rating - 40), 7, 16) * (p.pro && p.pro.cls === 2 ? 1.25 : 1) * projMul(sc, p) * (mul || 1), seo = SE_O * toolMul(sc, p) * (mul || 1);   // 내년 후보는 더 어려서 관찰 잡음 ×1.25
     const si = idn(sc.id), rb = rngFor(S.seed, S.year, idn(id) * 997 + si, 7410), bc = gauss(rb, 0, BIAS_C), bo = gauss(rb, 0, BIAS_O);   // 스카우트×선수 고정 편향
     const rn = rngFor(S.seed, S.year, idn(id) * 131 + week * 7 + idx, 7420 + si % 50);
-    const mc = clamp(p.peak + bc + gauss(rn, 0, se), 20, 90), mo = this.ovr(p) + bo + gauss(rn, 0, seo);
-    p.sc = p.sc || { by: {} }; const b = p.sc.by[sc.id] = p.sc.by[sc.id] || { n: 0, mc: 0, mo: 0, se: Math.round(se * 10) / 10 }; if (b.v2 === undefined) b.v2 = b.n * b.se * b.se; if (seo !== SE_O && b.vo2 === undefined) b.vo2 = b.n * SE_O * SE_O; b.n++; b.mc += mc; b.mo += mo; b.v2 += se * se; if (b.vo2 !== undefined) b.vo2 += seo * seo; b.se = Math.round(se * 10) / 10; p.sc.last = S.day;
+    const sm = styMul(sc, p), mc = clamp(p.peak + bc + styBias(sc, p) + gauss(rn, 0, se * sm), 20, 90), mo = this.ovr(p) + bo + gauss(rn, 0, seo);
+    p.sc = p.sc || { by: {} }; const b = p.sc.by[sc.id] = p.sc.by[sc.id] || { n: 0, mc: 0, mo: 0, se: Math.round(se * 10) / 10 }; if (b.v2 === undefined) b.v2 = b.n * b.se * b.se; if (seo !== SE_O && b.vo2 === undefined) b.vo2 = b.n * SE_O * SE_O; b.n++; b.mc += mc; b.mo += mo; b.v2 += se * sm * se * sm; if (b.vo2 !== undefined) b.vo2 += seo * seo; b.se = Math.round(se * sm * 10) / 10; p.sc.last = S.day;
     S.scoutObs = (S.scoutObs || 0) + 1; (S.scStat = S.scStat || { p: 0, f: 0, cost: 0, done: [], found: [] }).p++; return true;
   };
   proto._scoutWeek = function () {
@@ -203,7 +211,7 @@
   };
   proto.scoutHistory = function () {   // 화면용: 스카우트별 누적 적중률(현직 우선) + 시즌별 내 추정 정확도
     const S = this.S, H = S.scoutHist || { scouts: {}, y: {} }, cur = new Set((S.scouts || []).map(x => x.id));
-    const list = Object.entries(H.scouts).map(([id, h]) => { const err = h.n ? h.abs / h.n : null; return { id, name: h.name, active: cur.has(id), n: h.n, obs: h.obs, err: err === null ? null : Math.round(err * 10) / 10, bias: h.n ? Math.round(h.bias / h.n * 10) / 10 : null, grade: err === null ? '-' : accGrade(err), years: h.years.slice(-4) }; }).sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || (a.err === null ? 99 : a.err) - (b.err === null ? 99 : b.err));
+    const list = Object.entries(H.scouts).map(([id, h]) => { const err = h.n ? h.abs / h.n : null; return { id, name: h.name, active: cur.has(id), stk: h.stk || null, n: h.n, obs: h.obs, err: err === null ? null : Math.round(err * 10) / 10, bias: h.n ? Math.round(h.bias / h.n * 10) / 10 : null, grade: err === null ? '-' : accGrade(err), years: h.years.slice(-4) }; }).sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || (a.err === null ? 99 : a.err) - (b.err === null ? 99 : b.err));
     const years = Object.keys(H.y).map(y => Object.assign({ y: +y }, H.y[y])).sort((a, b) => b.y - a.y).slice(0, 5);
     return { list, years };
   };
@@ -550,4 +558,56 @@
     delete c.sub; c.contract = { salary: sal, years: 1 }; this._fSwapInit(); S.fSwap.n++; this.invalidate();
     this._news(`외국인 정식 전환: ${c.ko}(잔여 계약 ${sal}억) — ${o.ko}는 웨이버, 교체 ${S.fSwap.n}/${SWAP_MAX}회`); return null;
   };
+
+  /* ---------------- 스카우트의 목소리(S2) ----------------
+   * 의견은 그 스카우트 자신의 관찰 평균(b.mc/b.n)과 공개 평가(p.scout.ceil)만으로 만든다(진짜 값은 쓰지 않음). 스카우트는 가상 인물이라 직접 인용한다.
+   * 확신을 건 추천·거품 경고: 스카우트마다 시즌당 1회. 관찰 3회 이상, 리그(AI 구단 평균) 평가 62 이하인 후보를 자기 추정 57 이상·리그보다 10 이상 높게 보면 '이름을 건 추천', 10 이상 낮고 리그 평가 58 이상이면 '거품 경고'.
+   * 정산: 3년 뒤 드래프트 때 진짜 정점으로 판정(추천 = 그때 리그 평가 +4 이상, 경고 = −4 이하면 적중) → 스카우트 신뢰 기록. ⚠ 기준값은 게임 설정 */
+  const VOICE = {
+    raw: { up: ['지금 숫자는 잊으세요. 3년 뒤를 보셔야 합니다.', '몸이 아직 덜 여물었을 뿐입니다. 공 끝이 다릅니다.', '다듬어지지 않은 원석입니다. 이런 선수는 잘 안 나옵니다.'], mid: ['가능성은 보입니다. 다만 아직 확신은 이릅니다.', '눈에 띄는 도구가 하나는 있습니다. 좀 더 보겠습니다.'], down: ['솔직히 크게 자랄 그림이 안 그려집니다.', '도구가 평범합니다. 지금이 거의 다일 것 같습니다.'] },
+    stat: { up: ['기록이 말해 줍니다. 나이에 비해 내용이 꽉 차 있습니다.', '숫자가 꾸준합니다. 운으로 낸 성적이 아닙니다.', '상대 수준을 감안해도 지표가 좋습니다. 계산이 서는 선수입니다.'], mid: ['지표는 무난합니다. 표본이 더 필요합니다.', '좋은 날과 나쁜 날의 차이가 큽니다. 더 지켜보겠습니다.'], down: ['기록이 평판을 못 따라갑니다.', '숫자가 버텨 주지 않습니다. 기대치를 낮추셔야 합니다.'] },
+    bal: { up: ['전체적으로 빈틈이 적습니다. 추천할 만합니다.', '여러 번 봤는데 볼 때마다 좋았습니다.'], mid: ['장단점이 뚜렷합니다. 팀 사정에 따라 판단하시죠.', '아직은 반반입니다.'], down: ['기대만큼은 아니었습니다.', '이번 학년에서는 우선순위가 낮다고 봅니다.'] }
+  };
+  const vpick = (arr, h) => arr[Math.abs(h) % arr.length], KO1 = LG.KO || {};
+  proto._consCeil = function (p) {   // 리그(AI 구단들) 평균 평가 상한 — 확신을 건 추천의 비교 기준(화면에 수치는 내지 않는다)
+    const T = Engine.TEAMS.filter(t => t !== this.S.userTeam); let a = 0; for (const t of T) a += p.scout.ceil + this.aiScoutQ(t) * (p.hid ? HID_AI : 1) * (p.peak - p.scout.ceil); return a / T.length;
+  };
+  proto.scoutVoices = function (p) {   // 이 후보를 본 현직 스카우트들의 의견(관찰 2회 이상)
+    const S = this.S; if (!p || !p.sc || !p.sc.by) return [];
+    const H = (S.scoutHist && S.scoutHist.scouts) || {};
+    return (S.scouts || []).map(sc => { const b = p.sc.by[sc.id]; if (!b || b.n < 2) return null;
+      const est = b.mc / b.n, pub = this._consCeil(p), d = est - pub, st = this.scoutStyle(sc), k = est >= 60 || d >= 8 ? 'up' : est < 47 || d <= -8 ? 'down' : 'mid';
+      const conv = b.n >= 5 ? '높음' : b.n >= 3 ? '보통' : '낮음', h = idn(p.id) * 31 + idn(sc.id) * 7 + b.n;
+      const stk = (S.scStake || []).find(x => x.pid === p.id && x.sid === sc.id && x.y === S.year);
+      const hs = H[sc.id], rec = hs && hs.stk ? { hit: hs.stk.hit, n: hs.stk.n } : null;
+      return { sid: sc.id, name: sc.name, sty: st.k, styLabel: st.label, n: b.n, est: r1(est), k, conv, rec, stake: stk ? stk.kind : null,
+        text: stk ? (stk.kind === 'up' ? '제 이름을 걸겠습니다. 이 선수는 꼭 잡아야 합니다.' : '이름값에 속으시면 안 됩니다. 저는 반대입니다.') : vpick(VOICE[st.k][k], h) };
+    }).filter(Boolean);
+  };
+  proto._scoutStakeCheck = function () {
+    const S = this.S, pr = S.prospects; if (!pr || pr.y !== S.year || !(S.scouts || []).length) return 0; const L0 = S.scStake = S.scStake || []; let made = 0;
+    const ps = pr.ids.map(id => S.players[id]).filter(p => p && p.team === 'DRAFT' && p.sc && p.sc.by);
+    for (const sc of S.scouts) for (const kind of ['up', 'down']) {
+      if (L0.some(x => x.y === S.year && x.sid === sc.id && x.kind === kind)) continue;
+      let best = null, bv = 0;
+      for (const p of ps) { const b = p.sc.by[sc.id]; if (!b || b.n < 3) continue; const est = b.mc / b.n, pub = this._consCeil(p), d = est - pub;
+        if (kind === 'up' && est >= 57 && pub <= 62 && d >= 10 && d > bv) { best = p; bv = d; } else if (kind === 'down' && pub >= 58 && d <= -10 && -d > bv) { best = p; bv = -d; } }
+      if (!best) continue; const b = best.sc.by[sc.id], est = r1(b.mc / b.n), pub = r1(this._consCeil(best));
+      L0.push({ y: S.year, d: S.day, sid: sc.id, name: sc.name, sty: sc.sty || 'bal', pid: best.id, ko: best.ko, kind, est, pub }); made++;
+      this._scoutNews(kind === 'up' ? `스카우트 ${sc.name}(${this.scoutStyle(sc).label}): "${best.ko}, 제 이름을 걸겠습니다." — 자기 추정 상한 ${est}, 리그 평가보다 크게 높게 봄` : `스카우트 ${sc.name}(${this.scoutStyle(sc).label}): "${best.ko}은(는) 이름값만큼 크기 어렵습니다." — 자기 추정 상한 ${est}, 리그 평가보다 크게 낮게 봄`);
+    }
+    if (L0.length > 60) L0.splice(0, L0.length - 60); return made;
+  };
+  proto.scoutStakes = function (pid) { return (this.S.scStake || []).filter(x => !pid || x.pid === pid); };
+  proto._scoutStakeSettle = function () {   // 3년 전(이상) 추천·경고를 진짜 정점으로 판정 — 드래프트 정산 때 함께
+    const S = this.S, L0 = S.scStake || [], H = S.scoutHist = S.scoutHist || { scouts: {}, y: {} }; let n = 0;
+    for (const x of L0) { if (x.res || S.year - x.y < 3) continue; const p = S.players[x.pid]; if (!p || p.peak === undefined) { x.res = 'void'; continue; }
+      const hit = x.kind === 'up' ? p.peak >= x.pub + 4 : p.peak <= x.pub - 4; x.res = hit ? 'hit' : 'miss'; n++;
+      const h = H.scouts[x.sid] = H.scouts[x.sid] || { name: x.name, n: 0, abs: 0, bias: 0, obs: 0, years: [] }; h.stk = h.stk || { hit: 0, n: 0 }; h.stk.n++; if (hit) h.stk.hit++;
+      const where = p.team in S.teams ? `${p.team === S.userTeam ? '우리 구단' : (KO1[p.team] || p.team)} ${p.active ? '1군' : '2군'} · 현재 능력 ${Math.round(this.ovr(p))}` : p.retired ? '은퇴' : '';
+      this._scoutNews(`${x.y}년 스카우트 ${x.name}의 ${x.kind === 'up' ? '이름을 건 추천' : '거품 경고'} — ${p.ko}: ${hit ? '적중' : '빗나감'}${where ? ` (${where})` : ''}`); }
+    return n;
+  };
+  { const o = proto._scoutSettle; proto._scoutSettle = function () { const r = o.apply(this, arguments); try { this._scoutStakeSettle(); } catch (e) { /* 정산 실패는 진행에 영향 없음 */ } return r; }; }
+  { const o = proto._scoutDay; proto._scoutDay = function () { const r = o.apply(this, arguments); const S = this.S; if (S.phase === 'regular' && S.day && S.day % 7 === 0) this._scoutStakeCheck(); return r; }; }
 });
