@@ -46,7 +46,7 @@ const nextYear=L=>{const S=L.S;season(L);L.startOffseason();L.finishContracts();
  const p=L.prospectList()[0];const t=sorted[9];const tr=0.35*L.ovr(p)+0.65*p.peak,base0=L.scoutScore(p);const as=L.aiScoutScore(t,p);ok(Math.abs(as-tr)<=Math.abs(base0-tr)+1e-9,'AI 추정이 진짜 값 쪽으로 이동');
  const rk=L.scoutRanking();ok(rk.length===10&&rk[0].q===null&&rk.slice(1).every((x,i,a)=>i===0||a[i-1].q>=x.q),'스카우트 수준 순위(내 구단 맨 위)');
  // AI 지명이 aiScoutScore를 쓰는지: 진짜 정점만 보는 AI로 바꾸면 그 순서대로 지명
- const orig=L.aiScoutScore;L.aiScoutScore=(tm,q)=>q.peak;L.advance(300,false);const P=L.startPostseason();let g=0;while(!P.done&&g++<100){if(L.userInPost()){const c=L.startUserPostGame();c.live.playToEnd();L.finishUserPostGame(c)}else L.simPostGame()}L.startOffseason();L.finishContracts();const d=L.buildDraft();const pool0=d.pool.map(id=>S.players[id]).sort((a,b)=>b.peak-a.peak);
+ const orig=L.aiScoutScore;L.aiScoutScore=(tm,q)=>q.peak;L.draftUI=true;L.advance(300,false);const d=L.dr();const pool0=d.pool.map(id=>S.players[id]).sort((a,b)=>b.peak-a.peak);
  const first=d.order[0]===S.userTeam?null:d.order[0];if(first){const r=L.draftAiStep();ok(r.pick&&S.players[r.pick.id].peak>=pool0[2].peak-1e-9,'AI는 aiScoutScore 기준으로 지명(상위권 선택)');}L.aiScoutScore=orig;}
 // 6) 은퇴 선수 출신 스카우트
 {const L=mk(10),S=L.S;S.hof=[{id:'B1',name:'홍길동',y:S.year,age:38,tn:9,awards:[],pos:'2B',summary:''}];L._scoutMarket();const ex=S.scoutMkt.find(c=>c.ex);ok(ex&&ex.name==='홍길동'&&ex.high>=45&&ex.salary>=0.5,'은퇴 선수 스카우트 후보');ok(L.scoutHire(ex.id)===null&&L.scouts()[0].ex===true&&L.scouts()[0].abroad>=30,'은퇴 선수 고용');ok(S.news.some(x=>/은퇴 선수 출신/.test(x.text)),'영입 소식');}

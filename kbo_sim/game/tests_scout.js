@@ -39,8 +39,8 @@ const season=L=>{L.advance(300,false);const P=L.startPostseason();let g=0;while(
 {const one=mk(10),three=mk(10);one.scoutHire(one.S.scoutMkt[0].id);for(let i=0;i<3;i++)three.scoutHire(three.S.scoutMkt[0].id);const ids=one.prospectList().slice(0,10).map(p=>p.id);for(const L of [one,three])L.S.scWatch=ids.map(id=>({id,star:false}));one.advance(150,false);three.advance(150,false);
  const m=L=>ids.reduce((a,id)=>a+L.scoutEst(L.S.players[id]).ceilSd,0)/ids.length;ok(m(three)<m(one),'스카우트 3명 쪽이 불확실성 낮음 '+m(one).toFixed(1)+' vs '+m(three).toFixed(1));}
 // 6) 드래프트 연동: 후보 풀 그대로 사용, AI는 기존 기준, 내 지명은 스카우팅 추정 반영
-{const L=mk(11),S=L.S;L.scoutHire(S.scoutMkt[0].id);L.scoutAutoWatch(20);const pool0=L.prospectList().map(p=>p.id);L.advance(300,false);const P=L.startPostseason();let g=0;while(!P.done&&g++<100){if(L.userInPost()){const c=L.startUserPostGame();c.live.playToEnd();L.finishUserPostGame(c)}else L.simPostGame()}
- L.startOffseason();L.finishContracts();const nid0=S.nextId;const d=L.buildDraft();ok(S.nextId===nid0&&JSON.stringify(d.pool.slice().sort())===JSON.stringify(pool0.slice().sort()),'드래프트 풀 = 공개된 후보(새로 만들지 않음)');ok(S.prospects===null&&S.prospectsDone===S.year,'후보 풀 소진 표시');
+{const L=mk(11),S=L.S;L.scoutHire(S.scoutMkt[0].id);L.scoutAutoWatch(20);const pool0=L.prospectList().map(p=>p.id);L.draftUI=true;L.advance(L.draftDayIdx(),false);ok(S.day===L.draftDayIdx()&&!L.dr(),'드래프트 날 전날까지');const nid0=S.nextId;ok(L.advance(1,false).status==='draft','시즌 중 드래프트');const d=L.dr();
+ ok(S.nextId===nid0&&JSON.stringify(d.pool.slice().sort())===JSON.stringify(pool0.slice().sort()),'드래프트 풀 = 공개된 후보(새로 만들지 않음)');ok(S.prospects===null&&S.prospectsDone===S.year,'후보 풀 소진 표시');
  const watched=new Set(L.scoutWatchList().map(w=>w.id));ok(watched.size>=1,'관심 후보');
  // 내 차례에 관찰 높은 후보 지명 → 추정 승계
  L.draftAiUntilUser();const best=d.pool.map(id=>S.players[id]).sort((a,b)=>L.userScore(b)-L.userScore(a))[0];const e0=L.scoutEst(best);ok(L.draftPick(best.id)===null,'지명');if(e0.n>0){ok(best.scout.ceil===e0.ceil&&best.scout.o===Math.round(e0.o),'지명 후 스카우팅 추정 승계');}

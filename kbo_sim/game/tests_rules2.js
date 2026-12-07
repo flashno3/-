@@ -9,8 +9,8 @@ const TEAMS=['Bears','Twins','Heroes','Landers','Wiz','Eagles','Tigers','Giants'
  ok(S.minLift&&TEAMS.every(t=>S.minLift[t]>=0)&&TEAMS.some(t=>S.minLift[t]>0),'최저연봉 인상분 기록');
 }
 // 2) 드래프트 11라운드 + 대졸 예정자 1명 이상
-{const L=League.create(base,'Lions',9),S=L.S;L.advance(300,false);const P=L.startPostseason();let g=0;while(!P.done&&g++<100){if(L.userInPost()){const c=L.startUserPostGame();c.live.playToEnd();L.finishUserPostGame(c)}else L.simPostGame()}
- L.startOffseason();L.finishContracts();const d=L.buildDraft();ok(d.rounds===11&&d.order.length===110&&d.pool.length>=110,'11라운드 110명 '+d.order.length+'/'+d.pool.length);
+{const L=League.create(base,'Lions',9),S=L.S;L.draftUI=true;L.advance(300,false);const d=L.dr();   // 시즌 중(9월) 드래프트
+ok(d.rounds===11&&d.order.length===110&&d.pool.length>=110,'11라운드 110명 '+d.order.length+'/'+d.pool.length);
  const U=S.userTeam;let guard=0,err=null;
  while(L.draftOnClock()&&guard++<400){ if(L.draftOnClock()===U){
    // 내 마지막 지명: 대졸 아닌 선수는 거절돼야 한다(아직 대졸 미지명일 때)

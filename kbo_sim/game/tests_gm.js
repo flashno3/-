@@ -15,7 +15,7 @@ const sig = L => Object.keys(L.S.teams).map(t => t + ':' + L.S.teams[t].ids.slic
   L.startOffseason(); const rep = L.gmReport(), items = rep ? rep.items : [];
   ok(items.filter(x => x.area === 'resign' || x.area === 'foreign').length >= 1, '재계약·외국인 판단 기록 ' + items.length);
   ok(S.off.rep.expiring.filter(id => !S.players[id].foreign).every(id => items.some(x => x.area === 'resign' && x.text.startsWith(S.players[id].ko))), '재계약하지 않고 남은 국내 만료 선수는 모두 이유와 함께 기록');
-  L.finishContracts(); L.buildDraft(); ok(S.off.draft.pick >= S.off.draft.order.length || !S.off.draft.order.slice(S.off.draft.pick).includes('Wiz'), '드래프트 자동 지명 완료'); L.finishDraft();
+  ok(S.draft && S.draft.done && S.draft.picks.filter(x => x.team === 'Wiz').length === 11, '시즌 중 드래프트 자동 지명 완료(단장 위임)'); L.finishContracts(); L.buildDraft(); ok(S.off.draft.joined && S.off.draft.pick >= S.off.draft.order.length, '오프시즌 신인 입단'); L.finishDraft();
   L.openFAMarket(); L.closeFA();
   const F = L.foreignOf('Wiz'); ok(F.filter(p => !p.aq).length === 3 && F.filter(p => p.aq).length === 1, `외국인 3 + 아시아쿼터 1 (${F.length})`);
   ok(S.teams.Wiz.ids.length <= 130 && L.players('Wiz').filter(p => p.type === 'B').length >= 24 && L.players('Wiz').filter(p => p.type === 'P').length >= 26, '로스터 한도·최소 인원');

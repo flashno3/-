@@ -16,7 +16,7 @@
   proto._gmObj = function () { const S = this.S; return S.gm || (S.gm = { on: {}, style: 'bal', log: [] }); };
   proto.gmOn = function (k) { const g = this.S.gm; return !!(g && g.on && g.on[k]); };
   proto.setGm = function (k, v) { const g = this._gmObj(); if (k === 'style') { if (!STYLES[v]) return '알 수 없는 성향입니다.'; g.style = v; return null; } if (!AREAS[k]) return '알 수 없는 분야입니다.'; g.on[k] = !!v; return null; };
-  proto._gmLog = function (area, text) { const S = this.S, g = this._gmObj(), y = S.phase === 'offseason' ? S.year + 1 : S.year; let e = g.log[0]; if (!e || e.y !== y) { e = { y, items: [] }; g.log.unshift(e); if (g.log.length > 6) g.log.length = 6; } e.items.push({ area, text }); if (e.items.length > 60) e.items.shift(); };
+  proto._gmLog = function (area, text) { const S = this.S, g = this._gmObj(), y = S.phase === 'offseason' || area === 'draft' ? S.year + 1 : S.year; let e = g.log.find(x => x.y === y); if (!e) { e = { y, items: [] }; g.log.unshift(e); g.log.sort((a, b) => b.y - a.y); if (g.log.length > 6) g.log.length = 6; }   /* 9월 드래프트는 그 신인이 뛸 해(다음 오프시즌 보고서)로 묶는다 */ e.items.push({ area, text }); if (e.items.length > 60) e.items.shift(); };
   proto.gmReport = function (y) { const g = this.gm(); return y === undefined ? (g.log[0] || null) : (g.log.find(e => e.y === y) || null); };
   const top26 = (L, t) => { const a = L.players(t).filter(p => !p.foreign).map(p => L.ovr(p)).sort((x, y) => y - x); return a[Math.min(25, a.length - 1)] || 40; };
   const lgForeignAvg = (L, t) => { const a = []; for (const u of Object.keys(L.S.teams)) if (u !== t) for (const p of L.foreignOf(u)) a.push(L.ovr(p)); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : 55; };

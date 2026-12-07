@@ -106,6 +106,15 @@
     for (const id of d.pool) { S.players[id].retired = true; S.players[id].team = 'RET'; } d.pool = [];
   };
 
+  /* 보유 한도(130명): 시즌 중 드래프트는 인원과 상관없이 11라운드를 지명하므로(실제 KBO도 같다) 오프시즌 입단 뒤 한도를 넘을 수 있다.
+   *  새 시즌 개막 전까지 정리하지 않으면 시장 가치가 낮은 선수부터 방출(FA 공시)한다 — 신인 입단 화면에서 미리 알린다 */
+  proto.rosterOver = function (t) { const S = this.S; t = t || S.userTeam; return Math.max(0, S.teams[t].ids.length - ROSTER_MAX); };
+  proto._rosterTrimUser = function () {   // startNewSeason(off_season.js) 첫머리에서 호출
+    const S = this.S, t = S.userTeam, out = [];
+    while (S.teams[t].ids.length > ROSTER_MAX) { const w = this.players(t).filter(x => !x.compHold && !x.sub).sort((a, b) => this.marketValue(a) - this.marketValue(b))[0]; if (!w) break; this.release(t, w.id); out.push(w.ko); }
+    if (out.length) news(this, `보유 선수 한도(${ROSTER_MAX}명) 초과로 개막 전 ${out.length}명 방출(시장 가치 낮은 순): ${out.join(', ')}`);
+    return out.length;
+  };
   /* 시즌 중 드래프트 날: 그날 경기 전에 드래프트를 연다. 화면 진행(draftUI)에서는 멈춰서 직접 지명하고, 일괄 진행·시뮬레이션에서는 내 지명도 빅보드 순 자동 */
   { const o = proto.playDay; proto.playDay = function () {
     const S = this.S; if (S.day < (S.schedule || []).length && this._draftDue()) this.startSeasonDraft();

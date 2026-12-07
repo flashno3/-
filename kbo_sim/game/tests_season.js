@@ -3,7 +3,7 @@ const fs = require('fs'), assert = require('assert'); const { League } = require
 const base = JSON.parse(fs.readFileSync(__dirname + '/src/gamedata.json')); let n = 0; const ok = (c, m) => { n++; if (!c) throw new assert.AssertionError({ message: m }); };
 let calls = 0;
 for (const seed of [1, 2, 3]) { const L = League.create(base, 'Lions', seed); L.faAdvance(75); L.closeFA(); const S = L.S;
-  const sm = L.seasonMarks(); ok(sm.len === S.schedule.length && sm.marks.length === 4 && sm.marks.every((m, i) => i === 0 || m.d >= sm.marks[i - 1].d), '표시 순서');
+  const sm = L.seasonMarks(); ok(sm.len === S.schedule.length && sm.marks.length === 5 && sm.marks.some(m => m.k === 'dr' && m.d === L.draftDayIdx()) && sm.marks.every((m, i) => i === 0 || m.d >= sm.marks[i - 1].d), '표시 순서');
   const sep = sm.marks.find(m => m.k === 'sep'); ok(sep && L.dateOf(sep.d).getUTCMonth() === 8 && (sep.d === 0 || L.dateOf(sep.d - 1).getUTCMonth() < 8), '9월 첫 경기일 ' + (sep && L.dateStr(sep.d)));
   ok(sm.marks.find(m => m.k === 'dl').d === 110 && sm.marks.find(m => m.k === 'as').d === L.allStarBreakDay(), '트레이드 마감·올스타 일차');
   const said = {}; const teams = Object.keys(S.teams);

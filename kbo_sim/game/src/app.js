@@ -2170,7 +2170,7 @@
     }
   function draftJoinCard() {   // 오프시즌: 9월에 지명한 신인 입단
     const d = L.S.off.draft, mine = d.picks.filter(x => x.team === U()), per = Math.round(d.order.length / d.rounds);
-    return `<div class="card"><div class="row"><h2>신인 입단</h2><span class="sp"></span><button class="primary" data-act="toFA">FA 시장으로</button></div><p class="small muted" style="margin:4px 0">${L.S.year}년 9월 드래프트에서 지명한 선수들이 입단해 2군으로 들어왔습니다. 보유 선수 ${L.S.teams[U()].ids.length}명.</p>
+    return `<div class="card"><div class="row"><h2>신인 입단</h2><span class="sp"></span><button class="primary" data-act="toFA">FA 시장으로</button></div><p class="small muted" style="margin:4px 0">${L.S.year}년 9월 드래프트에서 지명한 선수들이 입단해 2군으로 들어왔습니다. 보유 선수 ${L.S.teams[U()].ids.length}명.</p>${L.rosterOver() ? `<p class="small neg" style="margin:4px 0">보유 한도 ${L.S.teams[U()].ids.length - L.rosterOver()}명을 ${L.rosterOver()}명 넘었습니다. 새 시즌 개막 전까지 방출·트레이드로 정리하지 않으면 시장 가치가 낮은 선수부터 자동 방출됩니다.</p>` : ''}
       <div class="tablewrap"><table><thead><tr><th class="l">순번</th><th class="l">선수</th><th class="l">유형</th><th>나이</th></tr></thead><tbody>${mine.map(x => { const p = P(x.id); return `<tr class="click" data-act="player" data-a="${x.id}"><td class="l n">${Math.floor((x.pick - 1) / per) + 1}R · ${x.pick}</td><td class="l"><b>${esc(p.ko)}</b></td><td class="l">${p.type === 'B' ? posName[p.pos] : (p.role === 'SP' ? '선발형' : '구원형')}</td><td class="n">${p.age}</td></tr>`; }).join('') || '<tr><td class="muted">지명 선수가 없습니다.</td></tr>'}</tbody></table></div></div>${draftReportCard()}${draftBoardCard()}`;
   }
   function draftTeaser() {   // 스카우트 화면 위: 다가오는 드래프트 · 진행 중 · 결과

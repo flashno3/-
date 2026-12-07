@@ -3647,6 +3647,15 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     for (const id of d.pool) { S.players[id].retired = true; S.players[id].team = 'RET'; } d.pool = [];
   };
 
+  /* 보유 한도(130명): 시즌 중 드래프트는 인원과 상관없이 11라운드를 지명하므로(실제 KBO도 같다) 오프시즌 입단 뒤 한도를 넘을 수 있다.
+   *  새 시즌 개막 전까지 정리하지 않으면 시장 가치가 낮은 선수부터 방출(FA 공시)한다 — 신인 입단 화면에서 미리 알린다 */
+  proto.rosterOver = function (t) { const S = this.S; t = t || S.userTeam; return Math.max(0, S.teams[t].ids.length - ROSTER_MAX); };
+  proto._rosterTrimUser = function () {   // startNewSeason(off_season.js) 첫머리에서 호출
+    const S = this.S, t = S.userTeam, out = [];
+    while (S.teams[t].ids.length > ROSTER_MAX) { const w = this.players(t).filter(x => !x.compHold && !x.sub).sort((a, b) => this.marketValue(a) - this.marketValue(b))[0]; if (!w) break; this.release(t, w.id); out.push(w.ko); }
+    if (out.length) news(this, `보유 선수 한도(${ROSTER_MAX}명) 초과로 개막 전 ${out.length}명 방출(시장 가치 낮은 순): ${out.join(', ')}`);
+    return out.length;
+  };
   /* 시즌 중 드래프트 날: 그날 경기 전에 드래프트를 연다. 화면 진행(draftUI)에서는 멈춰서 직접 지명하고, 일괄 진행·시뮬레이션에서는 내 지명도 빅보드 순 자동 */
   { const o = proto.playDay; proto.playDay = function () {
     const S = this.S; if (S.day < (S.schedule || []).length && this._draftDue()) this.startSeasonDraft();
@@ -4776,6 +4785,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     this.invalidate();
   };
   proto.startNewSeason = function () {
+    if (this._rosterTrimUser) this._rosterTrimUser();   // 보유 한도 초과분 정리(시즌 중 드래프트 입단 뒤)
     if (this._campEvClose) this._campEvClose();   // 결정하지 않은 캠프 소식은 기본(변화 없음)으로 처리
     const S = this.S; if (this._arcRollover) this._arcRollover(); if (this._legendRollover) this._legendRollover(); if (this._unrestRollover) this._unrestRollover(); S.year += 1; S.decYear = S.year; S.off = null; S.faMkt = null; S.teamMood = null; S.restUntil = 0; S.trainAcc = { total: 0, B: {}, P: {} }; S.trainTrack = []; for (const id in S.players) if (S.players[id].tr) delete S.players[id].tr; for (const id in S.players) if (S.players[id].mood) delete S.players[id].mood; if (S.events) for (const e of (S.events.list || [])) if (e.status === 'open' && e.type !== 'legend') { if ((e.type === 'retcer' || e.type === 'awards' || e.type === 'fanloss' || e.type === 'unrest' || e.type === 'mgroffer' || e.type === 'military') && this._cerResolve) this.resolveEvent(e.id, e.def, true); else { e.status = 'done'; e.result = '시즌 종료로 자동 종결'; } } S.fa = (S.fa || []);
     for (const id in S.players) if (S.players[id].retired || S.players[id].team === 'RET') delete S.players[id];   // 은퇴·이탈 선수 정리(저장 용량)
@@ -10566,7 +10576,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   proto._gmObj = function () { const S = this.S; return S.gm || (S.gm = { on: {}, style: 'bal', log: [] }); };
   proto.gmOn = function (k) { const g = this.S.gm; return !!(g && g.on && g.on[k]); };
   proto.setGm = function (k, v) { const g = this._gmObj(); if (k === 'style') { if (!STYLES[v]) return '알 수 없는 성향입니다.'; g.style = v; return null; } if (!AREAS[k]) return '알 수 없는 분야입니다.'; g.on[k] = !!v; return null; };
-  proto._gmLog = function (area, text) { const S = this.S, g = this._gmObj(), y = S.phase === 'offseason' ? S.year + 1 : S.year; let e = g.log[0]; if (!e || e.y !== y) { e = { y, items: [] }; g.log.unshift(e); if (g.log.length > 6) g.log.length = 6; } e.items.push({ area, text }); if (e.items.length > 60) e.items.shift(); };
+  proto._gmLog = function (area, text) { const S = this.S, g = this._gmObj(), y = S.phase === 'offseason' || area === 'draft' ? S.year + 1 : S.year; let e = g.log.find(x => x.y === y); if (!e) { e = { y, items: [] }; g.log.unshift(e); g.log.sort((a, b) => b.y - a.y); if (g.log.length > 6) g.log.length = 6; }   /* 9월 드래프트는 그 신인이 뛸 해(다음 오프시즌 보고서)로 묶는다 */ e.items.push({ area, text }); if (e.items.length > 60) e.items.shift(); };
   proto.gmReport = function (y) { const g = this.gm(); return y === undefined ? (g.log[0] || null) : (g.log.find(e => e.y === y) || null); };
   const top26 = (L, t) => { const a = L.players(t).filter(p => !p.foreign).map(p => L.ovr(p)).sort((x, y) => y - x); return a[Math.min(25, a.length - 1)] || 40; };
   const lgForeignAvg = (L, t) => { const a = []; for (const u of Object.keys(L.S.teams)) if (u !== t) for (const p of L.foreignOf(u)) a.push(L.ovr(p)); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : 55; };
@@ -12107,7 +12117,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 
   /* ---------------- 신인 지명권 ----------------
    * KBO는 2019년 8월부터 선수와 함께 다음 해 신인 지명권을 트레이드할 수 있다(KBO 공지). 지명권끼리만 맞바꾸는 거래는 안 되고, 한 구단이 한 번에 내주는 지명권은 2장까지(⚠ 2차 자료).
-   * 게임에서는 '다음 드래프트' 지명권만 거래한다: 시즌 중·스프링캠프 = 이번 시즌 뒤 드래프트, 오프시즌 드래프트 전 = 이번 드래프트, 드래프트 뒤 = 다음 해 드래프트. 드래프트 진행 중에는 막는다.
+   * 게임에서는 '다음 드래프트' 지명권만 거래한다: 드래프트는 시즌 중(9월)에 열리므로 시즌 개막~9월 드래프트 전 = 올해 9월 드래프트(순서는 전년도 정규시즌 역순으로 이미 확정), 9월 드래프트 뒤·오프시즌 = 다음 해 드래프트(구 저장 파일의 오프시즌 드래프트 전 = 그 드래프트). 드래프트 진행 중에는 막는다.
    * 지명권 가치(⚠ 게임 설정) = 그 구단의 예상 순번(현재 순위 역순, 드래프트와 같은 계산)에 해당하는 실제 후보 풀의 시장 가치 × 불확실성(순번 확정 0.9 · 예상 0.75) × 상대 성향(리빌딩 1.2 · 우승 도전 0.7). 자기 지명권은 자기 선수처럼 1.18배. */
   const PK_MAX = 2, PK_UNC = { fixed: 0.9, proj: 0.75 }, PK_STYLE = { rebuild: 1.2, contend: 0.7, balance: 1 }, PK_OWN = 1.18;
   const isPk = x => typeof x === 'string' && x.slice(0, 3) === 'pk:';
@@ -15730,7 +15740,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     }
   function draftJoinCard() {   // 오프시즌: 9월에 지명한 신인 입단
     const d = L.S.off.draft, mine = d.picks.filter(x => x.team === U()), per = Math.round(d.order.length / d.rounds);
-    return `<div class="card"><div class="row"><h2>신인 입단</h2><span class="sp"></span><button class="primary" data-act="toFA">FA 시장으로</button></div><p class="small muted" style="margin:4px 0">${L.S.year}년 9월 드래프트에서 지명한 선수들이 입단해 2군으로 들어왔습니다. 보유 선수 ${L.S.teams[U()].ids.length}명.</p>
+    return `<div class="card"><div class="row"><h2>신인 입단</h2><span class="sp"></span><button class="primary" data-act="toFA">FA 시장으로</button></div><p class="small muted" style="margin:4px 0">${L.S.year}년 9월 드래프트에서 지명한 선수들이 입단해 2군으로 들어왔습니다. 보유 선수 ${L.S.teams[U()].ids.length}명.</p>${L.rosterOver() ? `<p class="small neg" style="margin:4px 0">보유 한도 ${L.S.teams[U()].ids.length - L.rosterOver()}명을 ${L.rosterOver()}명 넘었습니다. 새 시즌 개막 전까지 방출·트레이드로 정리하지 않으면 시장 가치가 낮은 선수부터 자동 방출됩니다.</p>` : ''}
       <div class="tablewrap"><table><thead><tr><th class="l">순번</th><th class="l">선수</th><th class="l">유형</th><th>나이</th></tr></thead><tbody>${mine.map(x => { const p = P(x.id); return `<tr class="click" data-act="player" data-a="${x.id}"><td class="l n">${Math.floor((x.pick - 1) / per) + 1}R · ${x.pick}</td><td class="l"><b>${esc(p.ko)}</b></td><td class="l">${p.type === 'B' ? posName[p.pos] : (p.role === 'SP' ? '선발형' : '구원형')}</td><td class="n">${p.age}</td></tr>`; }).join('') || '<tr><td class="muted">지명 선수가 없습니다.</td></tr>'}</tbody></table></div></div>${draftReportCard()}${draftBoardCard()}`;
   }
   function draftTeaser() {   // 스카우트 화면 위: 다가오는 드래프트 · 진행 중 · 결과
