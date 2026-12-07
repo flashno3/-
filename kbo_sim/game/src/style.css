@@ -1170,3 +1170,4 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   .fmtab > button.fmgo2 { background: var(--brand); color: var(--brand-fg); border: 1px solid var(--brand); font-weight: 700; justify-content: center; }
   .fmdash { align-items: stretch; } .fmdash > div { width: 100%; }
 }
+.fmibx .ibchips { flex-wrap: wrap; overflow: visible; }
