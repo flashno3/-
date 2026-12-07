@@ -1213,3 +1213,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 .dcard .dsub{font-weight:700;margin:8px 0 2px;font-size:12px}
 @media (max-width:1099px){.dgrid{grid-template-columns:1fr}}
 @media (max-width:767px){.dwide{display:none}.dnarrow{display:block}}
+/* 상단 막대: 긴 화면 이름(스카우트·드래프트 등)이 휴대폰에서 버튼을 밀어내지 않게 */
+.fmtop .crumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.fmtop > * { flex-shrink: 0; } .fmtop > .crumb { flex-shrink: 1; }
+@media (max-width: 767px) { .fmtop .fmsearch kbd { display: none; } }

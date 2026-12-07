@@ -155,6 +155,22 @@
     const S = this.S, ids = S.fa || []; const l = ids.map(id => S.players[id]).filter(p => p && p.team === 'FA' && slotOf(p) === s && !(this.hiddenForeign && this.hiddenForeign(p)));
     return l.sort((a, b) => this.ovr(b) - this.ovr(a)).slice(0, 3);
   };
+
+  /* ---------------- 언론 예상 지명 순번(드래프트 전, 학년별) ----------------
+   * 공개 기본 평가(p.scout: 현재 능력·성장 상한 기본값, scoutScore)만으로 매긴 순위 → 라운드·라운드 안 위치(1~3번째 상, 4~7 중, 8~10 하, ⚠ 구간 설정).
+   * 진짜 능력·AI 구단의 자체 스카우팅은 섞지 않는다(그래서 실제 지명과 다를 수 있음). 11라운드 × 구단 수를 넘으면 '지명권 밖'.
+   * 내 평가 순위(userScore: 내 스카우트 관찰 추정, 미관찰은 공개 평가)가 언론보다 1.5라운드(⚠ 설정) 이상 앞서면 저평가, 뒤지면 고평가 주의. */
+  const MOCK_GAP = 1.5;
+  proto.mockDraft = function (cls) {
+    const S = this.S, list = (cls === 2 ? this.prospectList2() : this.prospectList()), nt = Object.keys(S.teams).length, R = (S.off && S.off.draft && S.off.draft.rounds) || 11;
+    const key = `${S.year}|${S.day}|${S.phase}|${cls}|${list.length}|${S.scoutObs || 0}`; this._mock = this._mock || {}; if (this._mock[cls] && this._mock[cls].key === key) return this._mock[cls].v;
+    const byPub = list.slice().sort((a, b) => this.scoutScore(b) - this.scoutScore(a) || (a.id < b.id ? -1 : 1)), byMe = list.slice().sort((a, b) => this.userScore(b) - this.userScore(a) || (a.id < b.id ? -1 : 1));
+    const me = new Map(byMe.map((p, i) => [p.id, i + 1])), v = new Map(), slot = k => { if (k > nt * R) return { rd: null, tier: null, label: '지명권 밖' }; const rd = Math.ceil(k / nt), i = k - (rd - 1) * nt, tier = i <= Math.round(nt * 0.3) ? '상' : i <= Math.round(nt * 0.7) ? '중' : '하'; return { rd, tier, label: `${rd}R ${tier}` }; };
+    byPub.forEach((p, i) => { const pub = i + 1, mine = me.get(p.id), obs = !!(p.sc && p.sc.by && Object.keys(p.sc.by).length), d = (pub - mine) / nt, a = slot(pub), b = slot(mine);
+      v.set(p.id, Object.assign({ rank: pub, my: mine, obs, myLabel: b.rd ? `${b.rd}R급` : '지명권 밖', val: obs && d >= MOCK_GAP ? 'under' : obs && -d >= MOCK_GAP ? 'over' : null }, a)); });
+    this._mock[cls] = { key, v }; return v;
+  };
+  proto.mockOf = function (p) { if (!p || p.team !== 'DRAFT' || !p.pro) return null; const S = this.S; if (S.off && S.off.draft && S.off.draft.pool && S.off.draft.pool.includes(p.id)) return null; return this.mockDraft(p.pro.cls === 2 ? 2 : 1).get(p.id) || null; };
   /* 드래프트 필요도: 인원 부족과 뎁스 공백(내년~3년 뒤) 중 큰 값. 반환 형식은 기존과 같다 */
   const _needs = proto.draftNeeds;
   const GMAP = { C: ['C'], IF: ['1B', '2B', '3B', 'SS'], OF: ['LF', 'CF', 'RF'], SP: ['SP'], RP: ['RP'] };
