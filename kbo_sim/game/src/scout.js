@@ -197,7 +197,7 @@
      개별 후보의 실제 정점은 공개하지 않고 평균 오차(절댓값)·편향(+ 과대평가 / − 과소평가)만 보여 준다. 등급(⚠ 기준 가정): 평균 오차 ≤7 우수 · ≤10 보통 · 초과 미흡. 같은 스카우트가 여러 번 봐도 편향은 줄지 않아 오차에 바닥이 있다. */
   const accGrade = e => e <= 7 ? '우수' : e <= 10 ? '보통' : '미흡';
   proto._scoutSettle = function () {
-    const S = this.S, d = S.off && S.off.draft; if (!d) return 0; const ids = d.picks.map(x => x.id).concat(d.pool); const H = S.scoutHist = S.scoutHist || { scouts: {}, y: {} }; if (H.y[S.year]) return 0; let tot = 0;
+    const S = this.S, d = this.dr(); if (!d) return 0; const ids = d.picks.map(x => x.id).concat(d.pool); const H = S.scoutHist = S.scoutHist || { scouts: {}, y: {} }; if (H.y[S.year]) return 0; let tot = 0;
     const names = {}; for (const sc of S.scouts || []) names[sc.id] = sc.name;
     const rows = {}; let estN = 0, estAbs = 0, estBias = 0;
     for (const id of ids) { const p = S.players[id]; if (!p || p.peak === undefined || !p.sc || !p.sc.by) continue; let seen = false;
@@ -227,7 +227,7 @@
   proto.setDraftNeedOn = function (on) { this.S.draftNeedOn = !!on; return null; };
   proto.draftBoardScore = function (p) { const base = this.userScore(p), S = this.S; if (!S.draftNeedOn) return base; const nd = this.draftNeeds()[this.draftGroupOf(p)]; return base + 4 * (nd ? nd.need : 0); };   // 필요 포지션 가중(켰을 때만, 최대 +4점 ⚠ 가정)
   proto.draftTags = function (p) {
-    const e = this.scoutEst(p), d = this.S.off && this.S.off.draft, pool = d ? d.pool.map(id => this.S.players[id]).filter(Boolean) : [], tags = [];
+    const e = this.scoutEst(p), d = this.dr(), pool = d ? d.pool.map(id => this.S.players[id]).filter(Boolean) : [], tags = [];
     const os = pool.map(q => this.scoutEst(q).o).sort((a, b) => b - a), top = os.length ? os[Math.max(0, Math.floor(os.length * 0.15) - 1)] : 99;
     if (e.o >= top && os.length) tags.push({ k: 'ready', label: '즉전감', cls: 'in' }); if (e.ceil - e.o >= 10) tags.push({ k: 'grow', label: '성장 여력', cls: 'in' });
     if (e.ceilSd >= 10 && e.ceil >= 60) tags.push({ k: 'risk', label: '고위험·고수익', cls: 'warn' }); else if (e.conf === '높음') tags.push({ k: 'safe', label: '안정적', cls: '' });
@@ -236,7 +236,7 @@
     return tags;
   };
   proto.draftExpect = function () {   // AI 구단들의 평가 합의 순위(남은 후보 중): id → { rank, avail }. avail = 내 다음 지명까지 남아 있을 가능성(순위가 (내 순번까지 남은 지명 수 + 여유)보다 뒤면 'likely')
-    const S = this.S, d = S.off && S.off.draft; if (!d) return {}; const ai = Engine.TEAMS.filter(t => t !== S.userTeam), pool = d.pool.map(id => S.players[id]).filter(Boolean);
+    const S = this.S, d = this.dr(); if (!d) return {}; const ai = Engine.TEAMS.filter(t => t !== S.userTeam), pool = d.pool.map(id => S.players[id]).filter(Boolean);
     const sc = pool.map(p => ({ id: p.id, v: ai.reduce((a, t) => a + (this.aiScoutScore ? this.aiScoutScore(t, p) : this.scoutScore(p)), 0) / ai.length })).sort((a, b) => b.v - a.v);
     const dd = this.draftDay ? this.draftDay() : null, until = dd && dd.untilMine !== null && dd.untilMine !== undefined ? dd.untilMine : null, out = {};
     sc.forEach((x, i) => { const rank = i + 1; out[x.id] = { rank, avail: until === null ? '' : until === 0 ? 'now' : rank > until + 6 ? 'likely' : rank > until ? 'maybe' : 'gone' }; });

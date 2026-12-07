@@ -170,7 +170,7 @@
 
   /* ---------------- 드래프트 연출: 한 픽씩 진행 ---------------- */
   proto.draftAiStep = function () {   // AI 구단의 지명 1건. 반환: { done, userTurn, pick }
-    const S = this.S, d = S.off.draft; if (d.pick >= d.order.length) return { done: true };
+    const S = this.S, d = this.dr(); if (!d || d.pick >= d.order.length) return { done: true };
     const t = d.order[d.pick]; if (t === S.userTeam) return { userTurn: true };
     const r = rngFor(S.seed, S.year, 42, d.pick), uo = this._draftUnivOnly(t), best = d.pool.filter(id => !uo || this._draftIsUniv(id)).map(id => { const p = S.players[id]; return { id, s: (this.aiScoutScore ? this.aiScoutScore(t, p) : this.scoutScore(p)) + (r.random() - 0.5) * 4 }; }).sort((a, b) => b.s - a.s)[0];
     this._draftTake(t, best.id); return { pick: d.picks[d.picks.length - 1] };
@@ -391,20 +391,20 @@
   /* ================= 드래프트 데이 (읽기 전용: 지명 로직·AI 선택은 그대로) =================
    * 내 스카우트 보드(드래프트 시작 때 내 평가 순위) 대비 실제 지명 순번으로 '스틸/이른 지명/예상 범위'를 해설한다. 내 평가는 오차가 있는 추정이다. */
   proto.draftReaction = function (x) {
-    const S = this.S, d = S.off && S.off.draft; if (!d || !x) return null; const b = d.board || [], i = b.indexOf(x.id); if (i < 0) return null;
+    const S = this.S, d = this.dr(); if (!d || !x) return null; const b = d.board || [], i = b.indexOf(x.id); if (i < 0) return null;
     const rank = i + 1, diff = x.pick - rank, mine = x.team === S.userTeam;
     const kind = diff >= 10 && rank <= 40 ? 'steal' : diff <= -10 ? 'reach' : 'fair', label = { steal: '스틸', reach: '이른 지명', fair: '예상 범위' }[kind];
     return { kind, label, rank, pick: x.pick, diff, mine, text: `내 스카우트 보드 ${rank}위 → ${x.pick}순번 지명${kind === 'steal' ? ` (보드보다 ${diff}순번 늦게 지명)` : kind === 'reach' ? ` (보드보다 ${-diff}순번 일찍 지명)` : ''}` };
   };
   proto.draftDay = function () {
-    const S = this.S, d = S.off && S.off.draft; if (!d) return null; const t = S.userTeam, tot = d.order.length, per = Math.round(tot / d.rounds);
+    const S = this.S, d = this.dr(); if (!d) return null; const t = S.userTeam, tot = d.order.length, per = Math.round(tot / d.rounds);
     const mineIdx = []; d.order.forEach((tm, i) => { if (tm === t) mineIdx.push(i); }); const next = mineIdx.find(i => i >= d.pick), left = mineIdx.filter(i => i >= d.pick).length;
     const grid = []; for (let r = 0; r < d.rounds; r++) { const row = []; for (let s = 0; s < per; s++) { const i = r * per + s, pk = d.picks[i] || null; row.push({ i, team: d.order[i], from: d.from && d.from[i] !== d.order[i] ? d.from[i] : null, id: pk ? pk.id : null, mine: d.order[i] === t, cur: i === d.pick, rx: pk ? this.draftReaction(pk) : null }); } grid.push(row); }
     const last = d.picks[d.picks.length - 1] || null;
     return { done: d.pick >= tot, pick: d.pick, total: tot, per, round: Math.min(d.rounds, Math.floor(d.pick / per) + 1), untilMine: next === undefined ? null : next - d.pick, nextMine: next === undefined ? null : next + 1, myLeft: left, myTotal: mineIdx.length, grid, last, lastRx: last ? this.draftReaction(last) : null };
   };
   proto.draftReport = function () {
-    const S = this.S, d = S.off && S.off.draft; if (!d || d.pick < d.order.length) return null; const t = S.userTeam, per = Math.round(d.order.length / d.rounds);
+    const S = this.S, d = this.dr(); if (!d || d.pick < d.order.length) return null; const t = S.userTeam, per = Math.round(d.order.length / d.rounds);
     const mine = d.picks.filter(x => x.team === t).map(x => { const p = S.players[x.id], rx = this.draftReaction(x), e = this.scoutEst ? this.scoutEst(p) : null; return { id: x.id, name: p.ko, pick: x.pick, round: Math.floor((x.pick - 1) / per) + 1, rank: rx ? rx.rank : null, diff: rx ? rx.diff : null, kind: rx ? rx.kind : null, est: e ? { o: Math.round(e.o), ceil: e.ceil, sd: e.ceilSd } : null }; });
     const ranked = mine.filter(x => x.rank !== null), avg = ranked.length ? Math.round(ranked.reduce((a, x) => a + x.rank, 0) / ranked.length * 10) / 10 : null, best = ranked.slice().sort((a, b) => b.diff - a.diff)[0] || null;
     return { mine, avgRank: avg, best, steals: ranked.filter(x => x.kind === 'steal').length, reaches: ranked.filter(x => x.kind === 'reach').length, first: d.picks.slice(0, per).map(x => ({ pick: x.pick, team: x.team, id: x.id, name: S.players[x.id].ko })) };

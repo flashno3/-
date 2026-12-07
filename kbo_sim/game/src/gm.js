@@ -71,7 +71,7 @@
   /* 시점 연결: 오프시즌 시작 → 재계약·외국인 유지 판단 / 드래프트 생성 → 자동 지명 / FA 시장 개장 → 외국인 빈자리·FA / FA 마감 → 로스터 정리 */
   const wrap = (name, after) => { const o = proto[name]; if (!o) return; proto[name] = function () { const r = o.apply(this, arguments); try { after.call(this, r); } catch (e) { /* 단장 처리 실패는 게임 진행에 영향 없음 */ } return r; }; };
   wrap('startOffseason', function () { if (this.gmOn('resign') || this.gmOn('foreign')) this._gmResign(); });
-  wrap('buildDraft', function () { if (this.gmOn('draft') && this.S.off && this.S.off.draft) { this.draftAutoRest(); this._gmLog('draft', '드래프트: 빅보드(스카우트 추정) 순으로 자동 지명'); } });
+  wrap('buildDraft', function () { if (this.gmOn('draft') && this.S.off && this.S.off.draft && !this.S.off.draft.joined) { this.draftAutoRest(); this._gmLog('draft', '드래프트: 빅보드(스카우트 추정) 순으로 자동 지명'); } });
   wrap('openFAMarket', function () { if (this.gmOn('roster')) this._gmRoster(ROSTER_MAX - 8); if (this.gmOn('foreign')) this._gmForeignFill(); if (this.gmOn('fa')) this._gmFA(); });
   { const o = proto.closeFA; proto.closeFA = function () { const S = this.S, wasOpen = S.faMkt && !S.faMkt.closed; if (wasOpen && this.gmOn('foreign')) try { this._gmForeignFill(); } catch (e) { /* 진행 우선 */ } if (wasOpen && this.gmOn('fa')) try { this._gmFA(true); } catch (e) { /* 진행 우선 */ } const r = o.apply(this, arguments); if (this.gmOn('roster')) try { this._gmRoster(ROSTER_MAX - GM_ROOM); } catch (e) { /* 진행 우선 */ } return r; }; }
   /* ⑥-2 시즌 중 1군 관리(1군 엔트리 위임 시): AI 구단은 부상 복귀·전역·9월 확대 엔트리 때 1군을 다시 짠다 — 사용자 구단도 같은 시점에

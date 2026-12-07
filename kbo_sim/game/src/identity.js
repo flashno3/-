@@ -18,7 +18,7 @@
   proto.classes = function () { const S = this.S; return S.cls = S.cls || {}; };
   /* 지명 순간: 지명 기록·기대치, 1순위·최대어 소식, 같은 해 1라운드 동기 중 같은 유형·다른 학교 선수와 고교 라이벌 */
   { const o = proto._draftTake; proto._draftTake = function (t, id) {
-    const r = o.apply(this, arguments), S = this.S, d = S.off && S.off.draft, p = S.players[id];
+    const r = o.apply(this, arguments), S = this.S, d = this.dr(), p = S.players[id];
     try {
       if (p && d && this.isVirtual(p)) {
         const pick = d.pick, rd = Math.ceil(pick / 10); p.dr = { y: S.year, pick, rd, t, sch: p.pro.school || null, univ: !!p.pro.univ, exp: expOf(pick, rd) };

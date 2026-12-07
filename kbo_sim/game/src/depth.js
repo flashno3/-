@@ -162,7 +162,7 @@
    * 내 평가 순위(userScore: 내 스카우트 관찰 추정, 미관찰은 공개 평가)가 언론보다 1.5라운드(⚠ 설정) 이상 앞서면 저평가, 뒤지면 고평가 주의. */
   const MOCK_GAP = 1.5;
   proto.mockDraft = function (cls) {
-    const S = this.S, list = (cls === 2 ? this.prospectList2() : this.prospectList()), nt = Object.keys(S.teams).length, R = (S.off && S.off.draft && S.off.draft.rounds) || 11;
+    const S = this.S, list = (cls === 2 ? this.prospectList2() : this.prospectList()), nt = Object.keys(S.teams).length, R = (this.dr() && this.dr().rounds) || 11;
     const key = `${S.year}|${S.day}|${S.phase}|${cls}|${list.length}|${S.scoutObs || 0}`; this._mock = this._mock || {}; if (this._mock[cls] && this._mock[cls].key === key) return this._mock[cls].v;
     const byPub = list.slice().sort((a, b) => this.scoutScore(b) - this.scoutScore(a) || (a.id < b.id ? -1 : 1)), byMe = list.slice().sort((a, b) => this.userScore(b) - this.userScore(a) || (a.id < b.id ? -1 : 1));
     const me = new Map(byMe.map((p, i) => [p.id, i + 1])), v = new Map(), slot = k => { if (k > nt * R) return { rd: null, tier: null, label: '지명권 밖' }; const rd = Math.ceil(k / nt), i = k - (rd - 1) * nt, tier = i <= Math.round(nt * 0.3) ? '상' : i <= Math.round(nt * 0.7) ? '중' : '하'; return { rd, tier, label: `${rd}R ${tier}` }; };
@@ -170,7 +170,7 @@
       v.set(p.id, Object.assign({ rank: pub, my: mine, obs, myLabel: b.rd ? `${b.rd}R급` : '지명권 밖', val: obs && d >= MOCK_GAP ? 'under' : obs && -d >= MOCK_GAP ? 'over' : null }, a)); });
     this._mock[cls] = { key, v }; return v;
   };
-  proto.mockOf = function (p) { if (!p || p.team !== 'DRAFT' || !p.pro) return null; const S = this.S; if (S.off && S.off.draft && S.off.draft.pool && S.off.draft.pool.includes(p.id)) return null; return this.mockDraft(p.pro.cls === 2 ? 2 : 1).get(p.id) || null; };
+  proto.mockOf = function (p) { if (!p || p.team !== 'DRAFT' || !p.pro || p.signed) return null; const S = this.S, dd = this.dr(); if (dd && dd.pool && dd.pool.includes(p.id)) return null; return this.mockDraft(p.pro.cls === 2 ? 2 : 1).get(p.id) || null; };
 
   /* ---------------- 스카우트 보고서 요약(결론 먼저 + 능력 범위 + 스카우트 회의) ----------------
    * 모두 화면에 보이는 값만: 스카우트 추정(scoutEst), 관찰 잡음이 섞인 세부 능력(scoutReport), 공개 기본 평가(p.scout), 내 뎁스 전망.
@@ -181,7 +181,7 @@
   const CON = { 컨택: '헛스윙이 많다', 선구: '공을 고르는 눈이 아직 부족하다', 파워: '힘이 부족하다', 타구질: '타구가 약하다', 장타: '장타력은 아직 거의 없다', 주력: '발이 느린 편이다', 수비: '수비 범위가 좁다', 구위: '구위가 약해 삼진이 적다', 제구: '제구가 흔들린다', 피홈런: '장타를 자주 맞는다', 타구억제: '강한 타구를 자주 맞는다', 체력: '체력이 약해 긴 이닝이 어렵다' };
   proto.depthProj = (o, age, c, k) => projFrom(o, age, c, k);
   proto.scoutBrief = function (p) {
-    const S = this.S, e = this.scoutEst(p); if (!e) return null; const rp = this.scoutReport(p), m = this.mockOf(p), Y0 = baseYear(S), nt = Object.keys(S.teams).length, d = S.off && S.off.draft;
+    const S = this.S, e = this.scoutEst(p); if (!e) return null; const rp = this.scoutReport(p), m = this.mockOf(p), Y0 = baseYear(S), nt = Object.keys(S.teams).length, d = this.dr();
     const R = (d && d.rounds) || 11; let myAbs;
     if (m) myAbs = m.my; else if (d && d.pool && d.pool.includes(p.id)) { const pool = d.pool.map(id => S.players[id]).filter(Boolean).sort((a, b) => this.userScore(b) - this.userScore(a)); myAbs = d.pick + pool.findIndex(q => q.id === p.id) + 1; } else myAbs = null;
     const rd = myAbs && myAbs <= nt * R ? Math.ceil(myAbs / nt) : null;

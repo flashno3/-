@@ -52,15 +52,15 @@
 
   /* ---------------- 신인 지명권 ----------------
    * KBO는 2019년 8월부터 선수와 함께 다음 해 신인 지명권을 트레이드할 수 있다(KBO 공지). 지명권끼리만 맞바꾸는 거래는 안 되고, 한 구단이 한 번에 내주는 지명권은 2장까지(⚠ 2차 자료).
-   * 게임에서는 '다음 드래프트' 지명권만 거래한다: 시즌 중·스프링캠프 = 이번 시즌 뒤 드래프트, 오프시즌 드래프트 전 = 이번 드래프트, 드래프트 뒤 = 다음 해 드래프트. 드래프트 진행 중에는 막는다.
+   * 게임에서는 '다음 드래프트' 지명권만 거래한다: 드래프트는 시즌 중(9월)에 열리므로 시즌 개막~9월 드래프트 전 = 올해 9월 드래프트(순서는 전년도 정규시즌 역순으로 이미 확정), 9월 드래프트 뒤·오프시즌 = 다음 해 드래프트(구 저장 파일의 오프시즌 드래프트 전 = 그 드래프트). 드래프트 진행 중에는 막는다.
    * 지명권 가치(⚠ 게임 설정) = 그 구단의 예상 순번(현재 순위 역순, 드래프트와 같은 계산)에 해당하는 실제 후보 풀의 시장 가치 × 불확실성(순번 확정 0.9 · 예상 0.75) × 상대 성향(리빌딩 1.2 · 우승 도전 0.7). 자기 지명권은 자기 선수처럼 1.18배. */
   const PK_MAX = 2, PK_UNC = { fixed: 0.9, proj: 0.75 }, PK_STYLE = { rebuild: 1.2, contend: 0.7, balance: 1 }, PK_OWN = 1.18;
   const isPk = x => typeof x === 'string' && x.slice(0, 3) === 'pk:';
   const pkParse = x => { const a = String(x).split(':'); return a.length === 4 && a[0] === 'pk' ? { D: +a[1], orig: a[2], rd: +a[3] } : null; };
   proto.isPickTok = isPk;
   proto.pickYear = function () {
-    const S = this.S; if (S.phase === 'offseason') { if (!S.off) return null; const d = S.off.draft; if (!d) return S.off.year; return d.pick >= d.order.length ? S.off.year + 1 : null; }
-    return S.year + 1;
+    const S = this.S; if (S.phase === 'offseason' && !S.off) return null; const d = this.dr ? this.dr() : null; if (d && !d.joined && !d.done && d.pick < d.order.length && !(S.phase === 'offseason' && d.live)) return null;   // 드래프트 진행 중에는 거래 불가
+    return this.draftYearNext ? this.draftYearNext() : S.year + 1;
   };
   proto.pickOwner = function (D, orig, rd) { const m = this.S.picks && this.S.picks[D] && this.S.picks[D][orig]; return (m && m[rd]) || orig; };
   proto._pkSet = function (tok, owner) { const S = this.S, q = pkParse(tok); S.picks = S.picks || {}; const y = S.picks[q.D] = S.picks[q.D] || {}, o = y[q.orig] = y[q.orig] || {}; if (owner === q.orig) delete o[q.rd]; else o[q.rd] = owner; if (!Object.keys(o).length) delete y[q.orig]; if (!Object.keys(y).length) delete S.picks[q.D]; };
@@ -68,15 +68,15 @@
     const S = this.S; for (let k = 0; k < order.length; k++) order[k] = this.pickOwner(D, order[k], Math.floor(k / n) + 1);
     if (S.picks) for (const y of Object.keys(S.picks)) if (+y <= D) delete S.picks[y];
   };
-  proto._pkSlot = function (orig, rd) { const { st, st1 } = this._draftBase(), i = (rd === 1 ? st1 : st).indexOf(orig); return i < 0 ? null : (rd - 1) * st.length + i; };
+  proto._pkSlot = function (orig, rd, D) { const { st, st1 } = this._draftBase(D), i = (rd === 1 ? st1 : st).indexOf(orig); return i < 0 ? null : (rd - 1) * st.length + i; };
   proto._pkPool = function (D) {
     const S = this.S, key = D + '|' + this._negClock(); if (this._pkCache && this._pkCache.key === key && this._pkCache.S === S) return this._pkCache.mv;
     const pr = [S.prospects, S.prospects2].find(x => x && x.y === D - 1 && x.ids), mv = pr ? pr.ids.map(id => S.players[id]).filter(p => p && p.team === 'DRAFT').map(p => this.marketValue(p)).sort((a, b) => b - a) : [];
     this._pkCache = { key, S, mv }; return mv;
   };
   proto.pickInfo = function (tok) {
-    const S = this.S, q = pkParse(tok); if (!q || !(q.orig in S.teams)) return null; const slot = this._pkSlot(q.orig, q.rd), mv = this._pkPool(q.D);
-    const fixed = S.phase === 'offseason' && S.off && q.D === S.off.year, raw = slot === null ? 0 : (mv[slot] || 0) * (fixed ? PK_UNC.fixed : PK_UNC.proj);
+    const S = this.S, q = pkParse(tok); if (!q || !(q.orig in S.teams)) return null; const slot = this._pkSlot(q.orig, q.rd, q.D), mv = this._pkPool(q.D);
+    const fixed = this._draftBase(q.D).fixed, raw = slot === null ? 0 : (mv[slot] || 0) * (fixed ? PK_UNC.fixed : PK_UNC.proj);
     return { tok, D: q.D, orig: q.orig, rd: q.rd, owner: this.pickOwner(q.D, q.orig, q.rd), slot, fixed, pool: mv.length, raw: r1(raw), label: `${q.D} ${KO[q.orig]} ${q.rd}라운드 지명권` };
   };
   proto.picksOf = function (t) {

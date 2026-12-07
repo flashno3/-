@@ -783,7 +783,7 @@
       if (this.S.faMkt && this.closeFA) this.closeFA();   // 개막과 함께 FA 협상 마감
       let n = 0; const out = [];
       const evSeq = this.S.events ? this.S.events.seq : 0;
-      while (n < days && this.S.day < this.S.schedule.length) { const r = this.playDay(live); out.push(r); n++; if (r.status === 'userGame') return { status: 'userGame', ...r, played: n - 1 }; if (r.status === 'clutch') return { ...r, played: n }; if (stopOnEvent && this.S.events && this.S.events.seq > evSeq) return { status: 'event', played: n, event: this.eventsOpen()[0] || null }; }   // 새 소식(결정 필요)이 생기면 그날 멈춘다
+      while (n < days && this.S.day < this.S.schedule.length) { const r = this.playDay(live); if (r.status === 'draft') { this._newsNorm(); return { ...r, played: n }; } out.push(r); n++; if (r.status === 'userGame') return { status: 'userGame', ...r, played: n - 1 }; if (r.status === 'clutch') return { ...r, played: n }; if (stopOnEvent && this.S.events && this.S.events.seq > evSeq) return { status: 'event', played: n, event: this.eventsOpen()[0] || null }; }   // 새 소식(결정 필요)이 생기면 그날 멈춘다
       if (this.S.day >= this.S.schedule.length) { this.S.phase = 'regular_done'; this._newsNorm(); return { status: 'seasonEnd', played: n }; }
       this._newsNorm(); return { status: 'ok', played: n };
     }

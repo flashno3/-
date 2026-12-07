@@ -20,7 +20,7 @@
     let n = 0; const band = p => p < 10 ? 0 : p < 40 ? 1 : p < 70 ? 2 : 3, bandTxt = ['가을야구 가능성 희박(10% 미만)', '가을야구 가능성 낮음(10~40%)', '가을야구 경합(40~70%)', '가을야구 유력(70% 이상)'];
     let st = this._momState(); if (S.day >= 10 && S._band === undefined) { S._band = band(this.playoffOdds(200)[t].top5); st.band = S._band; }
     while (S.day < len) {
-      const before = st, r = this.playDay(live); n++;
+      const before = st, r = this.playDay(live); if (r.status === 'draft') return { ...r, played: n, reason: '신인 드래프트' }; n++;
       if (r.status === 'clutch') return { ...r, played: n, reason: '승부처' };
       if (r.status === 'userGame') {   // 직접 지휘 모드: 내 경기마다 멈추지 않고 '중요한' 경기·접전에서만 멈춘다
         const kg = hl ? null : this._keyGame(r.game);
@@ -72,7 +72,7 @@
   proto.seasonMarks = function () {
     const S = this.S, len = (S.schedule && S.schedule.length) || 144, out = [], sep = Date.UTC(S.year, 8, 1) / 864e5;
     if (this.allStarBreakDay) out.push({ d: this.allStarBreakDay(), k: 'as', t: '올스타 휴식기' });
-    out.push({ d: LIM_DEADLINE, k: 'dl', t: '트레이드 마감' });
+    out.push({ d: LIM_DEADLINE, k: 'dl', t: '트레이드 마감' }); if (this.draftDayIdx) out.push({ d: this.draftDayIdx(), k: 'dr', t: '신인 드래프트' });
     for (let d = 0; d < len; d++) if (this.dateOf(d).getTime() / 864e5 >= sep) { out.push({ d, k: 'sep', t: '9월 확대 엔트리(34명)' }); break; }
     out.push({ d: len - 1, k: 'end', t: '정규시즌 종료' });
     return { len, marks: out.sort((a, b) => a.d - b.d) };

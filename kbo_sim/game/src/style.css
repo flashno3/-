@@ -443,7 +443,7 @@ td .sub { min-width: 230px; gap: 1px 8px; } td .sub span { white-space: nowrap; 
 
 /* ---- 시즌 타임라인(히어로 안) ---- */
 .hero .sline { margin-top: 10px; } .hero .sbar { position: relative; height: 6px; border-radius: 3px; background: rgba(255,255,255,.18); } .hero .sbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: rgba(255,255,255,.85); }
-.hero .sbar u { position: absolute; top: -4px; width: 3px; height: 14px; margin-left: -1px; border-radius: 2px; background: #FFD66B; } .hero .sbar u.past { opacity: .45; } .hero .sbar u.dl { background: #FF9A9A; } .hero .sbar u.sep { background: #9AD7FF; }
+.hero .sbar u { position: absolute; top: -4px; width: 3px; height: 14px; margin-left: -1px; border-radius: 2px; background: #FFD66B; } .hero .sbar u.past { opacity: .45; } .hero .sbar u.dl { background: #FF9A9A; } .hero .sbar u.sep { background: #9AD7FF; } .hero .sbar u.dr { background: #B9F6A8; }
 .hero .snext { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; opacity: .85; margin-top: 5px; flex-wrap: wrap; }
 
 /* ---- 재정 폭포 그래프 ---- */
@@ -1237,3 +1237,5 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 .srtab td,.srtab th{font-size:12.5px;vertical-align:top}
 .srpath{width:100%;max-width:560px;height:auto;display:block;margin-top:4px;color:var(--fg)}
 @media(max-width:600px){.srg{grid-template-columns:1fr 1fr 1fr;gap:6px}.srn{font-size:22px}.srg2{grid-template-columns:1fr}.srhd{flex-wrap:wrap}.srv{min-width:0;flex:1 1 100%;flex-direction:row;gap:8px;align-items:baseline;justify-content:center}}
+.fmtop > .cbtc { flex-shrink: 1; min-width: 60px; }
+.fmtop > .fmsearch { flex-shrink: 1; overflow: hidden; }

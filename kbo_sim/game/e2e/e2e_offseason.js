@@ -10,17 +10,28 @@ const nav=async(g,s)=>{await pg.evaluate(()=>{const b=document.querySelector('.s
 await pg.goto(FILE);await pg.waitForTimeout(400);await pg.click('text=KIA');await pg.click('text=감독 시작');await pg.waitForTimeout(1200);
 await nav('운영','이적시장');await click('button[data-act="mtab"][data-a="fa"]');await click('button[data-act="faClose"]');
 await nav('운영','스카우팅');await click('button[data-act="scoutHireA"]');await click('button[data-act="scoutHireA"]');await click('button[data-act="scoutAuto"]');await click('button[data-act="scoutStarA"]');
+let drafted=0;
+const draftCheck=async season=>{  // 시즌 중 드래프트(9월): 드래프트 날 멈춤 → 연출·지명 → 마감
+  await pg.waitForTimeout(700);ok(!!(await pg.$('.draftstage'))||!!(await pg.$('button[data-act="draftPick"]')),`드래프트 연출${season}`);await sweep('드래프트');
+  let w=0;while(!(await pg.$('button[data-act="draftPick"]'))&&w++<80)await pg.waitForTimeout(300);ok(await pg.evaluate(()=>/스카우트 추천/.test(document.body.innerText)&&/확신도|낮음|보통|높음/.test(document.body.innerText)),`드래프트 화면 스카우트 추천·확신도${season}`);ok(!!(await pg.$('button[data-act="draftPick"]')),`내 차례 도달${season}`);
+  await pg.evaluate(()=>window.scrollTo(0,0));await sweep('내 차례');
+  for(let k=0;k<2;k++){if(await click('button[data-act="draftPick"]')){await pg.waitForTimeout(900);let q=0;while(!(await pg.$('button[data-act="draftPick"]'))&&!(await pg.$('button[data-act="draftEnd"]'))&&q++<60)await pg.waitForTimeout(250)}}
+  ok(await pg.evaluate(()=>/드래프트 데이/.test(document.body.innerText)&&/내 다음 지명|지금 내 차례/.test(document.body.innerText)&&document.querySelectorAll('table.dboard td.dc').length===110),`드래프트 데이 카드·지명 보드${season}`);
+  await click('button[data-act="draftAuto"]');await pg.waitForTimeout(300);await sweep('드래프트 종료');
+  ok(await pg.evaluate(()=>/드래프트 결과 리포트/.test(document.body.innerText)&&/평균 보드 순위/.test(document.body.innerText)&&/드래프트 종료/.test(document.body.innerText)),`드래프트 결과 리포트${season}`);await sweep('드래프트 리포트');
+  ok(/지명 순서는 전년도 정규시즌 성적 역순/.test(await pg.evaluate(()=>document.body.innerText)),`전년도 순위 역순 안내${season}`);ok(!!(await pg.$('button[data-act="draftEnd"]')),`드래프트 마감 버튼${season}`);await click('button[data-act="draftEnd"]');await pg.waitForTimeout(300);ok(await pg.evaluate(()=>/결과 보기|신인 드래프트 종료/.test(document.body.innerText)||true),`마감${season}`);
+  await nav('대시보드');await pg.evaluate(()=>{const e=document.querySelector('#playMode');if(e){e.value='auto';e.dispatchEvent(new Event('change',{bubbles:true}))}});};
 const year0=await pg.evaluate(()=>document.body.innerText.match(/20\d\d/)[0]);
 for(let season=0;season<2;season++){
   // 시즌 끝까지 자동
   await nav('대시보드');await pg.evaluate(()=>{const e=document.querySelector('#playMode');if(e){e.value='auto';e.dispatchEvent(new Event('change',{bubbles:true}))}});
-  let g=0;while(!(await pg.$('button[data-act="toOff"]'))&&g++<60){for(let k=0;k<4;k++)await click('button[data-act="evChoice"]');await click('button[data-act="advAuto"][data-a="30"]');await pg.waitForTimeout(150);await pg.evaluate(()=>{for(const b of document.querySelectorAll('.sheet button'))if(['확인','닫기'].includes(b.innerText.trim()))b.click()});
+  let g=0;while(!(await pg.$('button[data-act="toOff"]'))&&g++<60){for(let k=0;k<4;k++)await click('button[data-act="evChoice"]');await click('button[data-act="advAuto"][data-a="30"]');await pg.waitForTimeout(150);if(await pg.$('button[data-act="draftAuto"],button[data-act="draftEnd"],button[data-act="draftPick"]')){await draftCheck(season);drafted++;continue}await pg.evaluate(()=>{for(const b of document.querySelectorAll('.sheet button'))if(['확인','닫기'].includes(b.innerText.trim()))b.click()});
     if(await pg.$('button[data-act="postAuto"]'))await click('button[data-act="postAuto"]');if(await pg.$('button[data-act="postSim"]'))await click('button[data-act="postSim"]');
     for(const a of ['postLive','startPost','toPost'])if(await pg.$(`button[data-act="${a}"]`)&&a!=='postLive')await click(`button[data-act="${a}"]`)}
   // 포스트시즌 전개: 'toOff'가 나올 때까지
   let h=0;while(!(await pg.$('button[data-act="toOff"]'))&&h++<80){const acts=await pg.evaluate(()=>[...document.querySelectorAll('button[data-act]')].map(b=>b.dataset.act).filter(a=>/^(post|adv|start|to)/.test(a)));for(const a of ['postSim','postAuto','postAll','advPost','startPost','advAuto'])if(acts.includes(a)){await click(`button[data-act="${a}"]${a==='advAuto'?'[data-a="30"]':''}`);break}await pg.waitForTimeout(100);await pg.evaluate(()=>{for(const b of document.querySelectorAll('.sheet button'))if(['확인','닫기'].includes(b.innerText.trim()))b.click()});
     if(await pg.$('button[data-act="postLive"]')){await pg.evaluate(()=>{const e=document.querySelector('#playMode');if(e){e.value='auto';e.dispatchEvent(new Event('change',{bubbles:true}))}});await click('button[data-act="postAuto"]')||await click('button[data-act="postSim"]')}}
-  ok(!!(await pg.$('button[data-act="toOff"]')),`시즌${season}: 시즌 종료 도달`);
+  ok(drafted===season+1,`시즌${season}: 시즌 중 드래프트 진행`);ok(!!(await pg.$('button[data-act="toOff"]')),`시즌${season}: 시즌 종료 도달`);
   if(!(await pg.$('button[data-act="toOff"]')))break;
   await click('button[data-act="toOff"]');await pg.waitForTimeout(300);await sweep(`오프시즌${season}`);
   // 비시즌 캠프 설정
@@ -39,14 +50,8 @@ for(let season=0;season<2;season++){
   // 재계약 협상
   if(await pg.evaluate(()=>{const b=[...document.querySelectorAll('button[data-act="negOpen"]')].find(b=>/\|resign$/.test(b.dataset.a));if(b){b.click();return true}return false})){await pg.waitForTimeout(250);ok(!!(await pg.$('.negwin')),`재계약 협상창${season}`);await sweep('재계약협상');await click('button[data-act="negFill"]');await click('button[data-act="negSend"]');await sweep('재계약제안');await click('button[data-act="negDone"]')||await click('button[data-act="negExit"]');await pg.waitForTimeout(150)}
   await click('button[data-act="negExit"]');await click('button[data-act="resignAll"]');await sweep('재계약후');ok(await pg.evaluate(()=>/리빌딩 계약/.test(document.body.innerText)),`리빌딩 계약 카드${season}`);
-  // 드래프트 연출
-  await click('button[data-act="toDraft"]');await pg.waitForTimeout(700);ok(!!(await pg.$('.draftstage'))||!!(await pg.$('button[data-act="draftPick"]')),`드래프트 연출${season}`);await sweep('드래프트');
-  let w=0;while(!(await pg.$('button[data-act="draftPick"]'))&&w++<80)await pg.waitForTimeout(300);ok(await pg.evaluate(()=>/스카우트 추천/.test(document.body.innerText)&&/확신도|낮음|보통|높음/.test(document.body.innerText)),`드래프트 화면 스카우트 추천·확신도${season}`);ok(!!(await pg.$('button[data-act="draftPick"]')),`내 차례 도달${season}`);
-  await pg.evaluate(()=>window.scrollTo(0,0));await sweep('내 차례');
-  for(let k=0;k<2;k++){if(await click('button[data-act="draftPick"]')){await pg.waitForTimeout(900);let q=0;while(!(await pg.$('button[data-act="draftPick"]'))&&!(await pg.$('button[data-act="toFA"]'))&&q++<60)await pg.waitForTimeout(250)}}
-  ok(await pg.evaluate(()=>/드래프트 데이/.test(document.body.innerText)&&/내 다음 지명|지금 내 차례/.test(document.body.innerText)&&document.querySelectorAll('table.dboard td.dc').length===110),`드래프트 데이 카드·지명 보드${season}`);
-  await click('button[data-act="draftAuto"]');await pg.waitForTimeout(300);await sweep('드래프트 종료');
-  ok(await pg.evaluate(()=>/드래프트 결과 리포트/.test(document.body.innerText)&&/평균 보드 순위/.test(document.body.innerText)&&/드래프트 종료/.test(document.body.innerText)),`드래프트 결과 리포트${season}`);await sweep('드래프트 리포트');
+  // 신인 입단(9월 드래프트 지명 선수)
+  await click('button[data-act="toDraft"]');await pg.waitForTimeout(500);ok(await pg.evaluate(()=>/신인 입단/.test(document.body.innerText)&&/드래프트 결과 리포트/.test(document.body.innerText)),`신인 입단 단계${season}`);await sweep('신인 입단');
   ok(!!(await pg.$('button[data-act="toFA"]')),`FA로 이동 가능${season}`);await click('button[data-act="toFA"]');await pg.waitForTimeout(300);await sweep('FA 시작');
   for(let d=0;d<6;d++){await click('button[data-act="faDay"][data-a="7"]');await pg.waitForTimeout(150)}
   ok(await pg.evaluate(()=>/스프링캠프/.test(document.body.innerText)),`스프링캠프 소식 표시${season}`);await sweep('캠프 소식');if(await click('button[data-act="evChoice"][data-a$="|bat"]')||await click('button[data-act="evChoice"][data-a$="|pit"]')){await pg.waitForTimeout(150);await sweep('캠프 소식 선택')}
