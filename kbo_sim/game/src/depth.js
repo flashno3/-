@@ -1,0 +1,166 @@
+/* KBO 감독 모드: 뎁스 차트와 포지션 공백 → 스카우트 추천 연결
+ *  - depthPlan(t): 올해부터 3년 뒤까지 포지션별 예상 주전·백업. 내 선수 능력은 지금 OVR + 화면에 보이는 스카우트 추정 상한(p.scout.ceil)만 쓴다.
+ *    진짜 정점(p.peak)·숨은 원석 여부는 쓰지 않는다(정답 누설 금지). 진짜 정점은 '아직 성장 중인 선수인가(p.peak 존재)'만 본다 — 화면의 잠재력 표시와 같은 조건.
+ *  - 해마다 빠지는 선수: FA 자격 예상 + 계약 만료(국내 선수), 입대(상무 합격·지원·입대 시한), 은퇴 확률 누적 50% 이상. 외국인은 '재계약 미정' 표시만 하고 남긴다.
+ *  - 리그 기준: 10개 구단의 올해 능력순 주전 평균. 기준보다 얼마나 낮은지로 공백 정도(여유·보통·약함·공백)를 정한다.
+ *  - 드래프트 필요도(draftNeeds)는 '인원 부족'과 '내년~3년 뒤 전력 공백' 중 큰 값.
+ *  - depthFit(p): 후보의 스카우트 추정치(scoutEst)만으로 '몇 년 주전 가능·즉시 백업'을 판정한다.
+ * 성장·노쇠 전망 계수는 게임 성장 모델을 2개 시드 × 4시즌 돌려 잰 평균(⚠ 전망 근사, 실제 성장과 다를 수 있음). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) factory(require('./league.js'));
+  else factory(root.KBOLeague);
+})(typeof self !== 'undefined' ? self : this, function (LG) {
+  'use strict';
+  const { proto } = LG.OFFC, clamp = LG.clamp;
+  const SHOW = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
+  const FORD = ['C', 'SS', 'CF', '2B', '3B', 'RF', 'LF', '1B'];   // 주전을 정하는 순서(대체 선수가 귀한 자리 먼저)
+  const SLOTS = SHOW.concat(['SP', 'RP']);
+  const SLOT_KO = { C: '포수', '1B': '1루수', '2B': '2루수', '3B': '3루수', SS: '유격수', LF: '좌익수', CF: '중견수', RF: '우익수', SP: '선발진', RP: '불펜' };
+  /* 성장·노쇠 전망(⚠ 게임 성장 모델 실측 평균, 2개 시드 × 4시즌 약 1만 명·년):
+   *  26세 이하이고 아직 성장 중이면 Δ = −0.15 + 0.39 × (스카우트 추정 상한 − OVR) ÷ max(1, 28 − 나이), 상한 위로는 올리지 않음
+   *  성장 정보가 없으면 나이 평균(23세 이하 +0.6, 24세 +0.9, 25~26세 +1.3), 27세부터 나이별 평균 하락 */
+  const GRO = [-0.15, 0.39], AGE_UP = a => a <= 23 ? 0.6 : a === 24 ? 0.9 : 1.3;
+  const AGE_D = { 27: -1.2, 28: -1.4, 29: -1.8, 30: -2.0, 31: -2.3, 32: -2.5, 33: -2.9, 34: -3.4 };
+  const stepO = (o, a, c) => {
+    if (a <= 26) { if (c === null || c === undefined) return o + AGE_UP(a); const d = GRO[0] + GRO[1] * Math.max(0, c - o) / Math.max(1, 28 - a); return Math.min(o + d, Math.max(c, o)); }
+    return o + (AGE_D[a] !== undefined ? AGE_D[a] : -3.5);
+  };
+  const projFrom = (o, age, c, k) => { let x = o; for (let i = 0; i < k; i++) x = stepO(x, age + i, c); return x; };
+  /* 은퇴 확률: off_growth.js retireChance 와 같은 식(전망 나이·OVR로 계산하려고 옮겨 둠 — tests_depth.js 가 일치 여부를 확인) */
+  const retireP = (a, o) => { if (a >= 48) return 1; if (a < 35) return 0; let c = a >= 42 ? 0.35 + 0.1 * (a - 42) : 0.07 * (a - 34); c += o < 45 ? 0.25 : o < 50 ? 0.1 : 0; c -= o >= 70 ? 0.4 : o >= 65 ? 0.3 : o >= 60 ? 0.2 : o >= 55 ? 0.1 : 0; return clamp(c, 0.02, 0.97); };
+  proto._depthRetireP = retireP;
+  const SANGMU_MAX_AGE = 27;
+  const baseYear = S => S.phase === 'offseason' ? S.year + 1 : S.year;   // 지금 기준 '올해(다가오는) 시즌'
+  /* 보이는 정보만으로 된 성장 상한: 아직 성장 중(p.peak 있음)인 국내 선수의 스카우트 추정 상한 */
+  const visCeil = p => (p.peak !== undefined && p.scout && !p.foreign) ? p.scout.ceil : null;
+  /* 선수 한 명의 해마다 전망: k = 0(올해)~3. { o, out(빠짐 사유 또는 null), tag(표시용) } */
+  proto._depthLine = function (p, t) {
+    const S = this.S, Y0 = baseYear(S), o0 = this.ovr(p), c = visCeil(p), out = [];
+    let alive = 1; const m = p.mil || {};
+    let enl = null, enlTag = '';   // 입대 예상 연월(연×12+월-1)
+    if (p.team === 'MIL') { enl = (p.milReturn || 0) - 18; enlTag = '복무 중'; }
+    else if (!p.foreign && m.st === 'sangmu27' && Y0 <= 2027) { enl = 2027 * 12 + 2; enlTag = '상무 합격(2027.3 입대)'; }
+    else if (!p.foreign && m.st === 'apply') { enl = S.year * 12 + 11; enlTag = '상무 지원 중(합격 시 입대)'; }
+    else if (!p.foreign && m.st === 'pending' && p.age >= SANGMU_MAX_AGE) { enl = S.year * 12 + 11; enlTag = '입대 시한'; }
+    const ret = enl !== null ? (p.team === 'MIL' ? p.milReturn : enl + 18) : null;
+    for (let k = 0; k <= 3; k++) {
+      const Y = Y0 + k, a = p.age + k, o = projFrom(o0, p.age, c, k); let why = null, tag = '';
+      if (k > 0) alive *= 1 - retireP(a - 1, projFrom(o0, p.age, c, k - 1));
+      if (enl !== null && enl <= Y * 12 + 5 && ret > Y * 12 + 5) why = enlTag === '복무 중' ? `복무 중(전역 ${Math.floor(ret / 12)}.${ret % 12 + 1})` : enlTag;
+      else if (enl !== null && p.team === 'MIL' && ret <= Y * 12 + 5) tag = '전역 복귀';
+      else if (enl !== null && k === 0 && p.team !== 'MIL') tag = enlTag;
+      if (!why && k > 0 && alive < 0.5) why = '은퇴 가능성';
+      const yrs = p.contract ? p.contract.years : 1;
+      if (!why && p.foreign) { if (k >= yrs) tag = '외국인 재계약 미정'; }
+      else if (!why && p.fa && k >= yrs && p.fa.svc + yrs >= this.faReq(p)) why = `FA 자격 예상(${Y0 + yrs - 1} 시즌 뒤)`;
+      else if (!why && p.fa && k === 0 && yrs <= 1 && p.fa.svc + 1 >= this.faReq(p)) tag = 'FA 예정';
+      out.push({ k, Y, a, o: Math.round(o * 10) / 10, why, tag });
+    }
+    return out;
+  };
+  /* 한 해의 뎁스: ents = [{ p, o, tag }] → { pos: { st, bk[], yg } , SP: [5], RP: [7] } */
+  proto._depthYear = function (ents) {
+    const B = ents.filter(e => e.p.type === 'B'), P = ents.filter(e => e.p.type === 'P'), used = new Set(), res = {};
+    for (const ps of FORD) {
+      let best = null, bs = -1e9;
+      for (const e of B) { if (used.has(e.p.id)) continue; const l = this.fitLevel(e.p, ps); if (l < 1) continue; const s = e.o - (l === 1 ? 1.5 : 0); if (s > bs) { bs = s; best = e; } }
+      if (best) used.add(best.p.id); res[ps] = { st: best, bk: [], yg: null };
+    }
+    for (const ps of SHOW) {
+      const r = res[ps], c = B.filter(e => e !== r.st && this.fitLevel(e.p, ps) >= 1).sort((a, b) => (used.has(a.p.id) - used.has(b.p.id)) || b.o - a.o);
+      r.bk = c.slice(0, 2); const shown = new Set(r.bk.map(e => e.p.id));
+      r.yg = c.filter(e => !shown.has(e.p.id) && e.p.age <= 23).sort((a, b) => b.o - a.o)[0] || null;
+      r.n = c.length + (r.st ? 1 : 0);
+    }
+    { const dh = B.filter(e => !used.has(e.p.id)).sort((a, b) => b.o - a.o); res.DH = { st: dh[0] || null, bk: dh.slice(1, 2), yg: null, n: dh.length }; }   // 지명타자: 수비 주전을 뺀 가장 강한 타자(표시만, 필요도 계산에는 넣지 않음)
+    const sp = P.filter(e => e.p.role === 'SP').sort((a, b) => b.o - a.o), rp = P.filter(e => e.p.role !== 'SP').sort((a, b) => b.o - a.o);
+    res.SP = { list: sp.slice(0, 5), more: sp.slice(5, 8), n: sp.length }; res.RP = { list: rp.slice(0, 7), more: rp.slice(7, 9), n: rp.length };
+    return res;
+  };
+  const slotStr = (d, s) => s === 'SP' ? avgN(d.SP.list, 5) : s === 'RP' ? avgN(d.RP.list, 6) : d[s].st ? d[s].st.o : 0;
+  const avgN = (l, n) => { let x = 0; for (let i = 0; i < n; i++) x += l[i] ? l[i].o : 30; return x / n; };   // 빈 자리는 OVR 30(대체 선수 수준)으로 계산
+  /* 리그 기준: 10개 구단 올해 능력순 뎁스의 자리별 평균 */
+  proto.depthRef = function () {
+    const S = this.S, key = `${S.year}|${S.phase}|${S.day}`; if (this._dref && this._dref.key === key) return this._dref.v;
+    const v = {}; for (const s of SLOTS) v[s] = 0; const TE = Object.keys(S.teams);
+    for (const t of TE) { const d = this._depthYear(this.players(t).map(p => ({ p, o: this.ovr(p) }))); for (const s of SLOTS) v[s] += slotStr(d, s) / TE.length; }
+    for (const s of SLOTS) v[s] = Math.round(v[s] * 10) / 10;
+    this._dref = { key, v }; return v;
+  };
+  const LVL = d => d >= 3 ? 'good' : d >= -3 ? 'avg' : d >= -8 ? 'weak' : 'gap';
+  /* 내 구단(기본) 뎁스 계획: years[k] = { Y, d(뎁스), str{slot}, lvl{slot} }, risk{slot} = { need(0~1), worst, k } */
+  proto.depthPlan = function (t) {
+    const S = this.S; t = t || S.userTeam; const key = `${t}|${S.year}|${S.phase}|${S.day}|${(S.off && S.off.step) || ''}|${S.teams[t].ids.join(',')}|${(S.mil || []).length}`;
+    if (this._dplan && this._dplan.key === key) return this._dplan.v;
+    const ps = this.players(t).concat(Object.values(S.players).filter(p => p.team === 'MIL' && p.milTeam === t));
+    const lines = new Map(ps.map(p => [p.id, this._depthLine(p, t)])), ref = this.depthRef(), years = [];
+    for (let k = 0; k <= 3; k++) {
+      const ents = []; for (const p of ps) { const l = lines.get(p.id)[k]; if (l.why || (k === 0 && p.team === 'MIL')) continue; ents.push({ p, o: l.o, tag: l.tag, line: l }); }
+      const d = this._depthYear(ents), str = {}, lvl = {};
+      for (const s of SLOTS) { str[s] = Math.round(slotStr(d, s) * 10) / 10; lvl[s] = s !== 'SP' && s !== 'RP' && !d[s].st ? 'gap' : LVL(str[s] - ref[s]); }
+      years.push({ k, Y: baseYear(S) + k, d, str, lvl });
+    }
+    const W = [0.6, 1, 0.85, 0.7], risk = {};   // 올해는 이미 굴러가는 시즌이라 가중을 낮춘다(드래프트·FA는 내년부터 효과) ⚠ 가중 설정
+    for (const s of SLOTS) { let need = 0, k0 = 0; for (const y of years) { const v = W[y.k] * clamp((ref[s] - y.str[s]) / 15, 0, 1); if (v > need) { need = v; k0 = y.k; } } risk[s] = { need: Math.round(need * 100) / 100, k: k0, worst: years[k0].lvl[s], Y: years[k0].Y }; }
+    const out = { t, ref, years, risk, lines, order: SLOTS.slice().sort((a, b) => risk[b].need - risk[a].need) };
+    this._dplan = { key, v: out }; return out;
+  };
+  { const _inv = proto.invalidate; proto.invalidate = function () { this._dplan = null; return _inv.apply(this, arguments); }; }   // 로스터·능력 변화 시 전망 다시 계산
+  proto.depthSlots = () => SLOTS.slice();
+  proto.depthSlotKo = s => SLOT_KO[s] || s;
+  /* 왜 비는지 한 줄: 올해 주전이 그 해에 빠지는 이유 */
+  proto.depthWhy = function (s, plan) {
+    plan = plan || this.depthPlan(); const r = plan.risk[s], y0 = plan.years[0], yk = plan.years[r.k];
+    if (r.need <= 0) return '';
+    if (s === 'SP' || s === 'RP') { const gone = (s === 'SP' ? y0.d.SP.list : y0.d.RP.list.slice(0, 6)).filter(e => { const l = plan.lines.get(e.p.id)[r.k]; return l && l.why; }); const miss = s === 'SP' ? Math.max(0, 5 - yk.d.SP.list.length) : 0;
+      return `${yk.Y} ${SLOT_KO[s]} 평균 ${yk.str[s]} (리그 ${plan.ref[s]})${gone.length ? ` · 빠지는 선수: ${gone.map(e => `${e.p.ko}(${plan.lines.get(e.p.id)[r.k].why})`).join(', ')}` : ''}${miss ? ` · 선발 ${miss}자리 빔` : ''}`; }
+    const st0 = y0.d[s].st, stk = yk.d[s].st;
+    if (!stk) return `${yk.Y} ${SLOT_KO[s]}를 맡을 선수가 없습니다.`;
+    const l0 = st0 ? plan.lines.get(st0.p.id)[r.k] : null;
+    if (st0 && l0 && l0.why) return `${st0.p.ko}이(가) ${l0.why.replace(/\(.*$/, '')}(으)로 빠지면 ${yk.Y} 주전은 ${stk.p.ko}(${Math.round(stk.o)}) — 리그 평균 ${Math.round(plan.ref[s])}`;
+    return `${yk.Y} 예상 주전 ${stk.p.ko}(${Math.round(stk.o)}) — 리그 평균 ${Math.round(plan.ref[s])}${r.k > 0 && st0 && st0.p.id === stk.p.id && stk.o < st0.o - 0.5 ? ' · 하락 예상' : ''}`;
+  };
+  /* 후보·외부 선수 한 명이 내 뎁스 어디에 들어가는가(스카우트 추정치만 사용). 결과 없으면 null
+   *  kind: 'start'(그 해 예상 주전보다 낫다) · 'backup'(입단 첫해 백업 이상) · 'long'(3년 안엔 아니지만 추정 상한이 리그 평균 근처 이상, 공백 큰 자리만) · null */
+  const slotOf = p => p.type === 'P' ? (p.role === 'SP' ? 'SP' : 'RP') : (SHOW.includes(p.pos) ? p.pos : null);
+  proto.depthSlotOf = slotOf;
+  proto.depthFit = function (p, plan) {
+    if (!p) return null; const s = slotOf(p); if (!s) return null; plan = plan || this.depthPlan();
+    const e = p.team === 'DRAFT' ? this.scoutEst(p) : null; if (p.team === 'DRAFT' && !e) return null;
+    const o0 = e ? e.o : this.ovr(p), c = e ? e.ceil : visCeil(p), Y0 = baseYear(this.S), join = p.team === 'DRAFT' ? Math.max(Y0, p.rookie || Y0 + 1) : Y0;
+    const r = plan.risk[s]; let best = null;
+    for (const y of plan.years) {
+      if (y.Y < join) continue; const o = projFrom(o0, p.age, c, y.Y - Y0);
+      const cur = s === 'SP' ? (y.d.SP.list[4] ? y.d.SP.list[4].o : 30) : s === 'RP' ? (y.d.RP.list[5] ? y.d.RP.list[5].o : 30) : (y.d[s].st ? y.d[s].st.o : 0);
+      const bk = s === 'SP' || s === 'RP' ? cur - 4 : (y.d[s].bk[0] ? y.d[s].bk[0].o : 0);
+      if (o >= cur + 0.5 && (o >= plan.ref[s] - 6 || r.need >= 0.3)) {   // 공백이 큰 자리는 리그 평균에 못 미쳐도 지금 주전보다 나으면 '주전 가능'
+        best = { s, kind: 'start', Y: y.Y, o: Math.round(o), need: r.need }; break; }
+      if (!best && y.Y === join && o >= bk + 0.5) best = { s, kind: 'backup', Y: y.Y, o: Math.round(o), need: r.need };
+    }
+    if (!best && r.need >= 0.2 && c !== null && c !== undefined) { const yl = plan.years[3], cur = s === 'SP' ? (yl.d.SP.list[4] ? yl.d.SP.list[4].o : 30) : s === 'RP' ? (yl.d.RP.list[5] ? yl.d.RP.list[5].o : 30) : (yl.d[s].st ? yl.d[s].st.o : 0);
+      if (c >= Math.max(cur + 3, plan.ref[s] - 2)) best = { s, kind: 'long', Y: yl.Y + 1, o: Math.round(c), need: r.need }; }   // 3년 안엔 못 미쳐도 추정 상한이 리그 평균 근처 이상이면 장기 주전 후보
+    if (!best) return null;
+    best.txt = best.kind === 'long' ? `장기 ${SLOT_KO[s]} 주전 후보(추정 상한 ${best.o})` : best.kind === 'start' ? (s === 'SP' ? `${best.Y} 선발 로테이션 진입 가능` : s === 'RP' ? `${best.Y} 필승조 경쟁` : `${best.Y} ${SLOT_KO[s]} 주전 가능`) : `입단 첫해(${best.Y}) ${SLOT_KO[s]} 백업`;
+    best.hot = r.need >= 0.3; return best;
+  };
+  /* 자리별 추천: 이번·다음 드래프트 후보 중 이 자리에 들어갈 선수. 관찰한 후보 먼저(주전 가능 → 빠른 해 → 추정 점수), 미관찰 후보는 공개 기본 평가로 '관찰 추천' */
+  proto.depthRecs = function (s, plan, n) {
+    plan = plan || this.depthPlan(); const out = [];
+    for (const p of (this.prospectAll ? this.prospectAll() : [])) { if (slotOf(p) !== s) continue; const f = this.depthFit(p, plan); if (!f) continue; out.push({ p, f, e: this.scoutEst(p), obs: !!(p.sc && p.sc.by && Object.keys(p.sc.by).length) }); }
+    out.sort((a, b) => (b.obs - a.obs) || (b.f.kind === 'start') - (a.f.kind === 'start') || (a.f.kind === 'long') - (b.f.kind === 'long') || a.f.Y - b.f.Y || b.e.score - a.e.score);   // 관찰한 후보 먼저, 미관찰은 공개 기본 평가로만(관찰 추천)
+    return out.slice(0, n || 3);
+  };
+  /* FA 시장에서 이 자리에 맞는 선수(시장이 열려 있을 때만). 능력은 시장 화면에 보이는 OVR */
+  proto.depthFaFor = function (s) {
+    const S = this.S, ids = S.fa || []; const l = ids.map(id => S.players[id]).filter(p => p && p.team === 'FA' && slotOf(p) === s && !(this.hiddenForeign && this.hiddenForeign(p)));
+    return l.sort((a, b) => this.ovr(b) - this.ovr(a)).slice(0, 3);
+  };
+  /* 드래프트 필요도: 인원 부족과 뎁스 공백(내년~3년 뒤) 중 큰 값. 반환 형식은 기존과 같다 */
+  const _needs = proto.draftNeeds;
+  const GMAP = { C: ['C'], IF: ['1B', '2B', '3B', 'SS'], OF: ['LF', 'CF', 'RF'], SP: ['SP'], RP: ['RP'] };
+  proto.draftNeeds = function () {
+    const base = _needs.call(this); let plan; try { plan = this.depthPlan(); } catch (e) { return base; }
+    for (const g in base) { const dn = Math.max(...GMAP[g].map(s => plan.risk[s].need)), need = Math.round(Math.max(base[g].need, dn) * 100) / 100; base[g].need = need; base[g].depth = Math.round(dn * 100) / 100; base[g].level = need >= 0.3 ? 'high' : need >= 0.12 ? 'mid' : 'low'; base[g].slots = GMAP[g].filter(s => plan.risk[s].need >= 0.12); }
+    return base;
+  };
+});
