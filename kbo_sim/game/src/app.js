@@ -1763,7 +1763,7 @@
     const squad = `<div class="card fmp"><h3>선수단 상태 <span class="muted">${inj.length ? `부상 ${inj.length}명` : '부상 없음'}</span></h3>${sq || '<div class="small muted">특별히 살펴볼 선수가 없습니다.</div>'}<div class="row" style="margin-top:6px;gap:6px"><button class="sm" data-act="go" data-a="medical">의료센터</button><span class="sp"></span><button class="sm" data-act="go" data-a="roster">선수단 ›</button></div></div>`;
     const ln = L.lgNewsList ? L.lgNewsList().slice(0, 5) : [];
     const news = `<div class="card fmp"><h3>뉴스 <span class="muted"><button class="lnk" data-act="go" data-a="news">모두 보기 ›</button></span></h3>${ln.map(x => `<div class="fmnews"><span class="chip">${esc(x.cat)}</span> ${esc(x.head)}</div>`).join('') || '<div class="small muted">아직 기사가 없습니다.</div>'}</div>`;
-    return `<div class="fmdash"><div class="fc1">${match}${squad}</div><div class="fc2">${inbox}</div><div class="fc3">${stand}${news}</div></div>`;
+    return `<div class="fmdash"><div class="fc1">${match}${squad}</div><div class="fc2">${inbox}</div><div class="fc3">${stand}${news}</div></div><div class="fmcal">${calendarCard()}</div>`;
   }
   /* FA 보상 선택(원소속구단이 보상선수·보상금 중 선택): 고르기 전에는 경기를 진행하지 않고, 생기면 바로 선택 창을 띄운다 */
   function compGate() { const e = L.compOpen()[0]; if (!e) return false; toast('FA 보상 선택이 남아 있습니다. 먼저 보상 방법을 고르세요.'); ui.comp = e.id; render(); return true; }
