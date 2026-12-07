@@ -18,6 +18,7 @@
   const r1 = v => Math.round(v * 10) / 10;
   const idn = id => parseInt(String(id).replace(/\D/g, '')) || 0;
   const gauss = (r, m, s) => { let u = 0, v = 0; while (u === 0) u = r.random(); while (v === 0) v = r.random(); return m + s * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const HID_AI = 0.3;   // 원석·거품은 AI 구단 스카우트도 잘 못 본다(진짜 값 쪽 이동 폭 × 0.3, ⚠ 게임 설정)
   const SD0_C = 16, SD0_O = 3, BIAS_C = 7, BIAS_O = 1.5, SE_O = 2.5, SCOUT_MAX = 3, POOL_N = 120, WATCH_MAX = 24;
   const HS = ['경남고', '광주제일고', '대구상원고', '부산고', '성남고', '북일고', '장충고', '덕수고', '휘문고', '유신고', '세광고', '충암고', '인천고', '청주고', '마산용마고', '전주고', '대전고', '배재고', '충훈고', '경기고'];
   const UNIV = ['고려대', '연세대', '한양대', '동국대', '성균관대', '건국대', '동의대', '경성대', '경희대', '단국대'];
@@ -25,8 +26,8 @@
 
   /* ---------------- 후보 풀 ---------------- */
   proto._genClass = function (year) {   // 드래프트 후보 한 학년(120명). 난수열은 이전 버전의 드래프트 후보 생성과 같다
-    const S = this.S, r = rngFor(S.seed, year, 41), r2 = rngFor(S.seed, year, 7200), ids = [];
-    for (let i = 0; i < POOL_N; i++) { const p = this.makeRookie(r, i % 2 === 0 ? 'B' : 'P'); p.rookie = year + 1; const univ = p.age >= 21; p.pro = { school: univ ? UNIV[Math.floor(r2.random() * UNIV.length)] : HS[Math.floor(r2.random() * HS.length)], univ, cls: year === S.year ? 1 : 2 }; ids.push(p.id); }
+    const S = this.S, r = rngFor(S.seed, year, 41), r2 = rngFor(S.seed, year, 7200), r3 = rngFor(S.seed, year, 7300), ids = [];
+    for (let i = 0; i < POOL_N; i++) { const p = this.makeRookie(r, i % 2 === 0 ? 'B' : 'P', undefined, { hidR: r3 }); p.rookie = year + 1; const univ = p.age >= 21; p.pro = { school: univ ? UNIV[Math.floor(r2.random() * UNIV.length)] : HS[Math.floor(r2.random() * HS.length)], univ, cls: year === S.year ? 1 : 2 }; ids.push(p.id); }
     return { y: year, ids };
   };
   proto.ensureProspects = function () {
@@ -382,7 +383,7 @@
     const T = Engine.TEAMS, key = x => this.finReady && this.finReady() ? this.finBudget(x) : this.cbtPay(x), sorted = T.slice().sort((a, b) => key(a) - key(b)), rank = sorted.indexOf(t);
     return Math.round((0.05 + 0.30 * Math.max(0, rank) / (T.length - 1)) * 1000) / 1000;
   };
-  proto.aiScoutScore = function (t, p) { const q = this.aiScoutQ(t), ceil = p.scout.ceil + q * (p.peak - p.scout.ceil), o = p.scout.o + q * (this.ovr(p) - p.scout.o); return 0.35 * o + 0.65 * ceil; };
+  proto.aiScoutScore = function (t, p) { const q = this.aiScoutQ(t) * (p.hid ? HID_AI : 1), ceil = p.scout.ceil + q * (p.peak - p.scout.ceil), o = p.scout.o + q * (this.ovr(p) - p.scout.o); return 0.35 * o + 0.65 * ceil; };
   proto.scoutRanking = function () { const S = this.S; return Engine.TEAMS.map(t => ({ t, q: t === S.userTeam ? null : this.aiScoutQ(t) })).sort((a, b) => a.q === null ? -1 : b.q === null ? 1 : b.q - a.q); };
 
   /* ---------------- 해외 후보군(외국인·아시아쿼터) ----------------

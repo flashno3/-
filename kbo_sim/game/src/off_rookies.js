@@ -61,6 +61,8 @@
   };
 
   proto.scoutScore = function (p) { return 0.35 * p.scout.o + 0.65 * p.scout.ceil; };
+  const HID = { gemP: 0.11, bustP: 0.06, gemHint: 0.5, bustHint: 0.5, falseHint: 0.07, falseDone: 0.05 };   // 원석·거품 비율과 단서 확률(⚠ 게임 설정)
+  proto.hiddenCfg = function () { return Object.assign({}, HID); };
   proto.makeRookie = function (r, type, forcePos, opts) {
     opts = opts || {};
     const S = this.S, sc = S.calib.scale[type], lb = S.calib.lb, id = (type === 'B' ? 'B' : 'P') + (S.nextId++);
@@ -88,10 +90,23 @@
     p.contract = { salary: this.minSal(), years: 1 }; p.fa = { svc: 0, used: 0, last: null, regDays: 0, rem: 0, univ: false }; p.salHist = [this.minSal()];
     S.players[id] = p;
     p.peak = this.rollPeak(r, opts.tilt, opts.prior);   // 숨은 정점 OVR
-    const target = Math.min(clamp(p.peak - (27 - p.age) * 2.0 - 4 + gauss(r, 0, 7), 20, p.peak), 38 + (p.age - 18) * 4);   // 어린 신인이 곧바로 주전급이 되지 않도록 현재 능력치 상한   // 현재 능력치를 정점에 맞춰 정렬(어릴수록 격차 큼)
+    /* 원석·거품(스카우팅 S1, 가상 후보 학년만): 진짜 정점(p.peak)은 기존 분포 그대로 두고 '겉으로 보이는 정점(ap)'만 다르게 둔다 → 리그 전체 재능 총량은 바뀌지 않는다.
+     *  원석 = 늦게 피는 선수: 진짜 정점 47 이상 중 일부의 현재 능력·기본 평가를 정점 − 9~18 수준으로. 거품 = 완성형: 진짜 정점 36~56 중 일부를 정점 + 7~15 수준으로 보이게.
+     *  별도 난수열(opts.hidR)에서 항상 3개를 뽑아 기존 생성 난수열은 그대로다. ⚠ 비율·크기·단서 확률은 게임 설정 */
+    let ap = p.peak;
+    if (opts.hidR) {
+      const h = opts.hidR, u = h.random(), m = h.random(), tg = h.random(), pk = p.peak;
+      if (pk >= 47 && u < HID.gemP) { ap = clamp(pk - 9 - 9 * m, 25, 85); p.hid = { k: 'gem', ap: Math.round(ap * 10) / 10 }; }
+      else if (pk >= 36 && pk <= 56 && u > 1 - HID.bustP) { ap = clamp(pk + 7 + 8 * m, 25, 85); p.hid = { k: 'bust', ap: Math.round(ap * 10) / 10 }; }
+      const k = p.hid ? p.hid.k : null, opts2 = type === 'P' ? ['late', 'conv', 'grow'] : ['late', 'grow'];
+      const pickH = () => { const o2 = opts2.filter(x => x !== 'grow' || p.age <= 19); return o2[Math.floor(m * 997) % o2.length]; };
+      if (k === 'gem' ? tg < HID.gemHint : k === 'bust' ? false : tg < HID.falseHint) p.hint = pickH();
+      else if (k === 'bust' ? tg < HID.bustHint : k === 'gem' ? false : tg > 1 - HID.falseDone) p.hint = 'done';
+    }
+    const target = Math.min(clamp(ap - (27 - p.age) * 2.0 - 4 + gauss(r, 0, 7), 20, ap), 38 + (p.age - 18) * 4, p.peak);   // 어린 신인이 곧바로 주전급이 되지 않도록 현재 능력치 상한   // 현재 능력치를 정점에 맞춰 정렬(어릴수록 격차 큼)
     for (let k = 0; k < 5; k++) { const g = (target - this.ovr(p)) / 14; if (Math.abs(g) < 0.08) break; this._gain(p, g, r, 0); }
     p.pot = clamp((p.peak - this.ovr(p)) / 30, 0, 1.4);
-    p.scout = { o: this.ovr(p) + Math.round(gauss(r, 0, 3)), ceil: clamp(p.peak + gauss(r, 0, 16), 25, 85) };
+    p.scout = { o: this.ovr(p) + Math.round(gauss(r, 0, 3)), ceil: clamp(ap + gauss(r, 0, 16), 25, 85) };   // 기본 평가는 겉보기 정점 기준(원석·거품은 깊이 관찰해야 드러난다)
     S.players[id] = p; return p;
   };
   proto.potGrade = function (v) { return v >= 1.3 ? 'A' : v >= 0.9 ? 'B' : v >= 0.55 ? 'C' : v >= 0.25 ? 'D' : 'E'; };

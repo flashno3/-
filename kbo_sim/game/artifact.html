@@ -3231,6 +3231,8 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   };
 
   proto.scoutScore = function (p) { return 0.35 * p.scout.o + 0.65 * p.scout.ceil; };
+  const HID = { gemP: 0.11, bustP: 0.06, gemHint: 0.5, bustHint: 0.5, falseHint: 0.07, falseDone: 0.05 };   // 원석·거품 비율과 단서 확률(⚠ 게임 설정)
+  proto.hiddenCfg = function () { return Object.assign({}, HID); };
   proto.makeRookie = function (r, type, forcePos, opts) {
     opts = opts || {};
     const S = this.S, sc = S.calib.scale[type], lb = S.calib.lb, id = (type === 'B' ? 'B' : 'P') + (S.nextId++);
@@ -3258,10 +3260,23 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
     p.contract = { salary: this.minSal(), years: 1 }; p.fa = { svc: 0, used: 0, last: null, regDays: 0, rem: 0, univ: false }; p.salHist = [this.minSal()];
     S.players[id] = p;
     p.peak = this.rollPeak(r, opts.tilt, opts.prior);   // 숨은 정점 OVR
-    const target = Math.min(clamp(p.peak - (27 - p.age) * 2.0 - 4 + gauss(r, 0, 7), 20, p.peak), 38 + (p.age - 18) * 4);   // 어린 신인이 곧바로 주전급이 되지 않도록 현재 능력치 상한   // 현재 능력치를 정점에 맞춰 정렬(어릴수록 격차 큼)
+    /* 원석·거품(스카우팅 S1, 가상 후보 학년만): 진짜 정점(p.peak)은 기존 분포 그대로 두고 '겉으로 보이는 정점(ap)'만 다르게 둔다 → 리그 전체 재능 총량은 바뀌지 않는다.
+     *  원석 = 늦게 피는 선수: 진짜 정점 47 이상 중 일부의 현재 능력·기본 평가를 정점 − 9~18 수준으로. 거품 = 완성형: 진짜 정점 36~56 중 일부를 정점 + 7~15 수준으로 보이게.
+     *  별도 난수열(opts.hidR)에서 항상 3개를 뽑아 기존 생성 난수열은 그대로다. ⚠ 비율·크기·단서 확률은 게임 설정 */
+    let ap = p.peak;
+    if (opts.hidR) {
+      const h = opts.hidR, u = h.random(), m = h.random(), tg = h.random(), pk = p.peak;
+      if (pk >= 47 && u < HID.gemP) { ap = clamp(pk - 9 - 9 * m, 25, 85); p.hid = { k: 'gem', ap: Math.round(ap * 10) / 10 }; }
+      else if (pk >= 36 && pk <= 56 && u > 1 - HID.bustP) { ap = clamp(pk + 7 + 8 * m, 25, 85); p.hid = { k: 'bust', ap: Math.round(ap * 10) / 10 }; }
+      const k = p.hid ? p.hid.k : null, opts2 = type === 'P' ? ['late', 'conv', 'grow'] : ['late', 'grow'];
+      const pickH = () => { const o2 = opts2.filter(x => x !== 'grow' || p.age <= 19); return o2[Math.floor(m * 997) % o2.length]; };
+      if (k === 'gem' ? tg < HID.gemHint : k === 'bust' ? false : tg < HID.falseHint) p.hint = pickH();
+      else if (k === 'bust' ? tg < HID.bustHint : k === 'gem' ? false : tg > 1 - HID.falseDone) p.hint = 'done';
+    }
+    const target = Math.min(clamp(ap - (27 - p.age) * 2.0 - 4 + gauss(r, 0, 7), 20, ap), 38 + (p.age - 18) * 4, p.peak);   // 어린 신인이 곧바로 주전급이 되지 않도록 현재 능력치 상한   // 현재 능력치를 정점에 맞춰 정렬(어릴수록 격차 큼)
     for (let k = 0; k < 5; k++) { const g = (target - this.ovr(p)) / 14; if (Math.abs(g) < 0.08) break; this._gain(p, g, r, 0); }
     p.pot = clamp((p.peak - this.ovr(p)) / 30, 0, 1.4);
-    p.scout = { o: this.ovr(p) + Math.round(gauss(r, 0, 3)), ceil: clamp(p.peak + gauss(r, 0, 16), 25, 85) };
+    p.scout = { o: this.ovr(p) + Math.round(gauss(r, 0, 3)), ceil: clamp(ap + gauss(r, 0, 16), 25, 85) };   // 기본 평가는 겉보기 정점 기준(원석·거품은 깊이 관찰해야 드러난다)
     S.players[id] = p; return p;
   };
   proto.potGrade = function (v) { return v >= 1.3 ? 'A' : v >= 0.9 ? 'B' : v >= 0.55 ? 'C' : v >= 0.25 ? 'D' : 'E'; };
@@ -9313,6 +9328,7 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   const r1 = v => Math.round(v * 10) / 10;
   const idn = id => parseInt(String(id).replace(/\D/g, '')) || 0;
   const gauss = (r, m, s) => { let u = 0, v = 0; while (u === 0) u = r.random(); while (v === 0) v = r.random(); return m + s * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const HID_AI = 0.3;   // 원석·거품은 AI 구단 스카우트도 잘 못 본다(진짜 값 쪽 이동 폭 × 0.3, ⚠ 게임 설정)
   const SD0_C = 16, SD0_O = 3, BIAS_C = 7, BIAS_O = 1.5, SE_O = 2.5, SCOUT_MAX = 3, POOL_N = 120, WATCH_MAX = 24;
   const HS = ['경남고', '광주제일고', '대구상원고', '부산고', '성남고', '북일고', '장충고', '덕수고', '휘문고', '유신고', '세광고', '충암고', '인천고', '청주고', '마산용마고', '전주고', '대전고', '배재고', '충훈고', '경기고'];
   const UNIV = ['고려대', '연세대', '한양대', '동국대', '성균관대', '건국대', '동의대', '경성대', '경희대', '단국대'];
@@ -9320,8 +9336,8 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
 
   /* ---------------- 후보 풀 ---------------- */
   proto._genClass = function (year) {   // 드래프트 후보 한 학년(120명). 난수열은 이전 버전의 드래프트 후보 생성과 같다
-    const S = this.S, r = rngFor(S.seed, year, 41), r2 = rngFor(S.seed, year, 7200), ids = [];
-    for (let i = 0; i < POOL_N; i++) { const p = this.makeRookie(r, i % 2 === 0 ? 'B' : 'P'); p.rookie = year + 1; const univ = p.age >= 21; p.pro = { school: univ ? UNIV[Math.floor(r2.random() * UNIV.length)] : HS[Math.floor(r2.random() * HS.length)], univ, cls: year === S.year ? 1 : 2 }; ids.push(p.id); }
+    const S = this.S, r = rngFor(S.seed, year, 41), r2 = rngFor(S.seed, year, 7200), r3 = rngFor(S.seed, year, 7300), ids = [];
+    for (let i = 0; i < POOL_N; i++) { const p = this.makeRookie(r, i % 2 === 0 ? 'B' : 'P', undefined, { hidR: r3 }); p.rookie = year + 1; const univ = p.age >= 21; p.pro = { school: univ ? UNIV[Math.floor(r2.random() * UNIV.length)] : HS[Math.floor(r2.random() * HS.length)], univ, cls: year === S.year ? 1 : 2 }; ids.push(p.id); }
     return { y: year, ids };
   };
   proto.ensureProspects = function () {
@@ -9677,7 +9693,7 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
     const T = Engine.TEAMS, key = x => this.finReady && this.finReady() ? this.finBudget(x) : this.cbtPay(x), sorted = T.slice().sort((a, b) => key(a) - key(b)), rank = sorted.indexOf(t);
     return Math.round((0.05 + 0.30 * Math.max(0, rank) / (T.length - 1)) * 1000) / 1000;
   };
-  proto.aiScoutScore = function (t, p) { const q = this.aiScoutQ(t), ceil = p.scout.ceil + q * (p.peak - p.scout.ceil), o = p.scout.o + q * (this.ovr(p) - p.scout.o); return 0.35 * o + 0.65 * ceil; };
+  proto.aiScoutScore = function (t, p) { const q = this.aiScoutQ(t) * (p.hid ? HID_AI : 1), ceil = p.scout.ceil + q * (p.peak - p.scout.ceil), o = p.scout.o + q * (this.ovr(p) - p.scout.o); return 0.35 * o + 0.65 * ceil; };
   proto.scoutRanking = function () { const S = this.S; return Engine.TEAMS.map(t => ({ t, q: t === S.userTeam ? null : this.aiScoutQ(t) })).sort((a, b) => a.q === null ? -1 : b.q === null ? 1 : b.q - a.q); };
 
   /* ---------------- 해외 후보군(외국인·아시아쿼터) ----------------
@@ -14951,10 +14967,13 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   /* ---------------- 스카우팅 ---------------- */
   const gradeRange = e => e.lo === e.hi ? e.lo : `${e.hi}~${e.lo}`, confCls = c => c === '높음' ? 'in' : c === '낮음' ? 'warn' : '';
   const estChips = p => { const e = L.scoutEst(p); return `${ovrChip(Math.max(20, Math.min(80, Math.round(e.o))))}<span class="chip ${e.ceil >= 57 ? 'in' : ''}" title="성장 상한 추정 ${e.ceil}±${e.ceilSd}">상한 ${gradeRange(e)}</span><span class="chip ${confCls(e.conf)}" title="추정 오차 ±${e.ceilSd}">확신도 ${e.conf}</span>`; };
+  /* 원석·거품 단서(공개 정보): 단서가 있다고 원석·거품이 확정은 아니다(일반 후보에도 붙는다). 관찰로 확인해야 한다 */
+  const HINT = { late: ['야구 입문 늦음', '고교 때 야구를 시작해 경험이 짧습니다. 늦게 꽃피는 경우가 있습니다.'], conv: ['투수 전향 2년차', '야수에서 투수로 바꾼 지 얼마 안 됐습니다. 잠재력을 아직 다 보여 주지 못했을 수 있습니다.'], grow: ['체격 성장 중', '아직 키·체중이 자라는 중입니다. 힘이 붙으면 달라질 수 있습니다.'], done: ['완성형', '체격·기술이 이미 완성된 편입니다. 지금 모습이 거의 전부일 수 있습니다.'] };
+  const hintChip = p => p && p.hint && HINT[p.hint] ? `<span class="chip ${p.hint === 'done' ? 'warn' : 'in'}" title="${esc(HINT[p.hint][1] + ' (단서일 뿐 확실하지 않음 — 관찰로 확인)')}">${p.hint === 'done' ? '◆' : '◇'} ${HINT[p.hint][0]}</span>` : '';
   const progLabel = p => p.type === 'B' ? posName[p.pos] : (p.role === 'SP' ? '선발형' : '구원형');
   function prospectRow(p, mode) {
     const e = L.scoutEst(p), w = L.scoutWatchList().find(x => x.id === p.id);
-    return `<div class="pli" data-act="scoutOpen" data-a="${p.id}"><div class="pl-main"><div class="pl-top"><b>${esc(p.ko)}</b> <span class="muted small">${progLabel(p)} · ${p.age}세 · ${esc(p.pro ? p.pro.school : '')}</span></div><div class="small">${estChips(p)}</div><div class="small muted">관찰 ${e.n}회 · 추정 ${e.ceil} ± ${e.ceilSd}</div></div><div class="pl-r" data-stop="1"><button class="sm ${w ? 'primary' : ''}" data-act="scoutWatchA" data-a="${p.id}">${w ? '관심 ✓' : '관심'}</button>${w ? `<button class="sm ${w.star ? 'primary' : ''}" data-act="scoutStarA" data-a="${p.id}" aria-label="우선 관찰">${w.star ? '★' : '☆'}</button>` : ''}</div></div>`;
+    return `<div class="pli" data-act="scoutOpen" data-a="${p.id}"><div class="pl-main"><div class="pl-top"><b>${esc(p.ko)}</b> <span class="muted small">${progLabel(p)} · ${p.age}세 · ${esc(p.pro ? p.pro.school : '')}</span></div><div class="small">${estChips(p)}${hintChip(p)}</div><div class="small muted">관찰 ${e.n}회 · 추정 ${e.ceil} ± ${e.ceilSd}</div></div><div class="pl-r" data-stop="1"><button class="sm ${w ? 'primary' : ''}" data-act="scoutWatchA" data-a="${p.id}">${w ? '관심 ✓' : '관심'}</button>${w ? `<button class="sm ${w.star ? 'primary' : ''}" data-act="scoutStarA" data-a="${p.id}" aria-label="우선 관찰">${w.star ? '★' : '☆'}</button>` : ''}</div></div>`;
   }
   /* 스카우트 전문 분야·평가 항목 능력(툴·성장·성격). 필드가 없는 기존 스카우트는 표시하지 않는다 */
   const skillLine = s => s.tool === undefined ? '' : `<div class="small" style="margin-top:2px">${s.spec && s.spec !== '-' ? `<span class="chip in">${s.spec === 'P' ? '투수' : '타자'} 전문</span> ` : '<span class="chip">균형형</span> '}툴 평가 <b>${s.tool}</b>(${L.coachGrade(s.tool)}) · 성장 평가 <b>${s.proj}</b>(${L.coachGrade(s.proj)}) · 성격 파악 <b>${s.char}</b>(${L.coachGrade(s.char)})</div>`;
@@ -14989,12 +15008,12 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   function screenScout() {
     const S = L.S, pr = L.ensureProspects(), scouts = L.scouts(), watch = L.scoutWatchList(), lim = L.scoutLimit();
     const cls = ui.scC || 1, all = cls === 2 ? L.prospectList2() : L.prospectList(), f = ui.scF || 'all', sk = ui.scS || 'score';
-    const flt = { all: () => true, B: p => p.type === 'B', SP: p => p.type === 'P' && p.role === 'SP', RP: p => p.type === 'P' && p.role !== 'SP', univ: p => p.pro && p.pro.univ, hs: p => p.pro && !p.pro.univ, watch: p => watch.some(w => w.id === p.id) };
+    const flt = { all: () => true, B: p => p.type === 'B', SP: p => p.type === 'P' && p.role === 'SP', RP: p => p.type === 'P' && p.role !== 'SP', univ: p => p.pro && p.pro.univ, hs: p => p.pro && !p.pro.univ, hint: p => !!p.hint, watch: p => watch.some(w => w.id === p.id) };
     const rows = all.filter(flt[f] || flt.all).map(p => ({ p, e: L.scoutEst(p) })).sort((a, b) => sk === 'unc' ? b.e.ceilSd - a.e.ceilSd : sk === 'age' ? a.p.age - b.p.age : b.e.score - a.e.score).slice(0, 60);
     const weekly = scouts.reduce((a, s) => a + L.scoutCap(s), 0), season = S.phase === 'regular', mkt = S.scoutMkt || [];
     const scRow = s => `<div class="slotrow"><div class="row" style="flex-wrap:nowrap"><div style="flex:1;min-width:0"><b>${esc(s.name)}</b> <span class="muted small">${s.age}세</span></div><span class="small muted">연봉 ${s.salary}억</span><button class="sm" data-act="scoutFireA" data-a="${s.id}">해임</button></div><div class="small">고교 <b>${s.high}</b>(${L.coachGrade(s.high)}) · 대학 <b>${s.univ}</b>(${L.coachGrade(s.univ)}) · 해외 <b>${s.abroad === undefined ? 45 : s.abroad}</b> · 주 ${L.scoutCap(s)}건 관찰${s.ex ? ' · <span class="chip in">은퇴 선수 출신</span>' : ''}</div><details class="foldmini" data-fold="scrow_${s.id}" ${foldOpen('scrow_' + s.id, !L.scoutAuto().on) ? 'open' : ''}><summary class="small muted">담당 · 세부 능력 (${esc(L.scoutFocusLabel(s.focus))})</summary>${skillLine(s)}<div class="chips wrap" style="margin-top:4px"><span class="small muted" style="align-self:center">담당</span>${L.scoutFocusKeys().map(k => `<button class="sm ${(s.focus || 'auto') === k ? 'primary' : ''}" data-act="scoutFocusA" data-a="${s.id}:${k}">${esc(L.scoutFocusLabel(k))}</button>`).join('')}</div></details></div>`;
     const mkRow = c => `<div class="slotrow"><div class="row" style="flex-wrap:nowrap"><div style="flex:1;min-width:0"><b>${esc(c.name)}</b> <span class="muted small">${c.age}세</span></div><span class="small muted">연봉 ${c.salary}억</span><button class="sm primary" data-act="scoutHireA" data-a="${c.id}" ${scouts.length >= lim ? 'disabled' : ''}>영입</button></div><div class="small">고교 <b>${c.high}</b>(${L.coachGrade(c.high)}) · 대학 <b>${c.univ}</b>(${L.coachGrade(c.univ)}) · 해외 <b>${c.abroad === undefined ? 45 : c.abroad}</b>${c.ex ? ` · <span class="chip in">우리 구단 은퇴 선수(근속 ${c.tn || '-'}년)</span>` : ''}</div>${skillLine(c)}</div>`;
-    const chips = [['all', '전체'], ['B', '타자'], ['SP', '선발형'], ['RP', '구원형'], ['hs', '고교'], ['univ', '대학'], ['watch', '관심']].map(([k, t]) => `<button class="sm" aria-pressed="${f === k}" data-act="scoutFilter" data-a="${k}">${t}</button>`).join('');
+    const chips = [['all', '전체'], ['B', '타자'], ['SP', '선발형'], ['RP', '구원형'], ['hs', '고교'], ['univ', '대학'], ['hint', '단서 있음'], ['watch', '관심']].map(([k, t]) => `<button class="sm" aria-pressed="${f === k}" data-act="scoutFilter" data-a="${k}">${t}</button>`).join('');
     const sorts = [['score', '스카우트 점수'], ['unc', '불확실한 순'], ['age', '어린 순']].map(([k, t]) => `<button class="sm ${sk === k ? 'primary' : ''}" data-act="scoutSort" data-a="${k}">${t}</button>`).join('');
     const log = (S.scoutLog || []).slice(0, 5);
     return `<div class="card"><div class="row"><h2 style="margin:0">스카우팅</h2><span class="sp"></span><span class="small muted">${cls === 2 ? S.year + 1 : S.year} 드래프트 후보 ${all.length}명(가상 선수)</span></div>
@@ -15046,7 +15065,7 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
     if (p.fpool) return foreignSheet(p);
     const rp = L.scoutReport(p), e = rp.est, w = L.scoutWatchList().find(x => x.id === id), by = rp.by;
     return `<div class="sheet-bg" data-act="scoutClose"><div class="sheet" data-stop="1" role="dialog" aria-label="스카우팅 리포트"><div class="grabber"></div>
-      <h2>${esc(p.ko)} <span class="muted small">${progLabel(p)} · ${p.age}세 · ${rp.hand}</span></h2><div class="small muted">${esc(rp.school)}${rp.univ ? '(대졸 예정)' : '(고졸 예정)'} · ${rp.cls === 2 ? '내년 드래프트 후보' : '올해 드래프트 후보'} · 가상 선수</div>
+      <h2>${esc(p.ko)} <span class="muted small">${progLabel(p)} · ${p.age}세 · ${rp.hand}</span></h2><div class="small muted">${esc(rp.school)}${rp.univ ? '(대졸 예정)' : '(고졸 예정)'} · ${rp.cls === 2 ? '내년 드래프트 후보' : '올해 드래프트 후보'} · 가상 선수</div>${p.hint && HINT[p.hint] ? `<div class="small" style="margin-top:6px">${hintChip(p)} <span class="muted">${esc(HINT[p.hint][1])} 단서일 뿐이라 일반 후보에게도 붙습니다 — 관찰로 확인하세요.</span></div>` : ''}
       <div class="kpis" style="margin-top:8px"><div class="kpi"><div class="l">현재 능력 추정</div><div class="v">${Math.round(e.o)}</div><div class="small muted">± ${e.oSd}</div></div><div class="kpi"><div class="l">성장 상한 추정</div><div class="v">${e.ceil}</div><div class="small muted">± ${e.ceilSd} · ${gradeRange(e)}급(${esc(L.tierLabel(e.ceil))})</div></div><div class="kpi"><div class="l">확신도</div><div class="v"><span class="chip ${confCls(e.conf)}">${e.conf}</span></div><div class="small muted">관찰 ${e.n}회</div></div></div>
       <div class="small" style="margin-top:8px"><b>평가 항목별 확신도</b> ${L.scoutItems(p).map(it => `<div class="row" style="gap:6px;margin-top:2px"><span style="min-width:72px">${esc(it.label)}</span><span>${esc(it.text)}</span><span class="sp"></span><span class="chip ${confCls(it.conf === '미조사' ? '낮음' : it.conf)}">${esc(it.conf)}</span></div>`).join('')}</div>
       ${rp.detail ? `<div style="margin-top:8px"><div class="small"><b>강점</b> ${rp.strengths.length ? rp.strengths.map(x => `<span class="chip in">${esc(x)}</span>`).join(' ') : '<span class="muted">뚜렷하지 않음</span>'}</div><div class="small" style="margin-top:4px"><b>약점</b> ${rp.weaknesses.length ? rp.weaknesses.map(x => `<span class="chip bad">${esc(x)}</span>`).join(' ') : '<span class="muted">뚜렷하지 않음</span>'}</div><div class="small muted" style="margin-top:4px">세부 평가도 관찰이 쌓일수록 정확해집니다.</div></div>` : '<div class="small muted" style="margin-top:8px">관찰이 2회 이상 쌓이면 강점·약점이 공개됩니다.</div>'}
@@ -15240,7 +15259,7 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
     }
     if (cur === 'draft') {
       const d = off.draft, onClock = L.draftOnClock(), mine = onClock === U(), pool = d.pool.map(id => P(id)).sort((a, b) => L.draftBoardScore(b) - L.draftBoardScore(a)), ex = L.draftExpect(), needs = L.draftNeeds();
-      const pr = pool.slice(0, 60).map(p => `<tr><td class="l"><b>${esc(p.ko)}</b></td><td class="l">${p.type === 'B' ? posName[p.pos] : (p.role === 'SP' ? '선발형' : '구원형')}</td><td class="n">${p.age}</td><td>${ovrChip(Math.max(20, Math.min(80, Math.round(L.scoutEst(p).o))))}</td><td class="l small">${L.draftTags(p).map(t => `<span class="chip ${t.cls}">${esc(t.label)}</span>`).join(' ')}</td><td class="n small" title="AI 구단들의 평가 합의 순위(남은 후보 중, 추정)">${ex[p.id] ? ex[p.id].rank + '위' + ({ now: '', likely: ' <span class="pos">남을듯</span>', maybe: ' <span class="muted">불확실</span>', gone: ' <span class="neg">먼저 지명</span>' }[ex[p.id].avail] || '') : ''}</td><td class="l"><span class="chip ${L.scoutEst(p).ceil >= 57 ? 'in' : ''}" title="스카우트 추정 ${L.scoutEst(p).ceil}±${L.scoutEst(p).ceilSd} — 실제 정점은 달라질 수 있습니다">${gradeRange(L.scoutEst(p))}급 ${L.tierLabel(L.scoutEst(p).ceil)}</span> <span class="chip ${confCls(L.scoutEst(p).conf)}">${L.scoutEst(p).conf}</span></td><td>${mine ? `<button class="sm primary" data-act="draftPick" data-a="${p.id}">지명</button>` : ''}</td></tr>`).join('');
+      const pr = pool.slice(0, 60).map(p => `<tr><td class="l"><b>${esc(p.ko)}</b></td><td class="l">${p.type === 'B' ? posName[p.pos] : (p.role === 'SP' ? '선발형' : '구원형')}</td><td class="n">${p.age}</td><td>${ovrChip(Math.max(20, Math.min(80, Math.round(L.scoutEst(p).o))))}</td><td class="l small">${L.draftTags(p).map(t => `<span class="chip ${t.cls}">${esc(t.label)}</span>`).join(' ')} ${hintChip(p)}</td><td class="n small" title="AI 구단들의 평가 합의 순위(남은 후보 중, 추정)">${ex[p.id] ? ex[p.id].rank + '위' + ({ now: '', likely: ' <span class="pos">남을듯</span>', maybe: ' <span class="muted">불확실</span>', gone: ' <span class="neg">먼저 지명</span>' }[ex[p.id].avail] || '') : ''}</td><td class="l"><span class="chip ${L.scoutEst(p).ceil >= 57 ? 'in' : ''}" title="스카우트 추정 ${L.scoutEst(p).ceil}±${L.scoutEst(p).ceilSd} — 실제 정점은 달라질 수 있습니다">${gradeRange(L.scoutEst(p))}급 ${L.tierLabel(L.scoutEst(p).ceil)}</span> <span class="chip ${confCls(L.scoutEst(p).conf)}">${L.scoutEst(p).conf}</span></td><td>${mine ? `<button class="sm primary" data-act="draftPick" data-a="${p.id}">지명</button>` : ''}</td></tr>`).join('');
       const picks = d.picks.slice(-14).reverse().map(x => `<tr><td class="l n">${x.pick}</td><td class="l">${teamTag(x.team)}</td><td class="l">${esc(P(x.id).ko)}</td></tr>`).join('');
       const myp = d.picks.filter(x => x.team === U()).map(x => esc(P(x.id).ko)).join(', ');
       const lastPk = d.picks[d.picks.length - 1], stage = lastPk ? `<div class="draftstage"><div class="small muted">${Math.ceil(lastPk.pick / 10)}라운드 ${((lastPk.pick - 1) % 10) + 1}순위 · ${KO[lastPk.team]}</div><div class="dname">${esc(P(lastPk.id).ko)}${lastPk.team === U() ? ' <span class="chip in">우리 구단 지명</span>' : ''}</div><div class="small">${esc(L.draftIntro(lastPk.id))}</div>${L.draftDay().lastRx ? `<div class="small" style="margin-top:4px">${rxChip(L.draftDay().lastRx)} ${esc(L.draftDay().lastRx.text)}</div>` : ''}</div>` : '';
