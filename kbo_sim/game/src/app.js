@@ -698,12 +698,38 @@
       ${sel ? `<div class="card selcard"><div class="row"><h2 style="margin:0">${cur ? cur.l : ''} 후보</h2><span class="sp"></span><button class="sm" data-act="selClear">선택 취소</button></div><div class="small muted">체력이 많은 투수부터 보여줍니다. 누르면 ${cur ? esc(P(cur.id).ko) : ''}와 바뀝니다.</div><div class="tablewrap"><table class="rost lu"><tbody>${candRows}</tbody></table></div></div>` : '<div class="small muted">자리를 눌러 선수를 바꾸세요.</div>'}`;
   }
 
+  /* 일정 달력(월간, FM식): 날짜 칸 = 상대·결과·리그 일정, 옆 패널 = 그날 상세 + '이 날 경기 전까지 진행' */
+  const DOW = ['일', '월', '화', '수', '목', '금', '토'];
+  function calendarCard() {
+    const S = L.S, rg = L.calRange(); if (!rg.length) return '';
+    const td = L.calToday(), cur = ui.calYM && rg.some(x => x.y === ui.calYM.y && x.m === ui.calYM.m) ? ui.calYM : (td ? { y: td.y, m: td.m } : rg[0]), M = L.calMonth(cur.y, cur.m), ix = rg.findIndex(x => x.y === cur.y && x.m === cur.m);
+    const inMonth = d => M.cells.some(c => c.d === d), selD = ui.calSel !== undefined && ui.calSel !== null && inMonth(ui.calSel) ? ui.calSel : (td && inMonth(td.d) ? td.d : (M.cells.find(c => c.game) || {}).d);
+    const me = L.standings().find(x => x.team === U()), mt = { as: '올스타 휴식기 →', dl: '트레이드 마감', sep: '확대 엔트리', dr: '신인 드래프트', end: '정규시즌 종료' };
+    const res = g => !g.res ? '' : g.res.my > g.res.op ? `<span class="pos">승 ${g.res.my}-${g.res.op}</span>` : g.res.my < g.res.op ? `<span class="neg">패 ${g.res.my}-${g.res.op}</span>` : `<span class="muted">무 ${g.res.my}-${g.res.op}</span>`;
+    const cell = c => { const g = c.game, cls = `cal-c${c.d === null || !g ? ' off' : ''}${c.today ? ' today' : ''}${c.d !== null && c.d === selD ? ' sel' : ''}${g && g.res ? (g.res.my > g.res.op ? ' w' : g.res.my < g.res.op ? ' l' : '') : ''}`;
+      const inner = `<span class="cal-n">${c.dd}<i>${DOW[c.dow]}</i></span>${g ? `<span class="cal-o">${g.home ? 'vs' : '@'} ${logo(g.opp, 14)}<b>${esc(KO[g.opp])}</b></span><span class="cal-r">${g.res ? res(g) : c.today ? '<span class="cal-td">오늘</span>' : '<span class="muted">예정</span>'}</span>` : `<span class="cal-r muted">${esc(c.off || '')}</span>`}${c.marks.length ? `<span class="cal-ev">${c.marks.map(x => esc(mt[x.k] || x.t)).join(' · ')}</span>` : ''}`;
+      return c.d !== null ? `<button class="${cls}" data-act="calSel" data-a="${c.d}">${inner}</button>` : `<div class="${cls}">${inner}</div>`; };
+    const grid = `${['월', '화', '수', '목', '금', '토', '일'].map(x => `<div class="cal-h">${x}</div>`).join('')}${'<div></div>'.repeat(M.lead)}${M.cells.map(cell).join('')}`;
+    const x = L.calDay(selD), regular = S.phase === 'regular' || S.phase === 'preseason';
+    let side = '<div class="small muted">날짜를 누르면 그날 일정을 봅니다.</div>';
+    if (x) { const g = x.game;
+      side = `<h3>${x.m}월 ${x.dd}일 (${DOW[x.dow]})</h3>${g ? `<div class="cal-big">${g.home ? 'vs' : '@'} ${teamTag(g.opp)} <span class="small muted">${g.home ? '홈' : '원정'} · ${esc(park(g.home ? U() : g.opp))}</span></div>
+        <div class="small" style="margin-top:4px">${x.series.n > 1 ? `${x.series.n}연전 중 ${x.series.k}번째 경기` : '단일 경기'} · ${esc(KO[g.opp])} 상대 시즌 전적 <b>${x.h2h.w}승 ${x.h2h.l}패${x.h2h.t ? ' ' + x.h2h.t + '무' : ''}</b></div>
+        ${x.opp ? `<div class="small muted">${esc(KO[g.opp])} 현재 ${x.opp.rank}위 · ${x.opp.w}승 ${x.opp.l}패${x.opp.d ? ' ' + x.opp.d + '무' : ''}</div>` : ''}
+        ${g.res ? `<div style="margin-top:8px;font-size:16px"><b>${res(g)}</b></div>` : ''}` : '<div class="small muted">우리 경기가 없는 날입니다.</div>'}
+        ${x.marks.length ? `<div class="cal-evs">${x.marks.map(m => `📌 ${esc(m.t)}`).join('<br>')}</div>` : ''}
+        ${regular && x.ahead > 0 ? `<div class="small" style="margin-top:10px">오늘부터 <b>${x.ahead}경기일</b> 뒤 · 그 전에 우리 경기 ${x.gamesBefore}경기${x.passMarks.length ? `<br><span class="warn">가는 길에: ${x.passMarks.map(m => esc(m.t)).join(', ')}</span>` : ''}</div>
+          <button class="primary" style="width:100%;margin-top:8px" data-act="calGo" data-a="${x.d}">이 날 경기 전까지 자동 진행 ▶▶</button><div class="small muted" style="margin-top:4px">그 사이 우리 경기 ${x.gamesBefore}경기는 현재 라인업·운영 설정대로 자동으로 치릅니다(직접 지휘 안 함). 결정이 필요한 새 소식이 오거나 드래프트 날이 끼어 있으면 그날 멈춥니다.</div>`
+        : regular && x.ahead === 0 ? `<div class="small" style="margin-top:10px"><b>오늘</b>입니다.</div><button class="sm" style="margin-top:6px" data-act="go" data-a="home">홈에서 경기 시작</button>` : ''}`; }
+    return `<div class="card calcard"><div class="cal-hd"><button class="sm" data-act="calMove" data-a="${ix - 1}" ${ix <= 0 ? 'disabled' : ''} aria-label="이전 달">◀</button><h2>${cur.y}년 ${cur.m}월</h2><button class="sm" data-act="calMove" data-a="${ix + 1}" ${ix >= rg.length - 1 ? 'disabled' : ''} aria-label="다음 달">▶</button><span class="sp"></span><span class="small">${me && me.w + me.l + me.d ? `${me.rank}위 · ${me.w}승 ${me.l}패${me.d ? ' ' + me.d + '무' : ''}` : ''}</span>${td ? `<button class="sm" data-act="calToday">오늘</button>` : ''}</div>
+      <div class="cal-body"><div><div class="cal-g">${grid}</div><div class="small muted" style="padding:0 10px 10px">금색 띠 = 리그 일정 · 굵은 테두리 = 오늘 · 칸을 누르면 오른쪽(휴대폰은 아래)에 상세</div></div><div class="cal-side">${side}</div></div></div>`;
+  }
   function screenSchedule() {
     const S = L.S, mine = S.results.filter(r => r.home === U() || r.away === U()).slice().reverse();
     const rows = mine.slice(0, 40).map(r => { const home = r.home === U(), opp = home ? r.away : r.home, my = home ? r.rh : r.ra, th = home ? r.ra : r.rh, w = my > th, t = my === th;
       return `<tr><td class="l">${L.dateStr(r.day)}</td><td class="l"><span class="ha">${home ? '홈' : '원정'}</span>${teamTag(opp)}</td><td class="n"><b class="${t ? '' : w ? 'pos' : 'neg'}">${t ? '무' : w ? '승' : '패'}</b> ${my}:${th}</td><td class="l small muted">${r.user ? '직접 지휘/설정 반영' : ''}</td></tr>`; }).join('');
     const up = nextGames(10).map(g => `<tr><td class="l">${L.dateStr(g.day)}</td><td class="l"><span class="ha">${g.home === U() ? '홈' : '원정'}</span>${teamTag(g.home === U() ? g.away : g.home)}</td><td class="l small muted">${park(g.home)}</td></tr>`).join('');
-    return `<div class="grid"><div class="card"><h2>최근 결과</h2>${rows ? `<div class="tablewrap"><table><tbody>${rows}</tbody></table></div>` : '<p class="muted">아직 치른 경기가 없습니다.</p>'}</div><div class="card"><h2>예정 경기</h2>${up ? `<div class="tablewrap"><table><tbody>${up}</tbody></table></div>` : '<p class="muted">남은 정규시즌 경기가 없습니다.</p>'}</div></div>`;
+    return calendarCard() + `<div class="grid"><div class="card"><h2>최근 결과</h2>${rows ? `<div class="tablewrap"><table><tbody>${rows}</tbody></table></div>` : '<p class="muted">아직 치른 경기가 없습니다.</p>'}</div><div class="card"><h2>예정 경기</h2>${up ? `<div class="tablewrap"><table><tbody>${up}</tbody></table></div>` : '<p class="muted">남은 정규시즌 경기가 없습니다.</p>'}</div></div>`;
   }
 
   /* ---------------- 순위·기록 ---------------- */
@@ -3523,6 +3549,10 @@
     rptNow(a) { const r = L.reportMake(a); toast('보고서를 받았습니다: ' + r.title); autosave(); render(); },
     rptRead(a) { L.reportRead(a); },
     rptReadAll() { L.reportReadAll(); autosave(); render(); },
+    calSel(a) { ui.calSel = +a; render(); },
+    calMove(a) { const rg = L.calRange(), x = rg[+a]; if (x) { ui.calYM = x; ui.calSel = null; } render(); },
+    calToday() { ui.calYM = null; ui.calSel = null; render(); },
+    calGo(a) { const n = +a - L.S.day; if (!(n > 0)) { toast('이미 지난 날짜입니다.'); return; } ui.calSel = +a; A.advAuto(String(n)); },
     rgSel(a) { ui.rgSel = a; render(); },
     rgAssign(a) { const [id, R] = a.split(':'); const e = L.setScoutRegion(id, R || null); if (e) toast(e); else { toast(R ? `${L.regionName(R)} 권역을 맡겼습니다` : '권역 배정을 풀었습니다(전국)'); autosave(); } render(); },
     rgSweep(a) { const e = L.regionSweep(a); if (e) toast(e); else { toast('집중 방문을 마쳤습니다'); autosave(); } render(); },

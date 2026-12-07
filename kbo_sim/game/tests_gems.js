@@ -3,7 +3,7 @@ const fs = require('fs'), assert = require('assert'); const { League } = require
 const base = JSON.parse(fs.readFileSync(__dirname + '/src/gamedata.json')); let n = 0; const ok = (c, m) => { n++; if (!c) throw new assert.AssertionError({ message: m }); };
 // 1) 진짜 정점·나머지 능력은 원석 장치가 없을 때와 같다(별도 난수열)
 { const A = League.create(base, 'Lions', 13), B = League.create(base, 'Lions', 13), y = A.S.year + 3;
-  const ca = A._genClass(y).ids.map(i => A.S.players[i]);
+  const ca = A._genClass(y).ids.slice(0, 120).map(i => A.S.players[i]);   // 공개 명단 120명(명단 밖 후보는 그 뒤에 덧붙는다 — tests_region)
   const { rngFor } = require(__dirname + '/src/league.js'); const r = rngFor(B.S.seed, y, 41), cb = [];
   for (let i = 0; i < 120; i++) cb.push(B.makeRookie(r, i % 2 === 0 ? 'B' : 'P'));
   ok(ca.every((p, i) => p.peak === cb[i].peak && p.ko === cb[i].ko && p.age === cb[i].age && p.type === cb[i].type), '진짜 정점·이름·나이 동일(재능 총량 불변)');

@@ -16,9 +16,9 @@ const toDraft=(seed,hire)=>{const L=League.create(base,'Lions',seed);L.faAdvance
 {const L=toDraft(11,2),S=L.S,d=L.dr();const pool=d.pool.map(id=>S.players[id]);
  const needs=L.draftNeeds();ok(Object.keys(needs).join()==='C,IF,OF,SP,RP'&&Object.values(needs).every(x=>x.need>=0&&x.need<=1&&['high','mid','low'].includes(x.level)),'필요도 구성');
  let tagged=0;for(const p of pool.slice(0,40)){const t=L.draftTags(p);ok(Array.isArray(t)&&t.every(x=>x.label&&x.k),'태그 형식');if(t.length)tagged++}ok(tagged>=20,'태그 부여 '+tagged);
- const ex=L.draftExpect(),ranks=Object.values(ex).map(x=>x.rank).sort((a,b)=>a-b);ok(ranks.length===pool.length&&ranks[0]===1&&ranks[ranks.length-1]===pool.length,'AI 순위는 1..N');ok(Object.values(ex).every(x=>['now','likely','maybe','gone',''].includes(x.avail)),'가능성 구분');
- {const bak=pool.map(p=>[p.peak,JSON.stringify(p.r||null)]);for(const p of pool){p.peak=20+((p.id.length*7)%60)}const ex2=L.draftExpect();ok(pool.every(p=>ex2[p.id].rank===ex[p.id].rank),'언론 순위는 진짜 정점과 무관(공개 평가만)');pool.forEach((p,i)=>p.peak=bak[i][0]);
-  const pub=pool.slice().sort((a,b)=>L.scoutScore(b)-L.scoutScore(a)||(a.id<b.id?-1:1));ok(pub.every((p,i)=>ex[p.id].rank===i+1),'언론 순위 = 공개 평가 순')}
+ const ex=L.draftExpect(),ranks=Object.values(ex).map(x=>x.rank).sort((a,b)=>a-b);{const pub=pool.filter(p=>!p.pro.unl);ok(ranks.length===pub.length&&ranks[0]===1&&ranks[ranks.length-1]===pub.length&&pool.filter(p=>p.pro.unl).every(p=>!ex[p.id]),'언론 순위는 공개 명단 1..N(명단 밖 제외)');}ok(Object.values(ex).every(x=>['now','likely','maybe','gone',''].includes(x.avail)),'가능성 구분');
+ {const bak=pool.map(p=>[p.peak,JSON.stringify(p.r||null)]);for(const p of pool){p.peak=20+((p.id.length*7)%60)}const ex2=L.draftExpect();ok(pool.filter(p=>!p.pro.unl).every(p=>ex2[p.id].rank===ex[p.id].rank),'언론 순위는 진짜 정점과 무관(공개 평가만)');pool.forEach((p,i)=>p.peak=bak[i][0]);
+  const pub=pool.filter(p=>!p.pro.unl).sort((a,b)=>L.scoutScore(b)-L.scoutScore(a)||(a.id<b.id?-1:1));ok(pub.every((p,i)=>ex[p.id].rank===i+1),'언론 순위 = 공개 평가 순')}
  // 필요 포지션 가중: 끄면 기존 순서, 켜면 필요한 그룹 후보 점수가 오른다
  const p0=pool[0];ok(L.draftBoardScore(p0)===L.userScore(p0),'끄면 기존 점수');L.setDraftNeedOn(true);const hi=Object.entries(needs).sort((a,b)=>b[1].need-a[1].need)[0];const pp=pool.find(p=>L.draftGroupOf(p)===hi[0]);
  ok(hi[1].need>0?L.draftBoardScore(pp)>L.userScore(pp)&&L.draftBoardScore(pp)-L.userScore(pp)<=4+1e-9:true,'필요 포지션 가중 ≤ +4');L.setDraftNeedOn(false);
