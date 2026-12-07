@@ -27,7 +27,7 @@ for(let y=0;y<4;y++){
  console.log('  초과 AI:',JSON.stringify(lg.filter(x=>x.team!==U&&x.kind==='over').map(x=>[x.team,x.pay,x.cap])));ok(lg.filter(x=>x.team!==U&&x.team!=='Eagles'&&x.kind==='over').length===0,'AI 구단은 상한 초과 없음(한화 제외: 노시환 계약으로 시작부터 상한 부근)');ok(lg.filter(x=>x.team!==U&&x.kind==='under').length<=2,'하한 미달 AI는 소수(실제 키움처럼 연봉이 낮은 팀)');
  if(S.off.step!=='review'){}
  L.resignAll();L.finishContracts();L.buildDraft();
- if(y===2){const o=S.off.draft.order.slice(0,10);ok(o.indexOf(U)>=Math.min(S.off.draft.order.slice(0,10).length-1,0)&&o[9]===U||o.indexOf(U)===9,'1라운드 지명 하락: '+o.indexOf(U));}
+ if(y===3){const o=S.off.draft.order.slice(0,10);ok(o.indexOf(U)>=Math.min(S.off.draft.order.slice(0,10).length-1,0)&&o[9]===U||o.indexOf(U)===9,'정산 다음 해 9월 드래프트 1라운드 지명 하락: '+o.indexOf(U));}
  L.draftAutoRest&&L.draftAutoRest();L.finishDraft&&L.finishDraft();L.finishFA();L.startNewSeason();
  for(const p of L.players(U)){delete p.contract.cbt;p.contract.salary=Math.min(p.contract.salary,4)}   // 다음 해 원복
 }
