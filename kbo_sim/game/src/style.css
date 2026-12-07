@@ -1171,3 +1171,9 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
   .fmdash { align-items: stretch; } .fmdash > div { width: 100%; }
 }
 .fmibx .ibchips { flex-wrap: wrap; overflow: visible; }
+.asm { display: inline-grid; place-items: center; width: 15px; height: 15px; margin: 0 2px; border-radius: 50%; font-size: 10.5px; font-style: normal; line-height: 1; color: var(--muted); border: 1px solid currentColor; cursor: help; vertical-align: 1px; opacity: .8; }
+.asm:hover, .asm:focus { color: var(--fg); opacity: 1; }
+.stk { display: flex; flex-direction: column; gap: 3px; margin: 6px 0 2px; padding-top: 6px; border-top: 1px solid var(--line); }
+.stkr { display: flex; gap: 7px; align-items: baseline; font-size: 12.5px; color: var(--muted); }
+.stkr i { font-style: normal; width: 16px; text-align: center; flex: none; }
+.stkr.hot { color: var(--fg); font-weight: 700; }

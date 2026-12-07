@@ -181,7 +181,7 @@
     else if (e.type === 'feud' && this._feudResolve) res = this._feudResolve(e, k);
     else if (e.type === 'gday' && this._gamedayResolve) res = this._gamedayResolve(e, k);
     else if (this._evHooks && this._evHooks[e.type]) res = this._evHooks[e.type].call(this, e, k, auto);   /* 장기 모듈(해외 진출 등)이 등록한 이벤트 */
-    e.status = 'done'; e.choice = k; e.result = res; e.auto = !!auto; news(this, `${e.title}: ${res}`); this.invalidate();
+    e.status = 'done'; e.choice = k; e.result = res; e.auto = !!auto; news(this, `${e.title}: ${res}`); if ((auto && k === e.def) || /지켜봅니다|평소대로|예정대로|그대로 둡니다|하지 않았습니다/.test(String(res))) this.S.news[0].op = 1; this.invalidate();   /* 기본값으로 넘긴 결정·소극적 선택은 운영 기록으로(내 구단 소식에서 분리) */
     return { ok: true, msg: res };
   };
 });

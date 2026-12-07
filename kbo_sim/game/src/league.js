@@ -16,6 +16,38 @@
   const FAM = 15;   // 소화 가능 기준(해당 포지션 선발 경기 수)
   const POSPEN = { C: 70, SS: 55, CF: 40, '2B': 38, '3B': 32, RF: 20, LF: 16, '1B': 10, DH: 0 };
   const ACTIVE_MAX = 29, ROSTER_MAX = 130, ROSTER_MIN = 44;
+
+  /* 조사 자동 처리: 문장에 남은 "은(는)·이(가)·을(를)·과(와)·와(과)·(으)로"를 앞 글자 받침에 맞게 고친다.
+   * HTML 태그·닫는 괄호 묶음·따옴표는 건너뛰고 그 앞 글자를 본다(예: "강민호(25세)이(가)" → "강민호(25세)가"). 숫자는 읽는 소리, 영문은 대략의 발음으로 판단한다. */
+  const JOSA_RE = /은\(는\)|는\(은\)|이\(가\)|가\(이\)|을\(를\)|를\(을\)|과\(와\)|와\(과\)|\(으\)로/g;
+  const JOSA_PAIR = { '은(는)': ['은', '는'], '는(은)': ['은', '는'], '이(가)': ['이', '가'], '가(이)': ['이', '가'], '을(를)': ['을', '를'], '를(을)': ['을', '를'], '과(와)': ['과', '와'], '와(과)': ['과', '와'], '(으)로': ['으로', '로'] };
+  const josaTail = (s, i) => {   // i 앞쪽에서 받침을 판단할 글자를 찾는다: 0 받침 없음, 1 받침(ㄹ 제외), 2 ㄹ 받침, -1 판단 불가
+    let depth = 0;
+    for (let k = i - 1; k >= 0 && k > i - 400; k--) {
+      const ch = s[k];
+      if (ch === '>') { const o = s.lastIndexOf('<', k); if (o < 0) return -1; k = o; continue; }
+      if (ch === ')' || ch === '）') { depth++; continue; }
+      if (ch === '(' || ch === '（') { if (depth) depth--; continue; }
+      if (depth) continue;
+      if ('"\'」』”’»]'.includes(ch)) continue;
+      const c = ch.charCodeAt(0);
+      if (c >= 0xAC00 && c <= 0xD7A3) { const b = (c - 0xAC00) % 28; return b === 0 ? 0 : b === 8 ? 2 : 1; }
+      if (ch >= '0' && ch <= '9') return '2459'.includes(ch) ? 0 : '178'.includes(ch) ? 2 : 1;
+      if (/[a-zA-Z]/.test(ch)) { const w = ch.toLowerCase(); return w === 'l' || w === 'r' ? 2 : w === 'm' || w === 'n' ? 1 : 0; }
+      return -1;
+    }
+    return -1;
+  };
+  const josaFix = str => {
+    if (typeof str !== 'string' || str.indexOf('(') < 0) return str;
+    return str.replace(JOSA_RE, (m, off, all) => {
+      const t = josaTail(all, off), pr = JOSA_PAIR[m];
+      if (t < 0) return m;
+      if (m === '(으)로') return t === 1 ? '으로' : '로';
+      return t === 0 ? pr[1] : pr[0];
+    });
+  };
+  const OPS_RE = /^(자동 대체:|로테이션 자동 보정|라인업 자동 보정|[^:]{0,24}전력분석: 평소대로|\[이야기\][^:]*: (교착|어느 쪽으로도 기울지))/;   // 운영 기록으로 분리할 시스템 문구
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const rngFor = (...ns) => { let h = 2166136261; for (const n of ns) { h = Math.imul(h ^ (n | 0), 16777619) >>> 0; h = (h ^ (h >>> 13)) >>> 0; } return new PyRandom(h); };
   const gauss = (r, m, s) => r.gauss(m, s);
@@ -401,7 +433,14 @@
       for (const p of rest) set.bullpen.middle.push(p.id);
     }
     /* 리그 규정 제14조: 현역선수 등록 29명, 9월 1일 이후 정규시즌 막바지에는 5명을 추가해 34명(확대 엔트리). 포스트시즌은 다시 29명으로 둔다(실제 30명·출장 28명은 별도 확인 필요) */
-    _lnews(text) { if (this._news) this._news(text); else { const S = this.S; S.news.unshift({ year: S.year, day: S.day, text }); if (S.news.length > 120) S.news.length = 120; } }   // 모듈 로드 순서와 무관하게 소식 기록
+    /* 소식 정리: 새로 쌓인 소식의 조사를 고치고 운영 기록(자동 보정·기본값 처리)을 표시한다. 맨 앞부터 처리하다 이미 정리한 소식을 만나면 멈춘다. */
+    _newsNorm() {
+      const N = this.S.news; if (!N) return;
+      for (const x of N) { if (x.j) break; x.j = 1; x.text = josaFix(x.text); if (!x.op && OPS_RE.test(x.text)) x.op = 1; }
+    }
+    newsStory(n) { this._newsNorm(); return (this.S.news || []).filter(x => !x.op).slice(0, n || 999); }
+    newsOps(n) { this._newsNorm(); return (this.S.news || []).filter(x => x.op).slice(0, n || 999); }
+    _lnews(text) { text = josaFix(text); if (this._news) this._news(text); else { const S = this.S; S.news.unshift({ year: S.year, day: S.day, text }); if (S.news.length > 120) S.news.length = 120; } }   // 모듈 로드 순서와 무관하게 소식 기록
     /* 보직(선발/구원) 직접 지정 — 30세 이상은 육성 방향을 정할 수 없어 이 방법으로만 바꿀 수 있다. 지정하면 1·2군 로테이션 편성에서 선발은 우선, 구원은 선발 후보에서 제외한다 */
     setRole(id, role) {
       const S = this.S, p = S.players[id]; if (!p || p.team !== S.userTeam || p.type !== 'P') return '우리 팀 투수가 아닙니다.'; if (role !== 'SP' && role !== 'RP') return '알 수 없는 보직입니다.';
@@ -745,8 +784,8 @@
       let n = 0; const out = [];
       const evSeq = this.S.events ? this.S.events.seq : 0;
       while (n < days && this.S.day < this.S.schedule.length) { const r = this.playDay(live); out.push(r); n++; if (r.status === 'userGame') return { status: 'userGame', ...r, played: n - 1 }; if (r.status === 'clutch') return { ...r, played: n }; if (stopOnEvent && this.S.events && this.S.events.seq > evSeq) return { status: 'event', played: n, event: this.eventsOpen()[0] || null }; }   // 새 소식(결정 필요)이 생기면 그날 멈춘다
-      if (this.S.day >= this.S.schedule.length) { this.S.phase = 'regular_done'; return { status: 'seasonEnd', played: n }; }
-      return { status: 'ok', played: n };
+      if (this.S.day >= this.S.schedule.length) { this.S.phase = 'regular_done'; this._newsNorm(); return { status: 'seasonEnd', played: n }; }
+      this._newsNorm(); return { status: 'ok', played: n };
     }
 
     /* ------------------------------------------------------------ 내 경기 */
@@ -1087,5 +1126,6 @@
     userInPost() { const P = this.S.post; if (!P || P.done) return false; const g = this.postNextGame(); return !!g && (g.home === this.S.userTeam || g.away === this.S.userTeam); }
   }
 
-  return { League, KO, POSS, ORDER, ACTIVE_MAX, ROSTER_MAX, ROSTER_MIN, rngFor, clamp };
+  League.josaFix = josaFix;
+  return { League, KO, POSS, ORDER, ACTIVE_MAX, ROSTER_MAX, ROSTER_MIN, rngFor, clamp, josaFix };
 });

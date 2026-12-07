@@ -107,15 +107,17 @@
     let head = pickV(heads[st.kind], seed).replace(/  +/g, ' ');
     const sent = [];
     sent.push(st.walk ? `${jo(W, '이', '가')} ${st.innN}회말 ${wb ? wb.ko + '의 ' : ''}끝내기로 ${jo(Lo, '을', '를')} ${roS(score)} 물리쳤다.` : st.comeback >= 3 ? `${jo(W, '이', '가')} 한때 ${st.comeback}점 차까지 끌려가다 경기를 뒤집어 ${jo(Lo, '을', '를')} ${roS(score)} 꺾었다.` : `${jo(W, '이', '가')} ${jo(Lo, '을', '를')} ${roS(score)} ${pickV(['이겼다', '제압했다', '눌렀다'], seed >> 11)}.`);
-    if (st.go && !st.walk) sent.push(st.go.i <= 1 ? `${jo(W, '은', '는')} ${inn(st.go.i, st.go.top)}부터 ${st.go.runs}점을 뽑아 기선을 제압했고 한 번도 리드를 내주지 않았다.` : st.go.i >= 7 ? `균형은 ${inn(st.go.i, st.go.top)}에 무너졌다. ${jo(W, '은', '는')} 이 이닝에만 ${st.go.runs}점을 몰아치며 승부를 갈랐다.` : `승부처는 ${inn(st.go.i, st.go.top)}였다. ${jo(W, '은', '는')} 이 이닝에 ${st.go.runs}점을 내며 앞서 나갔고 끝까지 리드를 지켰다.`);
+    if (st.go && !st.walk) sent.push(st.go.i <= 1 ? `${jo(W, '은', '는')} ${inn(st.go.i, st.go.top)}부터 ${st.go.runs}점을 뽑아 기선을 제압했고 한 번도 리드를 내주지 않았다.` : st.go.i >= 7 ? `균형은 ${inn(st.go.i, st.go.top)}에 무너졌다. ${jo(W, '은', '는')} 이 이닝에만 ${st.go.runs}점을 몰아치며 승부를 갈랐다.` : `승부처는 ${jo(inn(st.go.i, st.go.top), '이었다', '였다')}. ${jo(W, '은', '는')} 이 이닝에 ${st.go.runs}점을 내며 앞서 나갔고 끝까지 리드를 지켰다.`);
     if (hero) sent.push(`${pickV(['타선에서는', '공격에서는', '타석에서는'], seed >> 3)} ${jo(hero.p.ko, '이', '가')} ${roS(batLine(hero))} ${hero.h >= 3 || (hero.b.HR || 0) >= 2 ? pickV(['맹활약했다.', '팀 공격을 이끌었다.', '상대 마운드를 두들겼다.'], seed >> 5) : hero.b.HR ? pickV(['결정적인 한 방을 날렸다.', '귀중한 홈런을 보탰다.'], seed >> 5) : pickV(['제 몫을 했다.', '해결사 역할을 했다.'], seed >> 5)}`);
     if (wp) sent.push(`마운드에서는 ${jo(wp.ko, '이', '가')} ${wpb ? ipS(wpb.outs || 0) + ' ' + (wpb.R || 0) + '실점' + ((wpb.K || 0) ? ' ' + wpb.K + '탈삼진' : '') + '으로 ' : ''}승리를 챙겼다${sv ? `. ${jo(sv.ko, '은', '는')} 세이브를 올렸다` : ''}.`);
     if (lp) sent.push(`${Lo} ${jo(lp.ko, '은', '는')} 패전의 멍에를 썼다.`);
+    const sa = this._stakeAfter ? this._stakeAfter(o, st) : null;   /* 판돈(stakes.js): 맞대결 승차·상대 전적 확정·연승/연패 끝 */
+    if (sa) { sent.splice(1, 0, ...sa.lines); if (sa.tag) head = `[${sa.tag}] ${head}`; }
     const quotes = [];
     const qp = hero ? hero.p : wp; if (qp) { const tr = this.traitOf ? this.traitOf(qp) : 'model', sit = hero ? (wb && wb.id === hero.p.id ? 'walk' : (hero.b.HR || 0) > 0 ? 'hr' : hero.h >= 3 ? 'multi' : 'gen') : null, grp = hero ? QUOTE.bat[sit] : QUOTE.pit, pool = grp[tr] || grp.model; quotes.push({ who: qp.ko, team: qp.team, text: pickV(pool, seed >> 7) }); }
     if (st.lose !== S.userTeam) quotes.push({ who: `${Lo} 벤치`, team: st.lose, text: pickV(QUOTE.loseBench, seed >> 9) });
     else quotes.push({ who: `${W} 벤치`, team: st.win, text: pickV(QUOTE.winBench, seed >> 9) });
-    const imp = st.walk || st.comeback >= 4 ? 3 : (st.kind === 'shutout' || st.kind === 'extra' || st.kind === 'blowout') ? 2 : 1;
+    const imp = sa && sa.tag ? 3 : st.walk || st.comeback >= 4 ? 3 : (st.kind === 'shutout' || st.kind === 'extra' || st.kind === 'blowout') ? 2 : 1;
     return { head, body: sent.join(' '), quotes, st, hero: hero && hero.p.id, imp };
   };
   /* 팬 반응 재료(실제 경기 기록만): 수훈 타자 줄 · 승/패/세이브 투수 줄 · 결승 이닝 · 팀 안타 · 경기 직후 순위·연승연패. 반응 문구는 이 값만 인용한다 */

@@ -380,7 +380,7 @@
     p.contract = this._newContract(p, ev.sal, ev.y, ev.bon); p.salHist = (p.salHist || []).slice(-2).concat([r2(ev.per)]); p.extAt = { y: S.year, day: S.day }; this._contractNote(p, '비FA 다년'); this._bondShift(p, 1, '비FA 다년계약');
     this._news(`${p.ko} 비FA 다년계약 (${ev.y}년 총 ${r1(ev.per * ev.y)}억${ev.bon ? ' = 계약금 ' + ev.bon + ' + 연봉 ' + ev.sal + '×' + ev.y : ''})`); this.invalidate(); return null;
   };
-  proto._news = function (text) { const S = this.S; S.news.unshift({ year: S.year, day: S.day, text }); if (S.news.length > 120) S.news.length = 120; this._storyFromNews(text); };
+  proto._news = function (text) { if (this.constructor.josaFix) text = this.constructor.josaFix(text); const S = this.S; S.news.unshift({ year: S.year, day: S.day, text }); if (S.news.length > 120) S.news.length = 120; this._storyFromNews(text); };
 
   /* ---------------- 약속 점검 (매일 호출) ---------------- */
   proto._promiseTick = function (d) {

@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const { League, KO, POSS, ACTIVE_MAX } = KBOLeague, E0 = KBOEngine, TEAMS = E0.TEAMS, PARK = E0.PARKNAME;
+  const { League, KO, POSS, ACTIVE_MAX } = KBOLeague, JF = h => typeof h !== 'string' ? h : h.split(/(<textarea[\s\S]*?<\/textarea>)/).map((x, i) => i % 2 ? x : asmFold(KBOLeague.josaFix(x))).join(''),   /* 화면 문구 정리(조사·⚠ 접기). 백업 텍스트 등 입력창 내용은 건드리지 않는다 */ E0 = KBOEngine, TEAMS = E0.TEAMS, PARK = E0.PARKNAME;
   /* 홈 구장 공식 명칭(풀네임). PARK(짧은 이름)는 파크팩터 키로만 쓴다. 명칭은 구단 발표 기준이며 명명권 변경 시 갱신 필요 */
   const STAD0 = { Bears: '서울종합운동장 야구장(잠실야구장)', Twins: '서울종합운동장 야구장(잠실야구장)', Heroes: '고척스카이돔', Landers: '인천SSG랜더스필드', Wiz: '수원케이티위즈파크', Eagles: '대전한화생명볼파크', Tigers: '광주기아챔피언스필드', Giants: '사직야구장', Dinos: '창원NC파크', Lions: '대구삼성라이온즈파크' };   // 공식 명칭(사용자 제공)
   const STAD = new Proxy(STAD0, { get: (o, t) => (t === 'Bears' || t === 'Twins') && L && L.S && L.S.year >= 2027 ? '서울올림픽주경기장(임시 홈)' : o[t] });   // 2027년부터 LG·두산은 서울올림픽주경기장 사용(파크팩터는 잠실 값을 그대로 가정)
@@ -85,6 +85,17 @@
   window.addEventListener('scroll', () => { scrollAt = Date.now(); }, { passive: true });
   const busyScrolling = () => (touchAt && Date.now() - touchAt < 8000) || Date.now() - scrollAt < 350;
   function softRender() { if (busyScrolling()) { if (!softT) softT = setTimeout(() => { softT = null; softRender(); }, 250); return; } render(); }
+  /* ⚠ 가정 표기 접기: 본문 속 "(… ⚠ …)" 괄호 설명을 ⓘ 표시로 바꾼다. 내용은 지우지 않고 ⓘ에 마우스를 올리거나 누르면 그대로 보인다(정합성 표기 유지).
+   * 태그 속성 안(title 등)에 있는 괄호는 건드리지 않는다. */
+  function asmFold(h) {
+    if (typeof h !== 'string' || h.indexOf('⚠') < 0) return h;
+    return h.replace(/ ?\(([^()<>]*⚠[^()<>]*)\)/g, (m, inner, off, all) => {
+      if (all.lastIndexOf('<', off) > all.lastIndexOf('>', off)) return m;   // 태그 속성 안
+      const tx = inner.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/⚠\s*/g, '').replace(/^[\s·,]+|[\s·,]+$/g, '') || '확인이 필요한 값';
+      const t = '게임 가정: ' + tx;
+      return `<span class="asm" role="button" tabindex="0" data-act="asmTip" data-a="${esc(t)}" title="${esc(t)}" aria-label="${esc(t)}">ⓘ</span>`;
+    });
+  }
   function toast(msg) { ui.toast = msg; render(); clearTimeout(toast.t); toast.t = setTimeout(() => { ui.toast = null; const t = $('.toast'); if (t) t.remove(); }, 3800); }
 
   /* ---------------- 통계 문자열 ---------------- */
@@ -126,6 +137,14 @@
   const SCR = { inbox: '수신함', dash: '감독실', medical: '의료센터', news: '뉴스', intl: '국제대회', home: '대시보드', desk: '프런트 데스크', roster: '로스터', farm: '2군', lineup: '라인업', pitching: '투수진', train: '훈련', schedule: '일정·결과', standings: '순위·기록', records: '선수 기록', teams: '팀 정보', story: '스토리·앨범', album: '앨범', mood: '분위기', finance: '재정', invest: '투자 센터', coach: '코치진', scout: '스카우팅', market: '이적시장', offseason: '오프시즌', save: '저장·설정' };
   const GROUPS = [['home', '홈', ['home', 'dash', 'desk', 'inbox']], ['team', '선수단', ['roster', 'lineup', 'pitching', 'train', 'mood', 'medical']], ['league', '리그', ['news', 'schedule', 'standings', 'records', 'teams', 'story', 'intl']], ['ops', '운영', ['finance', 'invest', 'coach', 'scout', 'market']], ['offseason', '오프시즌', ['offseason']], ['save', '설정', ['save']]];
   const faOpen = () => { const S = L.S; return !!(S.faMkt && !S.faMkt.closed && S.phase !== 'offseason'); };   // 개막 전 FA 협상 기간(시즌 경기는 FA 마감 뒤에 진행)
+  /* 시즌 막판(남은 30경기 이하) 매일 갱신되는 매직·트래직넘버 칩. 확정·탈락 뒤에는 결과 칩 */
+  function mgChip() {
+    const S = L.S; if (S.phase !== 'regular' || !L.magicNumber) return '';
+    const c = L.postClinch ? L.postClinch(U()) : null; if (c) return `<span class="chip fmc ${c === 'in' ? 'in' : ''}">${c === 'in' ? '가을야구 확정' : '가을야구 탈락'}</span>`;
+    const m = (L.magicNumber(U()) || [])[0]; if (!m) return '';
+    const t = `${m.t} ${m.n} (${KO[m.vs]} 기준) — 언론식 계산(내 승 + 상대 패)으로, 승률 동률·무승부 때문에 실제 확정과 1경기 안팎 다를 수 있음`;
+    return `<span class="chip fmc ${m.k === 'tragic' ? 'warn' : 'in'}" title="${esc(t)}" aria-label="${esc(t)}">${m.k === 'tragic' ? '트래직' : '매직'} ${m.n}</span>`;
+  }
   function statusText(my) { const S = L.S; return S.phase === 'offseason' ? '오프시즌' : faOpen() ? `FA 협상 기간 · 개막까지 ${L.faDaysLeft()}일` : (my.w + my.l + my.d === 0 ? '개막 전' : `${my.rank}위 · ${my.w}승 ${my.l}패${my.d ? ' ' + my.d + '무' : ''}`); }
   function primary() {
     const S = L.S, st = L.standings(), my = st.find(x => x.team === U());
@@ -158,7 +177,7 @@
     const subs = it[3].length > 1 ? `<div class="tabs sub grp" role="tablist">${it[3].map(sc => `<button role="tab" aria-selected="${ui.screen === sc}" data-act="go" data-a="${sc}">${sc === 'home' ? '개요' : SCR[sc]}</button>`).join('')}</div>` : '';
     const side = `<nav class="fmnav" aria-label="메뉴"><div class="club">${logo(U(), 30)}<span class="lb">${KO[U()]}</span></div>${S.phase === 'offseason' ? `<div class="nsec">${navBtn(navItem('offseason'), cur, 0).replace('data-act="go"', 'class="offs" data-act="go"')}</div>` : ''}${NAVS.map(([h, xs]) => `<div class="nsec">${h ? `<div class="nh">${h}</div>` : ''}${xs.map(x => navBtn(x, cur, evn)).join('')}</div>`).join('')}<div class="nfoot">${navBtn(navItem('save'), cur, 0)}</div></nav>`;
     const goBtn = cls => `<button class="primary ${cls}" data-act="${pr.act}" ${pr.a !== undefined ? `data-a="${pr.a}"` : ''}>${pr.label}${cls === 'fmgo' ? '<kbd>SPACE</kbd>' : ''}</button>`;
-    const top = `<header class="fmtop"><b class="crumb">${esc(ui.screen === 'roster' && cur === 'farm' ? '퓨처스' : it[2])}</b><span class="chip fmc">${S.year} · ${phaseLabel()}</span><span class="chip fmc hm-t">${statusText(my)}</span><span class="chip fmc hm-t hm-tab cbtc" title="${esc(cbtText(U()))}">${esc(cbtText(U()))}</span>${evn ? `<button class="chip fmc warn" data-act="go" data-a="inbox">결정 대기 <b>${evn}</b></button>` : ''}<span class="sp"></span>
+    const top = `<header class="fmtop"><b class="crumb">${esc(ui.screen === 'roster' && cur === 'farm' ? '퓨처스' : it[2])}</b><span class="chip fmc">${S.year} · ${phaseLabel()}</span><span class="chip fmc hm-t">${statusText(my)}</span>${mgChip()}<span class="chip fmc hm-t hm-tab cbtc" title="${esc(cbtText(U()))}">${esc(cbtText(U()))}</span>${evn ? `<button class="chip fmc warn" data-act="go" data-a="inbox">결정 대기 <b>${evn}</b></button>` : ''}<span class="sp"></span>
       <button class="sm ic" data-act="undo" title="${L.undoLabel() ? '되돌리기: ' + esc(L.undoLabel()) : '되돌릴 변경 없음'}" aria-label="되돌리기" ${L.undoLabel() ? '' : 'disabled'}>↶</button>${(S.phase === 'regular' || S.phase === 'preseason') && !(S.faMkt && !S.faMkt.closed) ? '<button class="sm ic" data-act="advMoment" title="다음 중요 순간까지" aria-label="다음 중요 순간까지">⏭</button>' : ''}<button class="sm fmsearch" data-act="searchOpen" aria-label="검색 (⌘K 또는 /)" title="검색 (⌘K 또는 /)">🔍<span class="hm-t"> 검색</span><kbd class="hm-t hm-tab">⌘K</kbd></button>${goBtn('fmgo')}</header>`;
     const tab = `<nav class="fmtab" aria-label="빠른 메뉴"><button data-act="go" data-a="home" ${cur === 'home' ? 'aria-current="true"' : ''}><i>⌂</i>홈</button><button data-act="go" data-a="inbox" ${cur === 'inbox' ? 'aria-current="true"' : ''}><i>✉</i>수신함${evn ? `<span class="nb">${evn}</span>` : ''}</button>${goBtn('fmgo2')}<button data-act="go" data-a="news" ${cur === 'news' ? 'aria-current="true"' : ''}><i>📰</i>뉴스</button><button data-act="navSheet" ${ui.navSheet ? 'aria-current="true"' : ''}><i>▦</i>전체</button></nav>`;
     return `<div class="fmapp">${side}<div class="fmmain">${top}<main class="content">${subs}${content}</main></div>${tab}</div>${navSheetHtml(cur, evn)}`;
@@ -321,7 +340,7 @@
     const rot = S.teams[U()].set.rotation, nextSp = P(rot[S.teams[U()].set.rotIdx % rot.length]);
     const live = (S.phase === 'regular' || S.phase === 'preseason');
     const rows = st.filter(x => x.rank <= 5 || x.team === U()).map(x => `<tr class="click ${x.team === U() ? 'me' : ''} ${x.rank === 5 ? 'cut' : ''}" data-act="team" data-a="${x.team}"><td class="l n">${x.rank}</td><td class="l">${teamTag(x.team)}</td><td class="n">${x.w}-${x.l}${x.d ? '-' + x.d : ''}</td><td class="n">${pct3(x.pct)}</td><td class="n ${x.rs - x.ra >= 0 ? 'pos' : 'neg'}">${sgn(x.rs - x.ra)}</td></tr>`).join('');
-    const news = S.news.slice(0, 8).map(n => `<li><span class="d">${n.year}</span><span>${esc(n.text)}</span></li>`).join('') || '<li class="muted">아직 소식이 없습니다.</li>';
+    const news = L.newsStory(8).map(n => `<li><span class="d">${n.year}</span><span>${esc(n.text)}</span></li>`).join('') || '<li class="muted">아직 소식이 없습니다.</li>';
     const fam = S.faMkt && !S.faMkt.closed && S.phase === 'preseason';
     const act = fam ? `<div class="card"><h2>FA 협상 기간 · ${L.faDateStr(S.faMkt.day)}</h2><div class="small muted">시즌 개막 전에 FA 계약을 마무리해야 합니다. 개막 ${L.faDaysLeft()}일 전 — 날짜를 하루씩 진행하며 경쟁 구단의 입찰을 보고 금액을 조정하세요.</div><div class="row" style="margin-top:8px"><button class="primary" data-act="openFAMarket">FA 시장 열기</button></div></div>` : live ? `<div class="card"><h2>진행</h2><div class="row"><label class="row small" style="gap:6px">내 경기 <select id="playMode"><option value="auto" ${!ui.liveMode ? 'selected' : ''}>자동 진행</option><option value="highlight" ${ui.liveMode && ui.hl ? 'selected' : ''}>접전만 직접 지휘</option><option value="full" ${ui.liveMode && !ui.hl ? 'selected' : ''}>처음부터 직접 지휘</option></select></label>${!ui.liveMode && L.clutchMode ? `<label class="row small" style="gap:6px">승부처 <select id="clutchMode"><option value="key" ${L.clutchMode() === 'key' ? 'selected' : ''}>8회 이후 접전</option><option value="all" ${L.clutchMode() === 'all' ? 'selected' : ''}>7회 이후 접전</option><option value="off" ${L.clutchMode() === 'off' ? 'selected' : ''}>묻지 않음</option></select></label>` : ''}<span class="sp"></span>
       <button class="primary" data-act="advMoment" title="새 소식·부상·트레이드 마감·확률 변화 같은 중요한 순간까지 자동으로 진행합니다">다음 중요 순간까지</button><button data-act="adv" data-a="1">${ui.liveMode ? '경기 시작' : '하루 진행'}</button><button data-act="advAuto" data-a="7">1주 자동</button><button data-act="advAuto" data-a="30">1개월 자동</button><button data-act="advAuto" data-a="999">시즌 끝까지</button></div>
@@ -1660,14 +1679,14 @@
   /* ---------------- 수신함(B안: 목록 + 본문) ----------------
    * 결정이 필요한 이벤트 + 1군 엔트리 점검 + 내 구단 소식(S.news)을 한 목록으로. 소식 분류는 문구로 나눈다(표시용). */
   const EV_FROM = { arc: '이야기', unrest: '라커룸', grievance: '라커룸', request: '라커룸', mood: '라커룸', streak: '라커룸', grow: '육성', mission: '이사회', board: '이사회', sponsor: '이사회', press: '언론', feud: '라이벌', gday: '구단 행사', promo: '구단 행사', comp: '이적시장', posting: '해외 진출', abroadret: '해외 진출', legend: '구단 역사', retcer: '구단 역사', awards: '시상', return: '의료센터', injury: '의료센터', camp: '코치진', dec: '코치진' };
-  const IB_CAT = [['all', '전체'], ['dec', '결정'], ['game', '경기'], ['team', '선수·코치'], ['med', '의료'], ['mkt', '이적·계약'], ['board', '이사회·언론']];
+  const IB_CAT = [['all', '전체'], ['dec', '결정'], ['game', '경기'], ['team', '선수·코치'], ['med', '의료'], ['mkt', '이적·계약'], ['board', '이사회·언론'], ['ops', '운영 기록']];
   const ibKind = t => /부상|복귀|재활|수술|토미존/.test(t) ? 'med' : /전 \d+:\d+ (승|패)|무승부/.test(t) ? 'game' : /트레이드|FA|계약|영입|방출|드래프트|포스팅|보상/.test(t) ? 'mkt' : /이사회|신뢰|평가|예산|재정|스폰서|기자|인터뷰|언론|기자회견|팬|관중/.test(t) ? 'board' : 'team';
-  const IB_ICON = { dec: '📢', game: '⚾', team: '👥', med: '✚', mkt: '⇄', board: '🏛' };
+  const IB_ICON = { ops: '🗂', dec: '📢', game: '⚾', team: '👥', med: '✚', mkt: '⇄', board: '🏛' };
   function inboxItems() {
     const S = L.S, out = [], warns = L.validateEntry ? L.validateEntry() : [];
     for (const e of L.eventsOpen()) out.push({ id: 'e' + e.id, k: 'dec', icon: evIcon[e.type] || '📢', title: e.title, from: EV_FROM[e.type] || '구단', when: L.dateStr(e.day), dec: true, ev: e });
     if (warns.length) out.push({ id: 'w', k: 'dec', icon: '⚠', title: '1군 엔트리 점검', from: '코치진', when: '지금', dec: true, warns });
-    (S.news || []).slice(0, 80).forEach((n, i) => { const k = ibKind(n.text); out.push({ id: 'n' + (S.news.length - i) + '_' + n.year + '_' + (n.day || 0), k, icon: IB_ICON[k], title: n.text, from: { game: '경기', team: '선수·코치', med: '의료센터', mkt: '이적시장', board: '이사회·언론' }[k], when: n.year === S.year && n.day !== undefined && S.phase !== 'offseason' ? L.dateStr(Math.min(n.day, 143)) : String(n.year), n }); });
+    L._newsNorm(); (S.news || []).slice(0, 80).forEach((n, i) => { const k = n.op ? 'ops' : ibKind(n.text); out.push({ id: 'n' + (S.news.length - i) + '_' + n.year + '_' + (n.day || 0), k, icon: IB_ICON[k], title: n.text, from: { ops: '운영 기록', game: '경기', team: '선수·코치', med: '의료센터', mkt: '이적시장', board: '이사회·언론' }[k], when: n.year === S.year && n.day !== undefined && S.phase !== 'offseason' ? L.dateStr(Math.min(n.day, 143)) : String(n.year), n }); });
     return out;
   }
   function inboxBody(x) {
@@ -1679,7 +1698,7 @@
     return `${back}<div class="small muted">${esc(x.from)} · ${esc(x.when)}</div><h2 class="ibh">${esc(x.title)}</h2>${link ? `<div class="row" style="margin-top:10px"><button class="sm" data-act="go" data-a="${link[0]}">${link[1]} 열기</button></div>` : ''}`;
   }
   function screenInbox() {
-    const all = inboxItems(), f = ui.ibf || 'all', list = all.filter(x => f === 'all' || x.k === f), n = k => all.filter(x => k === 'all' || x.k === k).length;
+    const all = inboxItems(), f = ui.ibf || 'all', list = all.filter(x => f === 'all' ? x.k !== 'ops' : x.k === f), n = k => all.filter(x => k === 'all' ? x.k !== 'ops' : x.k === k).length;
     if (ui.ibx && !all.some(x => x.id === ui.ibx)) ui.ibx = null;
     const sel = (ui.ibx && list.find(x => x.id === ui.ibx)) || (ui.ibx && all.find(x => x.id === ui.ibx)) || list[0];
     const chips = IB_CAT.map(([k, t]) => `<button class="sm" aria-pressed="${f === k}" data-act="ibF" data-a="${k}">${t} ${n(k)}</button>`).join('');
@@ -1693,17 +1712,19 @@
     return (injCard() || '<div class="card"><h2>부상자 명단</h2><p class="muted small" style="margin:0">지금 부상자가 없습니다.</p></div>') + (back.length ? `<div class="card"><h2>복귀 뒤 2군 대기 (${back.length}명)</h2>${back.map(p => `<div class="row small" style="padding:4px 0;border-bottom:1px solid var(--line)"><button class="sm" data-act="player" data-a="${p.id}">${esc(p.ko)}</button><span class="muted">${esc(posName[p.pos] || p.pos || '')}</span><span class="sp"></span><span class="muted">${esc(p.inj.dx || '')}</span></div>`).join('')}</div>` : '');
   }
   /* ---------------- 홈 개요(A안): 오늘의 경기 · 수신함 · 순위 · 선수단 상태 · 뉴스 ---------------- */
+  /* 판돈(stakes.js) 한 줄씩: 순위가 걸린 경기는 강조 */
+  const STK_ICON = { race: '🔥', top: '👑', magic: '🎯', series: '⚔', streak: '📈', ostreak: '📉', record: '🏅', rank: '📊' };
+  const stakesHtml = list => list.length ? `<div class="stk">${list.map(x => `<div class="stkr ${x.imp >= 3 ? 'hot' : ''}"><i>${STK_ICON[x.k] || '•'}</i><span>${x.pid ? `<button class="lnk" data-act="player" data-a="${x.pid}">${esc(x.txt)}</button>` : esc(x.txt)}</span></div>`).join('')}</div>` : '';
   function homeOverview() {
     const S = L.S, t = U(), st = L.standings(), my = st.find(x => x.team === t), g = my.w + my.l + my.d;
     const ng = S.phase === 'offseason' ? [] : nextGames(1), nx = ng[0], opp = nx ? (nx.home === t ? nx.away : nx.home) : null, os = opp ? st.find(x => x.team === opp) : null;
     const spOf = tm => { const set = S.teams[tm] && S.teams[tm].set, rot = set && set.rotation; return rot && rot.length ? P(rot[set.rotIdx % rot.length]) : null; }, sp = nx ? spOf(t) : null, osp = nx ? spOf(opp) : null;
     const h2h = opp ? S.results.filter(r => (r.home === t && r.away === opp) || (r.home === opp && r.away === t)).reduce((a, r) => { const us = r.home === t ? r.rh : r.ra, th = r.home === t ? r.ra : r.rh; if (us > th) a[0]++; else if (us < th) a[1]++; else a[2]++; return a; }, [0, 0, 0]) : null;
     const rec = x => x && (x.w + x.l + x.d) ? `${x.rank}위 ${x.w}-${x.l}${x.d ? '-' + x.d : ''}` : '';
-    const mg = L.magicNumber && S.phase === 'regular' && g > 0 ? L.magicNumber(t) : null, m = mg && mg[0];
     const match = `<div class="card fmp"><h3>${nx ? (nx.day === S.day ? '오늘의 경기' : '다음 경기') : '경기'} <span class="muted">${nx ? `${L.dateStr(nx.day)} · ${nx.home === t ? '홈' : '원정'}` : ''}</span></h3>${nx ? `<div class="fmvs"><div>${logo(t, 40)}<b>${KO[t]}</b><span class="small muted">${rec(my)}</span></div><div class="small muted" style="text-align:center">올 시즌 상대 전적<br><b class="h2h">${h2h[0]} - ${h2h[1]}${h2h[2] ? ' - ' + h2h[2] : ''}</b></div><div>${logo(opp, 40)}<b>${KO[opp]}</b><span class="small muted">${rec(os)}</span></div></div>
       ${sp || osp ? `<div class="row small fmline"><span class="muted">예상 선발</span><span class="sp"></span><span>${sp ? `<button class="lnk" data-act="player" data-a="${sp.id}">${esc(sp.ko)}</button>` : '-'} <span class="muted">vs</span> ${osp ? `<button class="lnk" data-act="player" data-a="${osp.id}">${esc(osp.ko)}</button>` : '-'}</span></div>` : ''}` : `<div class="small muted">${S.phase === 'offseason' ? '오프시즌입니다. 사이드바 맨 위의 오프시즌 진행에서 일정을 이어 가세요.' : '남은 경기가 없습니다.'}</div>`}
-      ${m ? `<div class="row small fmline"><span class="muted">${m.k === 'tragic' ? '트래직넘버' : '매직넘버'}</span><span class="sp"></span><b>${m.n}</b><span class="muted">&nbsp;(${KO[m.vs]} 기준, 근사)</span></div>` : ''}<div class="row" style="margin-top:8px;gap:6px"><button class="sm" data-act="go" data-a="lineup">라인업</button><button class="sm" data-act="go" data-a="pitching">투수진</button><span class="sp"></span><button class="sm" data-act="go" data-a="dash">감독실 ›</button></div></div>`;
-    const items = inboxItems(), dn = items.filter(x => x.dec).length;
+      ${stakesHtml(nx ? L.stakes(t, opp).filter(x => x.imp >= 1).slice(0, 4) : [])}<div class="row" style="margin-top:8px;gap:6px"><button class="sm" data-act="go" data-a="lineup">라인업</button><button class="sm" data-act="go" data-a="pitching">투수진</button><span class="sp"></span><button class="sm" data-act="go" data-a="dash">감독실 ›</button></div></div>`;
+    const items = inboxItems().filter(x => x.k !== 'ops'), dn = items.filter(x => x.dec).length;
     const inbox = `<div class="card fmp fmib"><h3>수신함 <span class="muted">${dn ? `결정 ${dn} · ` : ''}<button class="lnk" data-act="go" data-a="inbox">모두 보기 ›</button></span></h3>${items.slice(0, 7).map(x => `<button class="ibrow ${x.dec ? 'dec' : ''}" data-act="ibOpen" data-a="${esc(x.id)}"><span class="ibav">${x.icon}</span><span class="ibt"><b>${x.dec ? '<i class="ibdot"></i>' : ''}${esc(x.title)}</b><span class="small muted">${esc(x.from)} · ${esc(x.when)}${x.dec ? ' · <span class="chip bad">결정</span>' : ''}</span></span></button>`).join('') || '<div class="small muted">새 소식이 없습니다.</div>'}</div>`;
     const gb = (a, b) => ((a.w - b.w) - (a.l - b.l)) / 2;
     const stand = `<div class="card fmp"><h3>순위 <span class="muted">점선 = 가을야구 경계(5위)</span></h3><table class="fmst"><thead><tr><th>#</th><th class="l">팀</th><th>승-패</th><th>승차</th></tr></thead><tbody>${st.map((x, i) => `<tr class="${x.team === t ? 'me' : ''} ${i === 4 ? 'cut' : ''}"><td>${x.rank}</td><td class="l">${logo(x.team, 16)} ${KO[x.team]}</td><td>${x.w}-${x.l}${x.d ? '-' + x.d : ''}</td><td>${i === 0 ? '-' : gb(st[0], x).toFixed(1)}</td></tr>`).join('')}</tbody></table><div class="row" style="margin-top:6px"><span class="sp"></span><button class="sm" data-act="go" data-a="standings">순위·기록 ›</button></div></div>`;
@@ -2609,6 +2630,7 @@
         <div style="margin-top:8px"><b>상대 선발</b> <b>${esc(sp.ko)}</b> <span class="muted small">${sp.hand ? (HAND[sp.hand] || '') + '투' : ''}${sp.ovr !== null ? ' · OVR ' + sp.ovr : ''}</span></div>
         <div class="small muted">${ln ? `올 시즌 ${ln.ip}이닝 · 9이닝당 실점 ${ln.ra9} · 탈삼진 ${ln.k9} · 볼넷 ${ln.bb9} · 피홈런 ${ln.hr9}` : '올 시즌 기록 없음'}</div>
         <div class="small" style="margin-top:6px">상성: 유리 ${lhn}명 · 불리 ${bad}명 <span class="muted">(좌/우·양타 상성, 엔진의 플래툰 보정과 동일)</span></div>${srcNote}${abs}
+        ${stakesHtml(L.stakes(L.S.userTeam, pg.opp))}
         <div class="small muted" style="margin-top:8px">상대 타순: ${pg.oppLineup.map(x => `${esc(x.ko)}${x.hand ? `<span class="small">(${HAND[x.hand] || ''})</span>` : ''}`).join(' · ')}</div></div>
       <div class="card"><h2>우리 타순 — 상대 선발 기준</h2><div class="small muted">출루·홈런·삼진은 이 상대 선발에게 각 타자가 낼 타석당 확률입니다(구장·상대 수비 반영).</div>${tbl}${cmp}${tn ? `<button style="width:100%;min-height:44px;margin-top:8px" data-act="preUndo">오늘 타순 적용 취소</button>` : ''}${note}</div>
       <div class="card"><div class="row"><button class="primary big" style="flex:1" data-act="preStart">경기 시작</button></div>
@@ -3141,17 +3163,17 @@
   }
   function render() {
     const root = $('#root'); applyTheme();
-    if (!L) { document.body.classList.remove('modal-open'); root.innerHTML = renderStart() + toastHtml(); return; }
+    if (!L) { document.body.classList.remove('modal-open'); root.innerHTML = JF(renderStart() + toastHtml()); return; }
     const scroll = window.scrollY;
-    if (ui.pre && !ui.live) { document.body.classList.remove('modal-open'); root.innerHTML = screenPre() + confirmSheet() + toastHtml(); window.scrollTo(0, scroll); return; }   // 경기 전 브리핑(날짜 처리 끝, 경기 시작 전)
-    if (ui.clutch && !ui.live) { document.body.classList.remove('modal-open'); root.innerHTML = screenClutch() + toastHtml(); window.scrollTo(0, 0); return; }   // 승부처 개입(clutch.js)
-    if (ui.live) { document.body.classList.remove('modal-open'); const osb0 = (root.querySelector('.osheet .osb') || {}).scrollTop || 0, sh0 = root.querySelector('.sheet:not(.duel)'), k0 = sh0 ? ((sh0.querySelector('h2') || {}).textContent || '') : null, t0 = sh0 ? sh0.scrollTop : 0; const pn0 = root.querySelector('.lvc .lvpane'), pt0 = pn0 ? pn0.scrollTop : 0, tb0 = pn0 ? pn0.parentElement.dataset.tab : null; root.innerHTML = screenLive() + toastHtml(); if (typeof KBOCast !== 'undefined') KBOCast.mount(root); if (pt0) { const w1 = root.querySelector('.lvc'); if (w1 && w1.dataset.tab === tb0) w1.querySelector('.lvpane').scrollTop = pt0; } if (osb0) { const b1 = root.querySelector('.osheet .osb'); if (b1) b1.scrollTop = osb0; } oshFit(); if (k0 !== null && t0) { const sh1 = root.querySelector('.sheet:not(.duel)'); if (sh1 && ((sh1.querySelector('h2') || {}).textContent || '') === k0) sh1.scrollTop = t0; } window.scrollTo(0, scroll); return; }   /* 경기 중 선수 고르기 창도 다시 그릴 때 스크롤 유지(수 싸움 창은 결과가 위에 보여야 해서 제외) */   // 경기 화면에서는 이전 화면의 스크롤 잠금이 남지 않게 푼다
+    if (ui.pre && !ui.live) { document.body.classList.remove('modal-open'); root.innerHTML = JF(screenPre() + confirmSheet() + toastHtml()); window.scrollTo(0, scroll); return; }   // 경기 전 브리핑(날짜 처리 끝, 경기 시작 전)
+    if (ui.clutch && !ui.live) { document.body.classList.remove('modal-open'); root.innerHTML = JF(screenClutch() + toastHtml()); window.scrollTo(0, 0); return; }   // 승부처 개입(clutch.js)
+    if (ui.live) { document.body.classList.remove('modal-open'); const osb0 = (root.querySelector('.osheet .osb') || {}).scrollTop || 0, sh0 = root.querySelector('.sheet:not(.duel)'), k0 = sh0 ? ((sh0.querySelector('h2') || {}).textContent || '') : null, t0 = sh0 ? sh0.scrollTop : 0; const pn0 = root.querySelector('.lvc .lvpane'), pt0 = pn0 ? pn0.scrollTop : 0, tb0 = pn0 ? pn0.parentElement.dataset.tab : null; root.innerHTML = JF(screenLive() + toastHtml()); if (typeof KBOCast !== 'undefined') KBOCast.mount(root); if (pt0) { const w1 = root.querySelector('.lvc'); if (w1 && w1.dataset.tab === tb0) w1.querySelector('.lvpane').scrollTop = pt0; } if (osb0) { const b1 = root.querySelector('.osheet .osb'); if (b1) b1.scrollTop = osb0; } oshFit(); if (k0 !== null && t0) { const sh1 = root.querySelector('.sheet:not(.duel)'); if (sh1 && ((sh1.querySelector('h2') || {}).textContent || '') === k0) sh1.scrollTop = t0; } window.scrollTo(0, scroll); return; }   /* 경기 중 선수 고르기 창도 다시 그릴 때 스크롤 유지(수 싸움 창은 결과가 위에 보여야 해서 제외) */   // 경기 화면에서는 이전 화면의 스크롤 잠금이 남지 않게 푼다
     if ((ui.screen === 'lineup' || ui.screen === 'pitching') && pref('seen_lineup', '') !== '1') setPref('seen_lineup', '1');   // 첫 게임 안내: 라인업 확인 단계
     const S = ui.screen, f = { records: screenRecords, invest: () => foldCards(screenInvest(), /실제 KBO 시설 투자 현황|리그 관중 추이|규칙 가정값/, 'inv_ref', '참고 자료·가정 보기'), desk: screenDesk, home: () => (setTimeout(celebrate, 60), '') + guideCard() + homeOverview(), dash: () => newsTicker() + heroCard() + officeHub() + screenHome(decCard() + deskFold()), inbox: screenInbox, medical: screenMedical, roster: () => screenRoster(), lineup: () => changeBar() + screenLineup(), pitching: () => changeBar() + screenPitching(), schedule: screenSchedule, standings: () => awardRaceCard() + screenStandings() + awardsCard(), teams: () => rivalCard() + screenTeams(), story: () => screenStory() + screenAlbum(), album: () => screenStory() + screenAlbum(), intl: screenIntl, news: screenNews, mood: () => foldCards(screenMood(), /^라커룸 분위기|^선수단 분위기|^동료 관계|^감독 커리어/, 'mood_more', '라커룸·선수단 세부'), train: screenTrain, scout: screenScout, finance: () => foldCards(cbtCard() + screenFinance(), /재정이 게임에 미치는 영향|비용 구조|재정 자료|재정 성장 가정/, 'fin_ref', '자료·가정 보기'), coach: screenCoach, market: () => (faOpen() && ui.market === 'fa' ? gmCard(true) : '') + screenMarket(), offseason: () => gmCard() + rbCard() + screenOffseason(), save: screenSave }[S] || screenHome;
     document.body.classList.toggle('modal-open', !!ui.modal);
     { const c = L.compOpen().find(x => !(ui.compSeen || (ui.compSeen = {}))[x.id]); if (c && !ui.live && !ui.negOpen && !(ui.comp && L.compOpen().some(x => x.id === ui.comp))) { ui.compSeen[c.id] = true; ui.comp = c.id; ui.compF = 'all'; } }   /* 이미 열린 보상 창은 다른 건으로 바꾸지 않는다(필터·다시 그리기 때 엉뚱한 FA 건으로 넘어가던 문제) */   // 새 FA 보상 선택은 처음 생길 때 바로 창을 띄운다
     const keep = snapInner(root);   // 체크박스·버튼으로 다시 그려도 안쪽 스크롤 상자와 펼침 상태를 유지한다
-    root.innerHTML = shell((S === 'dash' || S === 'market' || S === 'offseason' ? eventCards() + excPromptCard() : S === 'home' ? excPromptCard() : S === 'inbox' ? '' : evBanner()) + f()) + (ui.modal ? modalPlayer(ui.modal) : '') + compSheet() + arbSheet() + momentSheet() + sheetHtml() + firedModal() + quickSheet() + swapSheet() + posPickSheet() + fslotSheet() + scoutSheet() + growthSheet() + subSheet() + confirmSheet() + cmpSheet() + searchSheet() + cmpTray() + negView() + toastHtml();
+    root.innerHTML = JF(shell((S === 'dash' || S === 'market' || S === 'offseason' ? eventCards() + excPromptCard() : S === 'home' ? excPromptCard() : S === 'inbox' ? '' : evBanner()) + f()) + (ui.modal ? modalPlayer(ui.modal) : '') + compSheet() + arbSheet() + momentSheet() + sheetHtml() + firedModal() + quickSheet() + swapSheet() + posPickSheet() + fslotSheet() + scoutSheet() + growthSheet() + subSheet() + confirmSheet() + cmpSheet() + searchSheet() + cmpTray() + negView() + toastHtml());
     summarizeDesc(root); stackTables(root); restoreInner(root, keep); window.scrollTo(0, scroll); ancRestore(root);   /* 스크롤은 펼침 상태·휴대폰 표 변환으로 높이가 다 정해진 뒤 되돌린다(먼저 되돌리면 짧아진 페이지 높이에 걸려 위로 밀림) */
     { const ch = root.querySelector('.neg-chat'); if (ch) ch.scrollTop = ch.scrollHeight; document.body.classList.toggle('modal-open', !!(ui.modal || (ui.negOpen && L.S.neg))); }
     { const gt = root.querySelector('.tabs.grp [aria-selected=true]'); if (gt) { const pr = gt.parentElement; if (pr.scrollWidth > pr.clientWidth) pr.scrollLeft = gt.offsetLeft - pr.offsetLeft - (pr.clientWidth - gt.offsetWidth) / 2; } }   // 휴대폰: 선택된 화면 탭이 보이게
@@ -3442,6 +3464,7 @@
     hubEv() { const e = document.querySelector('.evcard'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); else toast('지금 처리할 일이 없습니다.'); },
     champClose() { ui.champEnd = false; render(); },
     cardsClose() { L.S.cardNew = []; autosave(); render(); },
+    asmTip(a) { toast(a); },
     toastClose() { ui.toast = null; clearTimeout(toast.t); const t = $('.toast'); if (t) t.remove(); },
     faClose() { L.closeFA(); toast('FA 협상을 마감했습니다.'); autosave(); render(); },
     faBeat(a) { const p = P(a), q = k => $(`[data-sel="${k}"][data-a="${a}"]`), y = q('fayears'), b = L.faBeat(p, U(), y ? +y.value : undefined); (ui.faIn = ui.faIn || {})[a] = { years: b.years, salary: b.salary, bonus: b.bonus }; render(); },
