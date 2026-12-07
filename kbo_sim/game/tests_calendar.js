@@ -21,4 +21,8 @@ ok(L.calDay(-1) === null && L.calDay(S.schedule.length) === null, '범위 밖');
 const snap = JSON.stringify(S); L.calMonth(rg[2].y, rg[2].m); L.calDay(fut); ok(JSON.stringify(S) === snap, '조회는 상태를 바꾸지 않음');
 // 이 날 경기 전까지 자동 진행 = advance(n) — 그날 경기는 치르지 않음
 const d0 = S.day, tgt = d0 + 4, r = L.advance(tgt - d0, false, true); ok(r.status === 'event' ? S.day <= tgt : S.day === tgt, '목표일 앞에서 멈춤 ' + S.day + '/' + tgt); ok(!S.results.some(x => x.day >= S.day), '목표일 경기는 아직');
+// FA 협상 기간(1월 1일~개막 전)에는 오늘이 경기일이 아니다 → '오늘' 칸 없음, 진행 버튼용 남은 일수 없음
+{ const F = League.create(base, 'Lions', 32), FS = F.S; ok(FS.faMkt && !FS.faMkt.closed && !F.calLive(), 'FA 기간은 시즌 달력이 흐르지 않음'); const t = F.calToday(); ok(t.d === null && t.m === F.dateOf(0).getUTCMonth() + 1, '오늘 없음 · 개막 달 표시');
+  for (const { y, m } of F.calRange()) ok(F.calMonth(y, m).cells.every(c => !c.today), 'FA 기간 오늘 칸 없음 ' + m); ok(F.calDay(0).ahead === null && F.calDay(0).gamesBefore === undefined, 'FA 기간 진행 정보 없음');
+  F.faAdvance(75); F.closeFA(); ok(F.calLive() && F.calToday().d === FS.day && F.calMonth(F.calToday().y, F.calToday().m).cells.filter(c => c.today).length === 1, 'FA 마감 뒤 오늘 = 첫 경기일'); }
 console.log('calendar tests ok', n);

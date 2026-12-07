@@ -704,13 +704,13 @@
     const S = L.S, rg = L.calRange(); if (!rg.length) return '';
     const td = L.calToday(), cur = ui.calYM && rg.some(x => x.y === ui.calYM.y && x.m === ui.calYM.m) ? ui.calYM : (td ? { y: td.y, m: td.m } : rg[0]), M = L.calMonth(cur.y, cur.m), ix = rg.findIndex(x => x.y === cur.y && x.m === cur.m);
     const inMonth = d => M.cells.some(c => c.d === d), selD = ui.calSel !== undefined && ui.calSel !== null && inMonth(ui.calSel) ? ui.calSel : (td && inMonth(td.d) ? td.d : (M.cells.find(c => c.game) || {}).d);
-    const me = L.standings().find(x => x.team === U()), mt = { as: '올스타 휴식기 →', dl: '트레이드 마감', sep: '확대 엔트리', dr: '신인 드래프트', end: '정규시즌 종료' };
+    const me = L.standings().find(x => x.team === U()), mt = { op: '개막', as: '올스타 휴식기 →', dl: '트레이드 마감', sep: '확대 엔트리', dr: '신인 드래프트', end: '정규시즌 종료' };
     const res = g => !g.res ? '' : g.res.my > g.res.op ? `<span class="pos">승 ${g.res.my}-${g.res.op}</span>` : g.res.my < g.res.op ? `<span class="neg">패 ${g.res.my}-${g.res.op}</span>` : `<span class="muted">무 ${g.res.my}-${g.res.op}</span>`;
     const cell = c => { const g = c.game, cls = `cal-c${c.d === null || !g ? ' off' : ''}${c.today ? ' today' : ''}${c.d !== null && c.d === selD ? ' sel' : ''}${g && g.res ? (g.res.my > g.res.op ? ' w' : g.res.my < g.res.op ? ' l' : '') : ''}`;
       const inner = `<span class="cal-n">${c.dd}<i>${DOW[c.dow]}</i></span>${g ? `<span class="cal-o">${g.home ? 'vs' : '@'} ${logo(g.opp, 14)}<b>${esc(KO[g.opp])}</b></span><span class="cal-r">${g.res ? res(g) : c.today ? '<span class="cal-td">오늘</span>' : '<span class="muted">예정</span>'}</span>` : `<span class="cal-r muted">${esc(c.off || '')}</span>`}${c.marks.length ? `<span class="cal-ev">${c.marks.map(x => esc(mt[x.k] || x.t)).join(' · ')}</span>` : ''}`;
       return c.d !== null ? `<button class="${cls}" data-act="calSel" data-a="${c.d}">${inner}</button>` : `<div class="${cls}">${inner}</div>`; };
     const grid = `${['월', '화', '수', '목', '금', '토', '일'].map(x => `<div class="cal-h">${x}</div>`).join('')}${'<div></div>'.repeat(M.lead)}${M.cells.map(cell).join('')}`;
-    const x = L.calDay(selD), regular = S.phase === 'regular' || S.phase === 'preseason';
+    const x = L.calDay(selD), regular = L.calLive(), faO = S.faMkt && !S.faMkt.closed;
     let side = '<div class="small muted">날짜를 누르면 그날 일정을 봅니다.</div>';
     if (x) { const g = x.game;
       side = `<h3>${x.m}월 ${x.dd}일 (${DOW[x.dow]})</h3>${g ? `<div class="cal-big">${g.home ? 'vs' : '@'} ${teamTag(g.opp)} <span class="small muted">${g.home ? '홈' : '원정'} · ${esc(park(g.home ? U() : g.opp))}</span></div>
@@ -720,9 +720,10 @@
         ${x.marks.length ? `<div class="cal-evs">${x.marks.map(m => `📌 ${esc(m.t)}`).join('<br>')}</div>` : ''}
         ${regular && x.ahead > 0 ? `<div class="small" style="margin-top:10px">오늘부터 <b>${x.ahead}경기일</b> 뒤 · 그 전에 우리 경기 ${x.gamesBefore}경기${x.passMarks.length ? `<br><span class="warn">가는 길에: ${x.passMarks.map(m => esc(m.t)).join(', ')}</span>` : ''}</div>
           <button class="primary" style="width:100%;margin-top:8px" data-act="calGo" data-a="${x.d}">이 날 경기 전까지 자동 진행 ▶▶</button><div class="small muted" style="margin-top:4px">그 사이 우리 경기 ${x.gamesBefore}경기는 현재 라인업·운영 설정대로 자동으로 치릅니다(직접 지휘 안 함). 결정이 필요한 새 소식이 오거나 드래프트 날이 끼어 있으면 그날 멈춥니다.</div>`
+        : faO ? `<div class="small muted" style="margin-top:10px">지금은 FA 협상 기간(${L.faDateStr(S.faMkt.day)})입니다. FA 시장을 마감하면 개막과 함께 날짜가 진행됩니다.</div>`
         : regular && x.ahead === 0 ? `<div class="small" style="margin-top:10px"><b>오늘</b>입니다.</div><button class="sm" style="margin-top:6px" data-act="go" data-a="home">홈에서 경기 시작</button>` : ''}`; }
-    return `<div class="card calcard"><div class="cal-hd"><button class="sm" data-act="calMove" data-a="${ix - 1}" ${ix <= 0 ? 'disabled' : ''} aria-label="이전 달">◀</button><h2>${cur.y}년 ${cur.m}월</h2><button class="sm" data-act="calMove" data-a="${ix + 1}" ${ix >= rg.length - 1 ? 'disabled' : ''} aria-label="다음 달">▶</button><span class="sp"></span><span class="small">${me && me.w + me.l + me.d ? `${me.rank}위 · ${me.w}승 ${me.l}패${me.d ? ' ' + me.d + '무' : ''}` : ''}</span>${td ? `<button class="sm" data-act="calToday">오늘</button>` : ''}</div>
-      <div class="cal-body"><div><div class="cal-g">${grid}</div><div class="small muted" style="padding:0 10px 10px">금색 띠 = 리그 일정 · 굵은 테두리 = 오늘 · 칸을 누르면 오른쪽(휴대폰은 아래)에 상세</div></div><div class="cal-side">${side}</div></div></div>`;
+    return `<div class="card calcard"><div class="cal-hd"><button class="sm" data-act="calMove" data-a="${ix - 1}" ${ix <= 0 ? 'disabled' : ''} aria-label="이전 달">◀</button><h2>${cur.y}년 ${cur.m}월</h2><button class="sm" data-act="calMove" data-a="${ix + 1}" ${ix >= rg.length - 1 ? 'disabled' : ''} aria-label="다음 달">▶</button><span class="sp"></span><span class="small">${faO ? 'FA 협상 기간' : S.phase === 'offseason' ? '오프시즌' : S.phase === 'post' || S.phase === 'post_done' ? '포스트시즌' : me && me.w + me.l + me.d ? `${me.rank}위 · ${me.w}승 ${me.l}패${me.d ? ' ' + me.d + '무' : ''}` : ''}</span>${td ? `<button class="sm" data-act="calToday">오늘</button>` : ''}</div>
+      ${faO ? `<div class="cal-note">오늘은 <b>${L.faDateStr(S.faMkt.day)}</b>(FA 협상 기간)입니다. 개막(${L.dateStr(0)})까지 ${L.faDaysLeft()}일 — 달력의 '오늘'은 개막 뒤부터 표시됩니다.</div>` : S.phase === 'offseason' ? `<div class="cal-note">오프시즌입니다. 지난 ${S.year} 정규시즌 일정·결과를 보여 줍니다.</div>` : ''}<div class="cal-body"><div><div class="cal-g">${grid}</div><div class="small muted" style="padding:0 10px 10px">금색 띠 = 리그 일정 · 굵은 테두리 = 오늘 · 칸을 누르면 오른쪽(휴대폰은 아래)에 상세</div></div><div class="cal-side">${side}</div></div></div>`;
   }
   function screenSchedule() {
     const S = L.S, mine = S.results.filter(r => r.home === U() || r.away === U()).slice().reverse();

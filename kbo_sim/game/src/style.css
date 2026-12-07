@@ -1292,3 +1292,5 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 }
 .cal-hd h2 { white-space: nowrap; } .cal-hd > .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 @media (max-width: 760px) { .cal-hd { gap: 6px; padding: 8px 10px; } .cal-hd h2 { font-size: 17px; } .cal-hd > .small { font-size: 11px; } }
+
+.cal-note { background: var(--gold-soft); color: var(--fg); font-size: 12.5px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
