@@ -20,9 +20,9 @@ const dom = (L, t) => L.players(t).filter(p => !p.foreign && !p.retired).sort((a
   ok(L._ttMult(y, 'Giants', []).m === 1.15 && L._ttMult(o, 'Giants', []).m === 0.8, '리빌딩: 25세 이하 +15%·31세 이상 −20%'); }
 // 4) 헐값 제안 → 인내심 소진 → 결렬·잠금, 같은 제안 반복 불가
 { const L = mk('Eagles', 6), S = L.S, ai = 'Lions', low = dom(L, 'Eagles').slice(-1)[0], star = S.players[L.ttCore(ai).find(id => !S.players[id].foreign) || L.ttCore(ai)[0]];
-  L.ttStart(ai); const others = dom(L, 'Eagles').slice(-6); let r = null, k = 0;
-  r = L.ttPropose([low.id], [dom(L, ai)[3].id], 0); ok(r.cat === 'insult' && S.tt.pat === 70, '헐값 제안 인내심 −30'); ok(L.ttPropose([low.id], [dom(L, ai)[3].id], 0).ok === false && S.tt.round === 1, '같은 제안 반복 불가');
-  while (S.tt.state === 'open' && k < 6) { L.ttPropose([others[k].id], [dom(L, ai)[3].id], 0); k++; }
+  L.ttStart(ai); const others = dom(L, 'Eagles').slice(-6); let r = null, k = 0; const tg = dom(L, ai).find((p, i) => i >= 3 && L.cbtVal(p) < 15);   // 상한(경쟁균형세)에 막히지 않는 상대 선수(원태인 재계약 뒤 삼성 4번째 가치 = 원태인 45억)
+  r = L.ttPropose([low.id], [tg.id], 0); ok(r.cat === 'insult' && S.tt.pat === 70, '헐값 제안 인내심 −30'); ok(L.ttPropose([low.id], [tg.id], 0).ok === false && S.tt.round === 1, '같은 제안 반복 불가');
+  while (S.tt.state === 'open' && k < 6) { L.ttPropose([others[k].id], [tg.id], 0); k++; }
   ok(S.tt.state === 'broke' && S.ttLock[ai] > L._negClock(), '결렬·잠금'); ok(/최근 결렬/.test(L.ttBlock(ai)), '잠금 안내'); }
 // 5) 역제안 → 수락 → 실행: 현금 정산 정확, 규칙 위반은 협상으로도 불가
 { const L = mk('Eagles', 7), S = L.S, ai = 'Giants'; L.ttStart(ai); L.ttAction('needs'); ok(S.tt.needsShown && S.tt.log.some(x => x.who === 'gm' && (/리그 중간/.test(x.text) || /급한 자리는 없/.test(x.text))), '필요 포지션 대답');

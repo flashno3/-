@@ -44,12 +44,14 @@ const young=dh.filter(p=>p.peak!==undefined&&p.age<=24);ok(young.length>20&&youn
 // 1e) 2027 FA 시장(승인 22명): 미계약 20명은 시장에서 시작, 등급 6/10/6, AI가 시즌 초에 영입
 {const LM=League.create(base,'Lions',11),SM=LM.S;
  ok(SM.faClass2027.length===22,'FA 승인 22명');const gc={A:0,B:0,C:0};SM.faClass2027.forEach(x=>gc[x.grade]++);ok(gc.A===6&&gc.B===10&&gc.C===6,'등급 인원 KBO 공시와 일치 '+JSON.stringify(gc));
- const mk=LM.faList().filter(p=>!p.foreign&&p.faInfo&&p.faInfo.grade);ok(mk.length===17,'미계약 FA 17명(구자욱 SSG 이적 계약 반영) '+mk.length);
- ok(['원태인','홍창기','박동원'].every(n=>mk.some(p=>p.ko===n))&&!mk.some(p=>p.ko==='최지훈'||p.ko==='구자욱'),'주요 FA 시장 진입(최지훈은 SSG와 4년 67억, 구자욱은 SSG와 8년 308억 계약)');{const gj=Object.values(LM.S.players).find(p=>p.ko==='구자욱'&&p.type==='B');ok(gj.team==='Landers'&&gj.contract.years===8&&gj.contract.total===308&&gj.no==='5'&&gj.noT==='Landers','구자욱 SSG 8년 308억 · No.5');const km=LM.S.players.B258;ok(km.ko==='김민준'&&km.team==='Landers'&&km.no&&km.no!=='5'&&km.virtNo&&km.noBump==='구자욱','기존 SSG 5번(김민준)은 게임 배정 번호 '+km.no);}
+ const mk=LM.faList().filter(p=>!p.foreign&&p.faInfo&&p.faInfo.grade);ok(mk.length===14,'미계약 FA 14명(구자욱 SSG 이적, 원태인·전병우·김태군 잔류 계약 반영) '+mk.length);
+ ok(['홍창기','박동원','정수빈'].every(n=>mk.some(p=>p.ko===n))&&!mk.some(p=>['최지훈','구자욱','원태인','전병우','김태군'].includes(p.ko)),'주요 FA 시장 진입(최지훈·구자욱 SSG, 원태인·전병우 삼성, 김태군 KIA 계약)');{const gj=Object.values(LM.S.players).find(p=>p.ko==='구자욱'&&p.type==='B');ok(gj.team==='Landers'&&gj.contract.years===8&&gj.contract.total===308&&gj.no==='5'&&gj.noT==='Landers','구자욱 SSG 8년 308억 · No.5');const km=LM.S.players.B258;ok(km.ko==='김민준'&&km.team==='Landers'&&km.no&&km.no!=='5'&&km.virtNo&&km.noBump==='구자욱','기존 SSG 5번(김민준)은 게임 배정 번호 '+km.no);}
  ok(['양의지','오태곤','최지훈'].every(n=>Object.values(SM.players).some(p=>p.ko===n&&p.team in SM.teams&&p.contract.total||p.ko===n&&p.team in SM.teams)),'계약 확정 3명은 소속 유지');
+ {const g=n=>Object.values(SM.players).find(p=>p.ko===n&&p.team in SM.teams&&!p.foreign);const w=g('원태인'),j=g('전병우'),k=g('김태군'),c=g('전상현');ok(w&&w.team==='Lions'&&w.contract.years===4&&w.contract.total===195&&w.contract.bonus===100&&w.contract.salary===20&&w.contract.end===2030,'원태인 삼성 4년 195억(계약금 100, 연봉 평균 20)');ok(j&&j.team==='Lions'&&j.contract.years===4&&j.contract.total===14&&j.contract.salary===1.5,'전병우 삼성 4년 14억');ok(k&&k.team==='Tigers'&&k.contract.years===3&&k.contract.total===25&&k.contract.bonus===10&&k.contract.salary===5,'김태군 KIA 3년 25억(계약금 10)');ok(c&&c.team==='Tigers'&&c.contract.years===4&&c.contract.total===56&&c.contract.salary===13&&c.contract.end===2030&&c.ct&&c.ct.nonfa,'전상현 KIA 비FA 다년 4년 56억(2027~2030)');}
  ok(mk.every(p=>LM.faEligible(p)&&!SM.teams[p.faInfo.from].ids.includes(p.id)),'자격 보유·원소속 명단에서 제외');
- // 사용자(삼성)도 협상 가능: 원태인(원소속) 재영입은 보상 없음, 외부 FA는 3명 한도
- SM.fin.teams.Lions.lastRev+=40;const wt=mk.find(p=>p.ko==='원태인');ok(LM.signFA(wt.id,3)===null&&wt.team==='Lions'&&!(SM.compLog||[]).some(c=>c.id===wt.id),'원소속 재계약은 보상 없음');
+ // 사용자도 협상 가능: 원소속 재영입은 보상 없음, 외부 FA는 3명 한도
+ {const LT=League.create(base,'Twins',11),ST=LT.S;ST.fin.teams.Twins.lastRev+=60;const hc=LT.faList().find(p=>p.ko==='홍창기');ok(hc&&LT.signFA(hc.id,3)===null&&hc.team==='Twins'&&!(ST.compLog||[]).some(c=>c.id===hc.id),'원소속 재계약은 보상 없음(LG 홍창기 — 삼성 원소속 FA는 모두 계약 완료)');}
+ SM.fin.teams.Lions.lastRev+=40;
  ok(LM.S.faMkt&&LM.S.faMkt.day===0&&LM.faDateStr(0)==='1월 1일','FA 협상은 1월 1일에 시작');LM.faAdvance(40);ok(LM.S.faMkt.day===40&&LM.S.day===0&&LM.S.phase==='preseason','FA 40일 진행(시즌은 개막 전)');const left=LM.faList().filter(p=>!p.foreign&&p.faInfo&&p.faInfo.grade).length;ok(left<20&&left>=3,'40일 후 AI가 일부 영입 '+left);
  ok((SM.faLog||[]).length>0&&(SM.compLog||[]).length>0,'계약·보상 기록');
  for(const tm of Object.keys(SM.teams)){ok(LM._faCount(tm)<=3,tm+' 외부 FA 3명 한도')}}

@@ -1,5 +1,6 @@
 /* 스카우팅 S2: 스카우트 성향(원석 감별형·기록 중시형·균형형) · 서술형 의견 · 이름을 건 추천/거품 경고와 3년 뒤 정산 */
 const fs = require('fs'), assert = require('assert'); const { League } = require(__dirname + '/src/league.js'); require(__dirname + '/src/offseason.js');
+{const _oc=League.create;League.create=function(){const L=_oc.apply(this,arguments);if(L.S.userTeam==='Lions'&&L.S.fin&&L.S.fin.teams)L.S.fin.teams.Lions.lastRev+=40;return L};}   /* 2026-12 원태인 4년 195억 재계약(연 45억 비용) 뒤 삼성 FA 여유자금이 음수 → 스카우트 고용 시험용 예산(이 테스트는 예산 규칙이 아니라 스카우팅을 본다) */
 const base = JSON.parse(fs.readFileSync(__dirname + '/src/gamedata.json')); let n = 0; const ok = (c, m) => { n++; if (!c) throw new assert.AssertionError({ message: m }); };
 const mk = seed => { const L = League.create(base, 'Lions', seed); L.faAdvance(75); L.closeFA(); return L; };
 // 1) 시장·고용

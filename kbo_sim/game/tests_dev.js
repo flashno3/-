@@ -11,6 +11,7 @@ for(const t of Object.keys(S.teams)){const cs=L.coachesOf(t);ok(['투수','타�
 ok(['Eagles','Giants','Wiz'].every(t=>L.coachesOf(t).every(c=>c.spec.length&&c.salary>0))&&L.coachMarket().length>=12&&L.coachMarket().every(c=>!c.team&&c.origin==='market'),'코치 시장');
 ok(L.coachGrade(80)==='S'&&L.coachGrade(65)==='A'&&L.coachGrade(55)==='B'&&L.coachGrade(45)==='C'&&L.coachGrade(30)==='E','등급 구간');
 // 2) 영입·해임: 정원, 예산, 비용 반영
+S.fin.teams[U].lastRev+=40;   // 2026-12 원태인 4년 195억(계약금 상각 25억/년) 재계약 뒤 삼성 FA 여유자금이 음수라 영입 시험용 예산을 준다(예산 부족 시험은 아래에서 따로)
 {const mk=L.coachMarket().sort((a,b)=>a.salary-b.salary);let h=0;while(L.coachesOf(U).length<L.coachLimit()){ok(L.hireCoach(L.coachMarket().sort((a,b)=>a.salary-b.salary)[0].id)===null,'정원까지 영입');h++}
  ok(h===L.coachLimit()-15&&/정원/.test(L.hireCoach(L.coachMarket()[0].id)),'정원이 차면 영입 불가');
  const fire=L.coachesOf(U)[0];const pay0=L.finPay(U);const dl0=L.coachPayDelta(U);ok(L.fireCoach(fire.id)===null&&L.coachesOf(U).length===L.coachLimit()-1&&Math.abs(L.coachPayDelta(U)-(dl0-fire.salary))<1e-9,'해임');ok(Math.abs(L.finPay(U)-(pay0-fire.salary))<0.11,'해임 시 비용 감소');

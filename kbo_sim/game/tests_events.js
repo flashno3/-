@@ -12,7 +12,7 @@ const mk=(seed,team)=>{const L=League.create(base,team||'Eagles',seed);L.faAdvan
  const a=[at(30),at(60),at(75)];ok(a[0]<0.95&&a[0]>0.88&&a[1]<0.82&&a[2]<0.78&&a[2]>0.64&&a[0]>a[1]&&a[1]>a[2],'요구액 하락 곡선 '+a.map(x=>x.toFixed(3)));}
 // 3) 이사회 설득: 예산 초과 영입, 성공 시 예산 확대·신뢰도 하락, 실패 시 신뢰도 하락, 횟수·간격 제한
 {let succ=0,fail=0,seen=false;
- for(const seed of [2,3,4,5,6,7,8,9]){const L=League.create(base,'Lions',seed),S=L.S,t=S.userTeam,f=S.fin.teams[t];const p=L.faList().filter(x=>x.faInfo&&x.faInfo.grade&&x.faInfo.from!==t).sort((a,b)=>L.faMV(b)-L.faMV(a))[0];const off=L.faDefaultOffer(p,t);
+ for(const seed of [2,3,4,5,6,7,8,9]){const L=League.create(base,'Lions',seed),S=L.S,t=S.userTeam,f=S.fin.teams[t];f.boardExtra=(f.boardExtra||0)+45;   /* 원태인 재계약(연봉 20 + 계약금 상각 25 = 연 45억) 전 예산 상태로 되돌려 설득 확률 구간을 시험 */const p=L.faList().filter(x=>x.faInfo&&x.faInfo.grade&&x.faInfo.from!==t).sort((a,b)=>L.faMV(b)-L.faMV(a))[0];const off=L.faDefaultOffer(p,t);
   const sg=L.signFA(p.id,off);if(typeof sg==='string'&&sg.startsWith('예산 부족')){seen=true;const o=L.boardOdds(p.id,off);ok(o.need>0&&o.prob>=0.05&&o.prob<=0.9,'설득 확률 '+JSON.stringify(o));
    const tr=f.trust,room0=L.finBudget(t);const r=L.persuadeBoard(p.id,off);ok(r.ok,'설득 처리 '+r.msg);
    if(r.success){succ++;ok(p.team===t&&f.trust<tr&&L.finBudget(t)>room0,'성공: 영입·신뢰도 하락·예산 확대');}else{fail++;ok(p.team==='FA'&&f.trust<tr,'실패: 신뢰도 하락');const r2=L.persuadeBoard(p.id,off);ok(!r2.ok&&/뒤에/.test(r2.msg),'7일 간격 제한')}}}

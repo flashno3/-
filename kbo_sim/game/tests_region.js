@@ -27,11 +27,12 @@ const REGS = ['seoul', 'gg', 'cc', 'dg', 'bs', 'hn'];
   ok(L.regionSweepOk('seoul') !== null, '맡은 스카우트 없는 권역은 집중 방문 불가'); }
 { // 2. 시즌 진행: 맡긴 권역만 발견, 드래프트에서 AI는 아는 후보만 · 나는 찾은 후보만
   const L = mk(22, ['seoul', 'hn', 'dg']), S = L.S, Y = S.year; const fam0 = L.regionFam('dg'); ok(Math.abs(fam0 - 0.15) < 1e-9, '연고 권역(삼성=대구·경북) 기본 파악도 15%');
+  const seen = []; { const o = L._scoutNews.bind(L); L._scoutNews = t => { if (/공개 명단에 없는/.test(t)) seen.push(S.day); return o(t); }; }   // 소식 목록은 최근 120건만 남아 시즌 초 발견 소식이 밀려날 수 있어 발생 시점에 기록
   const cash0 = S.fin.teams[S.userTeam].evCost || 0; L.advance(30, false); ok(L.regionSweep('hn') === null && Math.abs((S.fin.teams[S.userTeam].evCost || 0) - cash0 - 0.3) < 1e-6, '집중 방문 0.3억'); ok(L.regionSweep('hn') !== null, '주 1회');
   const r = L.advance(300, false); ok(r.status === 'draft', '드래프트 날'); const found = Object.keys(S.scFound || {}).map(id => S.players[id]);
   ok(found.length >= 3, '맡긴 권역 후보 발견 ' + found.length); ok(found.every(p => ['seoul', 'hn', 'dg'].includes(p.pro.reg)), '맡긴 권역에서만 발견');
   ok(found.every(p => p.sc && p.sc.by && Object.keys(p.sc.by).length), '발견 즉시 첫 관찰'); ok(['seoul', 'hn', 'dg'].every(R => L.regionFam(R) > 0.5) && L.regionFam('bs') === 0, '파악도: 맡긴 권역만 오름 ' + ['seoul', 'hn', 'dg', 'bs'].map(R => L.regionFam(R).toFixed(2)).join('/'));
-  ok(S.news.some(x => /공개 명단에 없는/.test(x.text)), '발견 소식');
+  ok(seen.length >= 1, '발견 소식 ' + seen.length + '건');
   const b = L.regionBoard(); ok(b.rows.find(x => x.k === 'bs').found === 0 && b.rows.reduce((a, x) => a + x.found, 0) === found.filter(p => p.team === 'DRAFT').length, '화면 = 찾은 후보만');
   // 관찰 범위: 권역 스카우트의 관찰은 모두 자기 권역 고교
   for (const p of L.prospectList().concat(L.prospectList2())) for (const id of Object.keys((p.sc && p.sc.by) || {})) { const sc = S.scouts.find(s => s.id === id); if (sc && sc.reg) ok(!p.pro.univ && L.regionOf(p) === sc.reg, '권역 밖 관찰 없음'); }

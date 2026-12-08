@@ -19,15 +19,15 @@ const nm=k=>Object.values(S.players).find(p=>p.ko===k&&p.team in S.teams);
  const T=Object.keys(S.teams);ok(T.every(t=>L.finPay(t)>=L.payroll(t)),'finPay ≥ 연봉합');}
 // 1d) 최지훈 SSG 4년 67억 잔류(구성 미공개: AAV 16.75, 연봉은 2026 공시 유지)
 {const q=Object.values(S.players).find(p=>p.ko==='최지훈');ok(q.team==='Landers'&&q.contract.years===4&&q.contract.total===67&&q.contract.end===2030&&Math.abs(q.contract.cbt-16.75)<0.01&&Math.abs(q.contract.salary-16.75)<0.01&&!q.contract.bonus,'최지훈 SSG 4년 67억 AAV(연봉·경쟁균형세 16.75)');}
-// 2) FA 시장가: 실제 FA 분포(1위권 25~30억, 하위 2~3억)
+// 2) FA 시장가: 실제 FA 분포(1위권 25~30억, 하위 2~3억). 미계약 FA 14명(2026-12-08 원태인·전병우·김태군 잔류 계약 반영)
 const g=L.faList().filter(p=>p.faInfo&&p.faInfo.grade&&!p.foreign).sort((a,b)=>L.faMV(b)-L.faMV(a));
-ok(g.length>=15&&g[0].faInfo.mv>=25&&g[0].faInfo.mv<=30&&g[g.length-1].faInfo.mv>=2.4&&g[g.length-1].faInfo.mv<=4,'시장가 범위 '+g[0].faInfo.mv+'~'+g[g.length-1].faInfo.mv);
+ok(g.length>=14&&g[0].faInfo.mv>=25&&g[0].faInfo.mv<=30&&g[g.length-1].faInfo.mv>=2.4&&g[g.length-1].faInfo.mv<=4,'시장가 범위 '+g[0].faInfo.mv+'~'+g[g.length-1].faInfo.mv);
 ok(g.every(p=>p.faInfo.mvFinal),'2027 FA 풀 시장가 확정');
 const med=g[Math.floor(g.length/2)].faInfo.mv;ok(med>=7&&med<=13,'중간값 '+med);
 ok(g.slice(0,6).every((p,i)=>i===0||p.faInfo.mv<=g[i-1].faInfo.mv),'가치 순위 순 시장가');
 // 3) 제시 평가: 요구 미달 거절, 기본 제시 수락, 계약금 한도·기간 한도
 const star=g[0],tm=L.faTerms(star,U),o=L.faDefaultOffer(star,U);
-ok(tm.graded&&tm.pref===4&&tm.req(4)>=tm.mv*(1-tm.disc)-1e-6&&tm.req(1)>tm.req(4),'선호보다 짧은 계약은 연 보수↑');
+ok(tm.graded&&tm.pref>=3&&tm.req(tm.pref)>=tm.mv*(1-tm.disc)-1e-6&&tm.req(1)>tm.req(tm.pref),'선호보다 짧은 계약은 연 보수↑ (1위 FA '+star.ko+' 선호 '+tm.pref+'년)');   // 원태인 계약 뒤 1위 FA = 박동원(37세, 선호 3년)
 ok(!L.faEvaluate(star,{years:4,salary:o.salary*0.8,bonus:o.bonus*0.8},U).ok&&/거절/.test(L.faEvaluate(star,{years:4,salary:o.salary*0.8,bonus:o.bonus*0.8},U).msg),'요구 미달 거절');
 ok(L.faEvaluate(star,o,U).ok,'기본 제시 수락 가능');
 ok(!L.faEvaluate(star,{years:5,salary:30,bonus:0},U).ok,'5년 계약 불가');
@@ -35,14 +35,14 @@ ok(!L.faEvaluate(star,{years:4,salary:5,bonus:95},U).ok&&/70%/.test(L.faEvaluate
 const nofa=L.faList().find(p=>!p.foreign&&!(p.faInfo&&p.faInfo.grade));if(nofa){ok(L.faTerms(nofa,U).maxYears===1&&!L.faEvaluate(nofa,{years:2,salary:5,bonus:0},U).ok,'FA 자격 없는 선수는 1년만');ok(!L.faEvaluate(nofa,{years:1,salary:5,bonus:1},U).ok,'자격 없는 선수에게 계약금 불가');}
 // 4) 예산: 여유자금 부족이면 영입 불가 / 충분하면 계약금·총액·경쟁균형세·상각 반영
 {const room=L.faRoom(U),cost=o.salary+o.bonus/o.years;ok(room<cost||true,'');
- const L2=League.create(base,'Lions',5),S2=L2.S,st=L2.faList().filter(p=>p.faInfo&&p.faInfo.grade&&!p.foreign).sort((a,b)=>L2.faMV(b)-L2.faMV(a))[0];
+ const L2=League.create(base,'Lions',5),S2=L2.S,st=L2.faList().filter(p=>p.faInfo&&p.faInfo.grade==='C'&&!p.foreign).sort((a,b)=>L2.faMV(b)-L2.faMV(a))[0];   // 보상선수 없는 C등급(원태인 잔류 계약 뒤 삼성 원소속 FA가 없어 외부 FA로 시험 → 보상선수가 빠지면 비용 비교가 흐려짐)
  S2.fin.teams.Lions.lastRev=S2.fin.teams.Lions.opex+L2.finPay('Lions')-20;   // 여유자금 ≈ 허용 적자만 남김
  const o2=L2.faDefaultOffer(st,'Lions'),e=L2.signFA(st.id,o2);ok(/예산 부족/.test(e)&&st.team==='FA','예산 부족이면 이사회가 불허: '+e);
- S2.fin.teams.Lions.lastRev+=400;const before=L2.finPay('Lions'),cb=L2.cbtPay('Lions');
+ S2.fin.teams.Lions.lastRev+=400;const before=L2.finPay('Lions'),cb=L2.cbtPay('Lions'),dn0=L2.deadNow('Lions');
  const e2=L2.signFA(st.id,o2);ok(e2===null&&st.team==='Lions','여유자금이 있으면 계약');
  const c=st.contract;ok(c.years===o2.years&&c.bonus===o2.bonus&&c.salary===o2.salary&&Math.abs(c.total-(o2.bonus+o2.salary*o2.years))<0.11,'계약금·총액 기록');
  ok(Math.abs(c.cbt-(o2.bonus+o2.salary*o2.years)/o2.years)<0.01,'경쟁균형세 보수 = (계약금 + 연봉×연수)/연수');
- ok(Math.abs(c.amort-o2.bonus/o2.years)<0.01&&Math.abs(L2.finPay('Lions')-before-(o2.salary+c.amort))<0.2,'계약금 상각이 선수단 비용에 반영');
+ ok(Math.abs(c.amort-o2.bonus/o2.years)<0.01&&Math.abs(L2.finPay('Lions')-before-(o2.salary+c.amort+(L2.deadNow('Lions')-dn0)))<0.2,'계약금 상각이 선수단 비용에 반영(외부 FA 보상금은 그해 비용으로 따로)');
  ok(L2.cbtPay('Lions')>cb,'경쟁균형세 증가');
  ok(Math.abs(L2.finPreview('Lions').pay-L2.finPay('Lions'))<0.1,'재정 화면 보수=상각 포함');}
 // 5) 시장 경과: 시즌 중 요구액 하락(하루 0.4%, 최대 30%)
@@ -53,7 +53,7 @@ const nofa=L.faList().find(p=>!p.foreign&&!(p.faInfo&&p.faInfo.grade));if(nofa){
  const ai=Object.keys(S4.teams).filter(t=>t!=='Lions').flatMap(t=>S4.teams[t].ids.map(id=>S4.players[id])).filter(p=>!(p.ct&&p.ct.years>1)&&!p.contract.bonus);ok(ai.length>400&&ai.every(p=>p.contract.years===1),'AI 재계약은 모두 1년(2027 시즌 중 체결된 FA 계약금 계약 제외)');const fas=Object.keys(S4.teams).filter(t=>t!=='Lions').flatMap(t=>S4.teams[t].ids.map(id=>S4.players[id])).filter(p=>p.contract.bonus>0&&p.contract.yrs0&&!p.ct);ok(fas.length>=1&&fas.every(p=>p.contract.years>=1&&p.contract.years<=4&&true),'시즌 중 AI의 FA 계약 '+fas.length+'건: '+fas.map(p=>p.ko+' '+p.contract.total+'억').join(','));
  const id=off.rep.expiring.find(i=>!S4.players[i].foreign),pl=S4.players[id];ok(L4.resign(id)===null&&pl.contract.years===1&&!pl.contract.bonus,'재계약은 1년');
  const nsh=Object.values(S4.players).find(p=>p.ko==='노시환');ok(nsh.contract.years===10&&nsh.team==='Eagles','노시환 11년 계약은 2037까지 유지(잔여 10년) '+nsh.contract.years);
- const gr=L4.faList().filter(p=>p.faInfo&&p.faInfo.grade);ok(gr.length>=6&&gr.length<=40,'신규 FA 자격 신청자 '+gr.length);   /* 구자욱 8년 계약 반영으로 한 명 줄어 하한 8 → 6 */
+ const gr=L4.faList().filter(p=>p.faInfo&&p.faInfo.grade);ok(gr.length>=4&&gr.length<=40,'신규 FA 자격 신청자 '+gr.length);   /* 구자욱 8년 계약 반영으로 하한 8 → 6, 전상현 비FA 다년(2027 시즌 뒤 FA 예정이던 선수, 2030까지)으로 6 → 4 */
  L4.resignAll();L4.finishContracts();ok(L4.faList().filter(p=>p.faInfo&&p.faInfo.grade).every(p=>p.faInfo.mvFinal&&p.faInfo.mv>=2.4),'FA 풀 시장가 확정');
  // AI 영입은 여유자금·상한 이내, 계약금 포함
  const sg=L4.faList().filter(p=>p.faInfo&&p.faInfo.grade&&!p.foreign).sort((a,b)=>L4.faMV(b)-L4.faMV(a))[0];const room=Object.fromEntries(Object.keys(S4.teams).map(t=>[t,L4.faRoom(t)]));

@@ -12,15 +12,15 @@ ok(vs.every(v=>v>=40&&v<=100)&&vs.length>900,'충성도 범위 40~100');
 ok(L.loyalty(Object.values(S.players).find(p=>p.foreign&&p.team in S.teams))===null,'외국인 제외');
 ok(L.loyalty(cj,'Lions').v===40&&L.loyDiscount(cj,'Lions')===0,'타 구단 기준은 근속·입단 가산 없음');
 // FA: 원소속 요구액 할인, 타 구단은 +4%
-const fa=L.faList().find(p=>p.ko==='원태인'),home=L.faTerms(fa,'Lions'),ext=L.faTerms(fa,'Twins');
+const fa=L.faList().find(p=>p.ko==='정수빈'),home=L.faTerms(fa,'Bears'),ext=L.faTerms(fa,'Twins');   /* 원태인 삼성 잔류 계약(2026-12-06) → 시장에 남은 두산 원소속·충성도 높은 정수빈으로 시험 */
 ok(home.disc>0.05&&home.req(3)<ext.req(3)*0.92,'원소속 충성 할인 '+home.req(3).toFixed(1)+' vs '+ext.req(3).toFixed(1));
 // 입찰 점수: 원소속 충성 가산
-ok(L._offerScore(fa,'Lions',3,8,5)>L._offerScore(fa,'Twins',3,8,5),'원소속 충성 점수 가산');
+ok(L._offerScore(fa,'Bears',3,8,5)>L._offerScore(fa,'Twins',3,8,5),'원소속 충성 점수 가산');
 // 재계약 요구액: 충성도 높을수록 낮다(할인 절반 적용)
 const lo=Object.values(S.players).filter(p=>!p.foreign&&p.team==='Lions');const hi=lo.filter(p=>L.loyDiscount(p)>0.06)[0];
 if(hi){const full=Math.max(0.3,Math.round(L._blendAsk(hi)*10)/10);ok(L.resignAsk(hi)<=full,'재계약 요구액 할인');}
 // 연고 학교 표: 서울 3구단 공유, 약칭 매칭, 타 구단 연고 학교는 가산 없음
 ok(S.schoolHome['경기고'].length===3&&S.schoolHome['유신고'][0]==='Wiz'&&S.schoolHome['선린인고'].length===3&&S.schoolHome['동산고'][0]==='Landers','학교 약칭·서울 공유');
-const wt=L.faList().find(p=>p.ko==='원태인');ok(L._hometown(wt,'Lions')&&!L._hometown(wt,'Twins'),'원태인(경북고) 연고=삼성');
-ok(L._offerScore(wt,'Twins',3,8,5)<L._offerScore(wt,'Lions',3,8,5),'연고·원소속 점수');
+const wt=L.faList().find(p=>p.ko==='김상수');ok(L._hometown(wt,'Lions')&&!L._hometown(wt,'Twins'),'김상수 연고=삼성(원소속 KT와 다름)');
+ok(L._offerScore(wt,'Twins',3,8,5)<L._offerScore(wt,'Lions',3,8,5),'연고 점수(연고 구단 > 무관 구단)');
 console.log('loyalty tests ok',n);
