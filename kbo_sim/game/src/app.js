@@ -934,7 +934,7 @@
   /* 예산 약정·집행 평가·자체 수입 비중·추가 지원 요청(투자 심화 1-a) */
   function budgetCard() {
     if (!L.budgetPlan) return ''; const S = L.S, b = L.budgetPlan(), K = L.budgetTerms(), f1 = x => (Math.round(x * 10) / 10).toFixed(1), pc = x => (x * 100).toFixed(1) + '%', f = S.fin.teams[U()];
-    const askErr = L.supportAskCheck(), amt = ui.askAmt || Math.max(1, Math.round(b.env * 0.02)), od = L.supportOdds(amt), hist = (f.askHist || []).slice(-3).reverse(), am = L.autonomyMult();
+    const askErr = L.supportAskCheck(), cs0 = L.supportContractShort(), amt = ui.askAmt || (cs0 > 0 ? Math.ceil(cs0) : Math.max(1, Math.round(b.env * 0.02))), od = L.supportOdds(amt), hist = (f.askHist || []).slice(-3).reverse(), am = L.autonomyMult();
     return `<div class="card"><div class="row"><h2 style="margin:0">예산 약정과 집행</h2><span class="sp"></span><span class="chip ${b.ok ? 'in' : 'warn'}">${b.ok ? '약정 안' : '약정 초과 예상'}</span></div>
       <div class="tablewrap" style="margin-top:6px"><table><tbody>
         <tr><td class="l">자체 수입(입장·중계 분배·MD 등·행사)</td><td>${f1(b.self)}억</td></tr>
@@ -946,7 +946,7 @@
       <div class="small" style="margin-top:6px">자체 수입 비중 <b>${pc(b.ratio)}</b> <span class="muted">(시작 ${pc(b.ratio0)} · 지난 시즌 ${pc(b.ratioPrev)})</span> · 투자 재량 예산 배수 <b>×${am.toFixed(2)}</b></div>
       <div class="small muted">시즌 종료 재정 평가: 약정 안 +${K.inside} · 초과 ${K.over} · 자체 수입 비중이 전년보다 ${Math.round(K.selfStep * 100)}%p 이상 오르면 +${K.selfUp}. 손익의 흑자·적자 여부는 평가하지 않습니다.</div>
       <div style="margin-top:8px"><b class="small">추가 지원 요청</b> <span class="small muted">(연 1회 · 오프시즌·개막 전)</span>
-        ${askErr ? `<div class="small muted">${esc(askErr)}</div>` : `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px"><label class="small">요청액 <input type="number" min="1" max="${od.max}" step="1" value="${amt}" data-sel="askamt" style="width:70px">억</label><span class="small">승인 확률 <b>${Math.round(od.p * 100)}%</b></span><button class="sm" data-act="supportAsk">요청</button></div><div class="small muted">${od.why.map(esc).join(' · ')} · 최대 ${od.max}억</div>`}
+        ${askErr ? `<div class="small muted">${esc(askErr)}</div>` : `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px"><label class="small">요청액 <input type="number" min="1" max="${od.max}" step="1" value="${amt}" data-sel="askamt" style="width:70px">억</label><span class="small">승인 확률 <b>${Math.round(od.p * 100)}%</b></span><button class="sm" data-act="supportAsk">요청</button></div>${od.contractShort > 0 ? `<div class="small">이사회가 이미 승인한 계약 때문에 FA 여유자금이 <b>${od.contractShort}억</b> 부족합니다 — 이 금액까지는 승인 확률이 더 높습니다.</div>` : ''}<div class="small muted">${od.why.map(esc).join(' · ')} · 최대 ${od.max}억</div>`}
         ${hist.length ? `<div class="small" style="margin-top:4px">${hist.map(h => `${h.y} · ${h.amt}억 ${h.ok ? '<span class="pos">승인</span>' : '<span class="neg">거절</span>'}(${h.p}%)`).join(' · ')}</div>` : ''}</div>
       ${moreTip('왜 손익이 아닌 예산 집행인가: KBO 구단의 영업손익은 모기업·계열사 광고·후원 매출 규모에 따라 0 근처로 맞춰지는 구조라 경영 성과 지표로 보기 어렵습니다. 그 이유로 흔히 세무·회계 정책이 거론되지만 구단별로 공식 확인된 사실이 아니라 게임 규칙의 근거로 쓰지 않습니다(해석). 사실로 쓰는 값: 2025 감사보고서의 매출과 특수관계자(모기업·계열사) 매출 비중. 모기업 지원 의지는 데이터로 알 수 없으므로 구단별 차이를 두지 않고, 추가 지원 승인 확률은 게임 안 상태(성적·관중 추세·예산 초과 이력·리빌딩 계약·요청 규모)로만 계산합니다. 자체 수입 비중이 오르면(수익화) 이사회가 투자 재량 예산을 넓혀 줍니다(배수 = 1 + 3 × 시작 대비 변화, 0.7~1.5). 수치는 모두 ⚠ 게임 설정.')}</div>`;
   }
@@ -3542,7 +3542,7 @@
     go(a) { ui.navSheet = false; if (a === 'farm') { ui.rf.f = 'res'; ui.rmore = {}; a = 'roster'; } else if (a === 'roster' && ui.rf && ui.rf.f === 'res') { ui.rf.f = 'act'; } ui.sel = null; ui.last = ui.last || {}; const gg = GROUPS.find(x => x[2].includes(a)); if (gg) ui.last[gg[0]] = a; ui.screen = a; ui.modal = null; render(); window.scrollTo(0, 0); },
     reelGo(a) { const w = document.querySelector('.reelw'); if (w) w.scrollBy({ left: (+a) * w.clientWidth * 0.9, behavior: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
     gmToggle(a) { L.setGm(a, !L.gmOn(a)); autosave(); render(); },
-    supportAsk() { const a = +(ui.askAmt || 0) || Math.max(1, Math.round(L.budgetPlan().env * 0.02)); const r = L.supportAsk(a); toast(r.msg); autosave(); render(); },
+    supportAsk() { const cs = L.supportContractShort(), a = +(ui.askAmt || 0) || (cs > 0 ? Math.ceil(cs) : Math.max(1, Math.round(L.budgetPlan().env * 0.02))); const r = L.supportAsk(a); toast(r.msg); autosave(); render(); },
     eraToggle() { L.setEraOn(!L.era().on); autosave(); render(); },
     rbSign(a) { const e = L.signRebuild(+a); if (e) return toast(e); toast(`${a}년 리빌딩 계약을 맺었습니다.`); autosave(); render(); },
     rbEnd() { if (!ui.rbEndAsk) { ui.rbEndAsk = true; render(); return toast('한 번 더 누르면 계약을 중도 종료합니다(이사회 신뢰도 −3).'); } ui.rbEndAsk = false; const e = L.endRebuild(); if (e) return toast(e); autosave(); render(); },
