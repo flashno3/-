@@ -853,7 +853,8 @@ def load_foreign27():
     out=[]
     for r in csv.DictReader(open(f,encoding='utf-8-sig')):
         out.append(dict(team=TMF[r['팀']],name=r['선수명'],aq=r['구분']=='AQ',type='P' if r['포지션']=='투수' else 'B',status=r['상태'],total=int(r['총액_달러']) if r['총액_달러'] else None,
-                        bonus=int(r['계약금_달러']) if r['계약금_달러'] else None,opt=int(r['옵션_달러']) if r['옵션_달러'] else None,term=r['기간'],date=r['확정일']))
+                        bonus=int(r['계약금_달러']) if r['계약금_달러'] else None,opt=int(r['옵션_달러']) if r['옵션_달러'] else None,term=r['기간'],date=r['확정일'],
+                        age=int(r['나이_보도']) if r.get('나이_보도') else None,throws={'좌':'L','우':'R'}.get(r.get('투_보도') or '')))   # 나이·투(보도 기준): KBO 조회 값이 없는 신규 외국인에게만 씀
     return out
 FOREIGN27=load_foreign27()
 # 2027 신인·외국인의 등번호·생년월일·체격(KBO 공식 선수 조회, game/data/kbo_lookup_2027.csv): 구단·포지션·출생연도까지 맞은 선수만. 없는 값은 비워 둔다(게임은 '미정' 표시)
