@@ -760,17 +760,18 @@
     playDay(live) {
       this.S.base = null;   // 하루가 지나면 변경이 확정된 것으로 본다
       const S = this.S; if (S.day >= S.schedule.length) return { status: 'seasonEnd' };
-      S.phase = 'regular'; this._applyActiveMax(); const E = this.engine(), rd = S.schedule[S.day], d = S.day, others = [];
+      S.phase = 'regular'; this._applyActiveMax(); const E = this.engine(), rd = S.schedule[S.day], d = S.day, others = [], aiUse = [];
       let ug = null;
       rd.forEach((g, i) => {
         if (g[0] === S.userTeam || g[1] === S.userTeam) { ug = { g, i }; return; }
-        const r = rngFor(S.seed, S.year, d, i), [rh, ra, info] = E.game(g[0], g[1], 1 + d, 1 + d, r, E.newStats(), null);
+        const oh = this._aiStaff(g[0], d, E, true), oa = this._aiStaff(g[1], d, E, true), r = rngFor(S.seed, S.year, d, i), [rh, ra, info] = E.game(g[0], g[1], 1 + d, 1 + d, r, E.newStats(), { spH: oh.sp, spA: oa.sp, fatH: oh.fat, fatA: oa.fat });
+        aiUse.push([oh, info.box]); aiUse.push([oa, info.box]);
         others.push({ home: g[0], away: g[1], rh, ra, spH: info.spH, spA: info.spA, inns: info.inns, dec: info.dec, box: info.box });
       });
       this.mergeTracking();
       for (const o of others) this.commit(o.home, o.away, o.rh, o.ra, { spH: o.spH, spA: o.spA });
       if (this._reviewDay) try { this._reviewDay(others, d); } catch (e) { /* 기사 실패는 진행에 영향 없음 */ }
-      this._applyActiveMax(); this._decayFatigue(); this._tickService(); if (this._injuryDay) this._injuryDay(d); if (this._arcDay) this._arcDay(d); if (this._allStarDay) this._allStarDay(d); if (this._aiTradeDay) this._aiTradeDay(d); if (this._unrestDay) this._unrestDay(d); if (this._growDay) this._growDay(d); if (this._clinchDay) this._clinchDay(d); if (this._pressConDay) this._pressConDay(d); if (this._milDay) this._milDay(d); if (this._intlDay) this._intlDay(d); if (this._decDayAll) this._decDayAll(d); if (this._lgNewsDay) this._lgNewsDay(d); if (this._eventDay) this._eventDay(d); if (this._finSnapDay) this._finSnapDay(d); if (this._trainDay) this._trainDay(); if (this._scoutDay) this._scoutDay(); if (this._milestoneDay) this._milestoneDay(); this.playFutures(d); this.returnMilitary(this.milYM(d));
+      this._applyActiveMax(); this._decayFatigue(); for (const [o, box] of aiUse) this._aiAfter(o, d, box && box.pit); this._tickService(); if (this._injuryDay) this._injuryDay(d); if (this._arcDay) this._arcDay(d); if (this._allStarDay) this._allStarDay(d); if (this._aiTradeDay) this._aiTradeDay(d); if (this._unrestDay) this._unrestDay(d); if (this._growDay) this._growDay(d); if (this._clinchDay) this._clinchDay(d); if (this._pressConDay) this._pressConDay(d); if (this._milDay) this._milDay(d); if (this._intlDay) this._intlDay(d); if (this._decDayAll) this._decDayAll(d); if (this._lgNewsDay) this._lgNewsDay(d); if (this._eventDay) this._eventDay(d); if (this._finSnapDay) this._finSnapDay(d); if (this._trainDay) this._trainDay(); if (this._scoutDay) this._scoutDay(); if (this._milestoneDay) this._milestoneDay(); this.playFutures(d); this.returnMilitary(this.milYM(d));
       if (!ug) { S.day++; return { status: 'ok', day: d }; }
       if (live) { S.pendingDay = d; return { status: 'userGame', day: d, game: ug.g, idx: ug.i }; }
       const L = this.startUserGame(ug.g, ug.i);
@@ -791,7 +792,27 @@
     /* ------------------------------------------------------------ 내 경기 */
     _fatigueOk(p) { return (p.fat || 0) < 35; }
     /* 피로 회복: 구원은 하루 8(1이닝 20 → 약 2.5일), 선발은 하루 20(한 경기 최대 약 95 → 5일 로테이션 안에 전부 회복). 선발의 회복이 8이면 등판마다 피로가 쌓여 계속 지쳐 보였다. 피로는 0~100 */
-    _decayFatigue() { for (const p of this.players(this.S.userTeam)) if (p.type === 'P') p.fat = Math.max(0, Math.min(100, p.fat || 0) - (p.role === 'SP' ? 20 : 8) * (this._trainRec ? this._trainRec(p) : 1)); }
+    _decayFatigue() { const U = this.S.userTeam; for (const t of TEAMS) for (const p of this.players(t)) if (p.type === 'P' && (p.fat || t === U)) p.fat = Math.max(0, Math.min(100, p.fat || 0) - (p.role === 'SP' ? 20 : 8) * (t === U && this._trainRec ? this._trainRec(p) : 1)); }
+    /* 상대(AI) 구단 투수 운용 — 내 팀과 같은 규칙: 선발은 로테이션 순서대로 4일 이상 쉰 투수(모두 덜 쉬었으면 가장 오래 쉰 투수),
+       구원은 피로 35 이상이면 등판 후보에서 제외(엔진 StaffState). 피로 누적·회복 수치도 내 팀과 같다(1이닝 = 20, 하루 회복 구원 8·선발 20).
+       ⚠ 단순화: AI 구원 선택 자체는 기존처럼 구원 이닝 비중 가중 무작위(마무리·필승조 같은 역할 운용은 없음) */
+    _aiRotPick(t, d) {
+      const S = this.S, set = S.teams[t].set, ok = id => { const p = S.players[id]; return p && p.team === t && p.active && !this.isInj(p); };
+      if (!set.rotation || set.rotation.length < 5 || !set.rotation.every(ok)) this.repairSettings(t);
+      const rot = set.rotation || [], n = rot.length; if (!n) return null; const rest = id => d - (S.players[id].lastStart === undefined ? -99 : S.players[id].lastStart);
+      let ri = (set.rotIdx || 0) % n; for (let k = 0; k < n; k++, ri = (ri + 1) % n) if (rest(rot[ri]) >= 4) return { id: rot[ri], ri };
+      let b = 0; for (let k = 1; k < n; k++) if (rest(rot[k]) > rest(rot[b])) b = k; return { id: rot[b], ri: b };
+    }
+    _aiStaff(t, d, E, preDecay) {   // preDecay: 하루 회복(_decayFatigue) 전에 치르는 AI끼리 경기 — 내 경기처럼 '그날 회복이 반영된 피로'로 판단
+      const S = this.S, pk = this._aiRotPick(t, d), sp = pk && E.pitById[pk.id] && E.pitById[pk.id].team === t ? E.pitById[pk.id] : null, fat = new Map();
+      for (const p of this.pitchers(t, true)) { const f = preDecay ? Math.max(0, (p.fat || 0) - (p.role === 'SP' ? 20 : 8)) : (p.fat || 0); if (f) fat.set(p.id, f); }
+      return { t, sp, ri: pk ? pk.ri : null, fat };
+    }
+    _aiAfter(o, d, pit) {   // AI 경기 뒤: 선발 기록·로테이션 다음 순번·투수 피로(내 팀 finishUserGame 과 같은 식)
+      const S = this.S, set = S.teams[o.t].set;
+      if (o.sp) { const p = S.players[o.sp.id]; if (p) p.lastStart = d; if (o.ri !== null && set.rotation && set.rotation.length) set.rotIdx = (o.ri + 1) % set.rotation.length; }
+      for (const id in pit || {}) { const p = S.players[id], c = pit[id]; if (p && p.team === o.t && c && c.outs > 0) p.fat = Math.min(100, (p.fat || 0) + 5 + 5 * c.outs); }
+    }
     /* 내 경기 준비: 결장 선수, 선발 투수, 라인업 */
     prepareUserGame(g, idx) {
       const S = this.S, t = S.userTeam, set = S.teams[t].set, d = S.day, r = rngFor(S.seed, S.year, d, 4000 + idx);
@@ -817,10 +838,10 @@
       const prep = this.prepareUserGame(g, idx), r = rngFor(S.seed, S.year, S.day, idx), d = S.day, opp = userSide === 'home' ? away : home;
       let ul = E.makeLineup(prep.spec); const ol = E.lineup(opp, 1 + d, r, false);
       const userStaff = new E.StaffState(this.pitchers(t, true).map(p => E.pitById[p.id]), r, E.pitById[prep.sp.id]);
-      const oppStaff = new E.StaffState(E.staff(opp, 1 + d), r, null);
+      const oa = this._aiStaff(opp, d, E), oppStaff = new E.StaffState(E.staff(opp, 1 + d), r, oa.sp, oa.fat);
       { const pr = S.presets; if (!prep.override && pr && pr.on && oppStaff.sp) { const hd = oppStaff.sp.hand === 'L' ? 'L' : 'R', pl = pr[hd]; if (this._presetOk(pl)) { prep.spec = pl.map(x => ({ ...x })); ul = E.makeLineup(prep.spec); prep.presetUsed = hd === 'L' ? '좌투 상대' : '우투 상대'; } } }   // 상대 선발 손에 맞춘 프리셋 라인업
       const lineups = {}, staff = {}, penal = {}; lineups[userSide] = ul; lineups[oppSide] = { L: ol[0], assign: ol[1] }; staff[userSide] = userStaff; staff[oppSide] = oppStaff; penal[userSide] = true;
-      const ctx = { auto: true, userSide, league: this, prep, g, idx };
+      const ctx = { auto: true, userSide, league: this, prep, g, idx, oppAi: oa };
       const live = new E.LiveGame({ home, away, lineups, staff, rng: r, maxInn: 11, penal, fatigue: true, hook: { [userSide]: (game, ss) => { ss.o += 3; } } });
       live.pre = { [userSide]: (game, ss) => { this._fixDefense(game, userSide, ctx); this._autoBullpen(game, ss, userSide, ctx); } };
       if (this._applyMgrStyle) this._applyMgrStyle(live, oppSide, opp);   // 상대 감독 성향 → 상대 팀 기본 작전(drama.js)
@@ -1000,6 +1021,7 @@
       // 투수 피로·선발 기록
       const tr = E.tracking().pit, trB = E.tracking().bat || {};   // 이 경기 기록(리캡용)
       for (const p of this.pitchers(t)) { const c = tr[p.id]; if (c && c.outs > 0) p.fat = Math.min(100, (p.fat || 0) + 5 + 5 * c.outs); }   // 1이닝(3아웃) = 20, 3일 연투하면 휴식 필요
+      if (ctx.oppAi) { const o = ctx.oppAi, used = live.staff[ctx.userSide === 'home' ? 'away' : 'home'].sp; if (used && (!o.sp || used.id !== o.sp.id)) { o.sp = used; o.ri = null; } this._aiAfter(o, d, tr); }   // 상대 선발·구원도 같은 규칙으로
       for (const x of ctx.prep.spec) { const q = S.players[x.id]; if (q) this.learnPosition(q, x.pos); }
       const sp = ctx.prep.sp; sp.lastStart = d; const set = S.teams[t].set; set.rotIdx = (ctx.prep.rotIdx + 1) % set.rotation.length;
       this.mergeTracking();

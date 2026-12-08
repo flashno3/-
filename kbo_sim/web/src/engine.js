@@ -236,8 +236,10 @@
     }
 
     class StaffState {
-      constructor(S, rng, sp) {
-        const st = S.filter(p => p.GS > 0); let rel = S.filter(p => p.relief_ip > 1); this.rel = rel.length ? rel : S;
+      constructor(S, rng, sp, fat) {   // fat: Map(id → 피로 0~100, 감독 모드) — 35 이상인 구원은 등판 후보에서 뺀다(남는 구원이 3명 미만이면 덜 지친 순으로 3명)
+        const st = S.filter(p => p.GS > 0); let rel = S.filter(p => p.relief_ip > 1);
+        if (fat && rel.length) { const f = p => fat.get(p.id) || 0, ok = rel.filter(p => f(p) < 35); rel = ok.length >= 3 ? ok : rel.slice().sort((a, b) => f(a) - f(b)).slice(0, Math.max(3, ok.length)); }
+        this.rel = rel.length ? rel : S;
         this.sp = sp || (st.length ? rng.choice(st, st.map(p => p.GS)) : rng.choice(S, S.map(() => 1)));   // 선발 기록이 있는 투수가 없으면 균등(기존 결과는 그대로)
         this.sp_outs = Math.max(3, Math.trunc(rng.gauss(this.sp.ipgs * 3, 4)));
         this.cur = this.sp; this.o = 0; this.runs = 0; this.rng = rng; this.used = new Set([this.sp.name]);
@@ -389,7 +391,7 @@
       o = o || {}; const maxInn = o.maxInn || 11, post = !!o.post;
       CURPF = PFS[home];
       const [LH, AH] = lineup(home, gh, rng, post), [LA, AA] = lineup(away, ga, rng, post);
-      const SHh = new StaffState(staff(home, gh), rng, o.spH), SAa = new StaffState(staff(away, ga), rng, o.spA); SHh.opp = SAa; SAa.opp = SHh;
+      const SHh = new StaffState(staff(home, gh), rng, o.spH, o.fatH), SAa = new StaffState(staff(away, ga), rng, o.spA, o.fatA); SHh.opp = SAa; SAa.opp = SHh;
       const snap = snapBox(LH.concat(LA), staff(home, gh).concat(staff(away, ga)));
       const dmH = defMods(home, AH), dmA = defMods(away, AA);
       let rh = 0, ra = 0, ih = 0, ia = 0; const inns = [];
@@ -574,7 +576,7 @@
     function liveAI(home, away, gh, ga, rng, o) {
       o = o || {}; const post = !!o.post;
       const lh = lineup(home, gh, rng, post), la = lineup(away, ga, rng, post);
-      const sh = new StaffState(staff(home, gh), rng, o.spH), sa = new StaffState(staff(away, ga), rng, o.spA);
+      const sh = new StaffState(staff(home, gh), rng, o.spH, o.fatH), sa = new StaffState(staff(away, ga), rng, o.spA, o.fatA);
       return new LiveGame({ home, away, lineups: { home: { L: lh[0], assign: lh[1] }, away: { L: la[0], assign: la[1] } }, staff: { home: sh, away: sa }, rng, maxInn: o.maxInn || 11 });
     }
     function makeLineup(spec) {   // spec: [{id,pos}]*9 (타순 순서, pos: 'C','1B',…,'DH')

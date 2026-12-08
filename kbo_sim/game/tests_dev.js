@@ -42,7 +42,7 @@ ok(L.coachGrade(80)==='S'&&L.coachGrade(65)==='A'&&L.coachGrade(55)==='B'&&L.coa
  ok(L4.coachesOf(t0).length>=L4.coachLimit()-4&&L4.coachesOf(t0).length<=L4.coachLimit(),'AI 팀 코치 보충(정원 이내) '+L4.coachesOf(t0).length);
  for(const t of Object.keys(S4.teams))if(t!=='Lions')ok(L4.coachesOf(t).length<=Math.max(L4.coachLimit(),cnt[t]),t+' 정원 초과 없음');
  L4.startNewSeason();ok(Object.values(S4.players).filter(p=>p.team in S4.teams&&p.age<=28&&p.dev).length>100,'육성 방향이 AI 선수에도 자동 부여');
- const L5=League.fromJSON(JSON.parse(L4.save()));ok(L5.coachesOf('Giants').length===L4.coachesOf('Giants').length&&L5.coachLimit()===L4.coachLimit()&&L5.S.coach.mgr.Eagles.name==='류지현','저장·불러오기 후 코치진 유지');}
+ const L5=League.fromJSON(JSON.parse(L4.save()));ok(L5.coachesOf('Giants').length===L4.coachesOf('Giants').length&&L5.coachLimit()===L4.coachLimit()&&L5.S.coach.mgr.Eagles.name===L4.S.coach.mgr.Eagles.name&&JSON.stringify(L5.S.coach.mgr)===JSON.stringify(L4.S.coach.mgr),'저장·불러오기 후 코치진 유지');}   /* 감독 이름은 시즌 결과(경질)에 따라 바뀔 수 있어 저장 전과 비교 */
 // 5) 한화 동명이인 박준영: 어린 쪽(24세)=2022 1라운드 전체 1순위, 다른 쪽=2026 육성선수
 {const a=Object.values(S.players).filter(p=>p.ko==='박준영'&&p.team==='Eagles');const y=a.find(p=>p.age===24),o=a.find(p=>p.age===25);ok(y.dh.round===1&&y.dh.pick===1&&y.dh.y===2022&&y.dh.school==='세광고','어린 박준영 = 1라운드 전체 1순위');ok(o.dh.kind==='육성선수'&&o.dh.y===2026,'다른 박준영 = 2026 육성선수');ok(y.peak!==undefined&&y.scout&&y.peak>=L.ovr(y),'정점 추정');
  ok(y.eval&&/ERA 6.06/.test(y.eval.text)&&y.role==='SP'&&y.dev.plan==='SP'&&!y.dev.auto,'박준영(03) 평가 반영: 선발 후보·육성 방향 SP');ok(y.peak>=48&&L.tierLabel(y.peak)!=='후보급','평가 하한: 실제 정점 준주전급 이상 '+y.peak);   // 등급 글자는 스카우트 추정(오차 포함)이라 경계 근처에서 흔들림 — 하한은 실제 정점으로 확인ok(!o.eval,'박준영(02)에는 평가 미적용');

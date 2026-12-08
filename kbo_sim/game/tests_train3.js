@@ -17,7 +17,7 @@ const mk=()=>{const L=League.create(base,'Lions',5);L.faAdvance(75);L.closeFA();
 {const L=mk(),S=L.S,t=S.userTeam;const ps=L.players(t).filter(p=>p.type==='P'&&p.role==='SP'),y=ps[0],o=ps[1];y.age=24;o.age=36;
  ok(L._trainRec(y)===1,'미설정 1');L.setTrainSide('P','focus','recover');ok(Math.abs(L._trainRec(y)-(1+0.25*0.8))<1e-9&&Math.abs(L._trainRec(o)-(1+0.25*1.4))<1e-9,'회복 배율');
  y.fat=80;o.fat=80;L._decayFatigue();ok(o.fat<y.fat,`고령이 더 많이 회복 ${o.fat} < ${y.fat}`);ok(y.fat<60,'기본(−20)보다 더 회복 '+y.fat);
- const other=L.players('Tigers').find(p=>p.type==='P');other.fat=80;L._decayFatigue();ok(other.fat===80,'다른 팀 투수는 이 함수 대상 아님');
+ const other=L.players('Tigers').find(p=>p.type==='P');other.fat=80;L._decayFatigue();ok(other.fat===80-(other.role==='SP'?20:8),'다른 팀 투수는 기본 회복만(회복 훈련 배율 없음 — 상대 구단도 같은 피로 규칙) '+other.fat);
  L.setTrainSide('P','focus','none');y.fat=80;L._decayFatigue();ok(y.fat===60,'설정 해제 시 기본 회복 20')}
 // 그룹·슬롯과 함께 쓰기: 마무리에게만 회복, 선발은 팀 설정
 {const L=mk(),t=L.S.userTeam;L.setTrainGroup('CL','focus','recover');const cl=L.players(t).find(p=>L.trainGroupOf(p)==='CL'),sp=L.players(t).find(p=>L.trainGroupOf(p)==='SP');cl.age=30;ok(L._trainRec(cl)>1&&L._trainRec(sp)===1,'마무리만 회복 훈련')}
