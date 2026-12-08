@@ -2121,7 +2121,7 @@
   /* ---------------- 훈련 센터 ---------------- */
   function trainCard() {   // 2군 화면용 요약(설정은 선수단 ▸ 훈련 탭)
     const c = L.trainCfg(), fB = L.trainFocusInfo('B')[c.B.focus].n, fP = L.trainFocusInfo('P')[c.P.focus].n;
-    return `<div class="card"><div class="row"><h2 style="margin:0">훈련</h2><span class="sp"></span><button class="sm primary" data-act="go" data-a="train">훈련 센터 열기</button></div><div class="small muted" style="margin-top:4px">타자 ${esc(fB)}(${L.trainIntenName(c.B.inten)}) · 투수 ${esc(fP)}(${L.trainIntenName(c.P.inten)}) · 개별 훈련 ${L.trainSlots().length}/${L.slotLimit()}명</div></div>`;
+    return `<div class="card"><div class="row"><h2 style="margin:0">훈련</h2><span class="sp"></span><button class="sm primary" data-act="go" data-a="train">훈련 센터 열기</button></div><div class="small muted" style="margin-top:4px">타자 ${esc(fB)}(${L.trainIntenName(c.B.inten)}) · 투수 ${esc(fP)}(${L.trainIntenName(c.P.inten)}) · 코치 개인 지도 ${L.trainSlots().length}명${L.coachBoard().over ? ' (용량 초과 ' + L.coachBoard().over + ')' : ''}</div></div>`;
   }
   const riskChip = r => `<span class="chip ${r.level === 'high' ? 'bad' : r.level === 'mid' ? 'warn' : r.level === 'low' ? 'in' : ''}" title="${esc(r.why.join(' · ') || '기본')}">부상 위험 ${r.pct > 0 ? '+' : ''}${r.pct}%${r.level === 'high' ? ' ⚠' : ''}</span>`;
   function trainSideCard(side) {
@@ -2137,12 +2137,54 @@
       ${info[cfg.focus].coach ? `<div class="small" style="margin-top:8px">담당 코치 <b>${esc(coach.who)}</b> · 능력 ${coach.rating}(${coach.grade}) · 효과 ×${coach.cf.toFixed(2)}</div>` : ''}
       <div class="small muted" style="margin-top:4px">부상 위험 ${inj > 0 ? '+' : ''}${inj}% · 연말 예상 보정(시즌 끝까지 유지 시) <b class="${p.bonus > 0 ? 'pos' : ''}">+${p.bonus}%</b>${fields ? ' · 집중 능력: ' + fields : ''}</div></div>`;
   }
-  function slotRow(s) {
-    const p = P(s.id), side = p.type === 'P' ? 'P' : 'B', info = L.trainFocusInfo(side), r = L.trainRisk(p), keys = L.trainFocusKeys(side).filter(k => k !== 'none');
-    return `<div class="slotrow"><div class="row" style="flex-wrap:nowrap"><div style="flex:1;min-width:0"><button class="linkbtn" data-act="player" data-a="${p.id}"><b>${esc(p.ko)}</b></button> <span class="muted small">${pos(p)} · ${p.age}세</span> ${ovrChip(L.ovr(p))} ${riskChip(r)}${s.weak ? ` <span class="chip in">약점 보완: ${esc(s.weak)}</span>` : ''}</div><button class="sm" data-act="slotRemoveA" data-a="${p.id}" aria-label="개별 훈련 종료">종료</button></div>
-      <div class="chips wrap">${keys.map(k => `<button class="sm ${s.focus === k ? 'primary' : ''}" data-act="slotSetA" data-a="${p.id}:focus:${k}">${info[k].n}</button>`).join('')}</div>
-      <div class="chips wrap">${['light', 'normal', 'heavy'].map(v => `<button class="sm ${s.inten === v ? 'primary' : ''}" data-act="slotSetA" data-a="${p.id}:inten:${v}">${L.trainIntenName(v)}</button>`).join('')}</div>
-      <div class="small muted">${p.tr && p.tr.y === L.S.year ? `개별 누적 ${Math.round(Object.values(p.tr.acc).reduce((x, y) => x + y, 0))}일(가중)` : '아직 누적 없음'}</div></div>`;
+  /* 코치 개인 지도 보드(C안) + 계획 편집 시트(A안): 코치 기둥에 선수를 배정, 선수를 누르면 주/보조 분야·비율·강도·목표·담당 코치를 정한다 */
+  function planDraftOf(id) {
+    const p = P(id); if (!p) return null; if (ui.planDraft && ui.planDraft.id === id) return ui.planDraft;
+    const cur = L.planFor(id); let d;
+    if (cur) d = { id, coach: cur.coachObj ? cur.coachObj.id : null, focus: cur.focus, f2: cur.f2 || null, r: cur.r, inten: cur.inten, goal: cur.goal || (cur.weak ? 'weak' : 'grow'), isNew: false };
+    else { const pk = L.planAutoPick(p), cid = ui.planCoach && L._myCoach(ui.planCoach) && L.coachCanTeach(L._myCoach(ui.planCoach), p) ? ui.planCoach : null, best = cid ? null : L.planBestCoach(p, pk.focus); d = { id, coach: cid || (best && best.free > 0 ? best.c.id : null), focus: pk.focus, f2: pk.f2 || null, r: pk.f2 ? pk.r : 1, inten: pk.inten, goal: pk.goal, isNew: true }; }
+    return (ui.planDraft = d);
+  }
+  function planSheet() {
+    const id = ui.planSel, p = id && P(id); if (!p || p.team !== U()) return '';
+    const d = planDraftOf(id), side = p.type === 'P' ? 'P' : 'B', info = L.trainFocusInfo(side), keys = L.trainFocusKeys(side).filter(k => k !== 'none'), b = L.coachBoard();
+    const coaches = b.cols.filter(c => c.coach && L.coachCanTeach(c.coach, p)), mine = b.status[id], pv = L.planPreview(id, { coach: d.coach, focus: d.focus, f2: d.f2, r: d.r, inten: d.inten }), weak = L.trainWeakness(p).filter(w => w.gap >= 2).slice(0, 3);
+    const cfOf = c => L.planCoachCf(c, side, d.focus), dc = d.coach ? L._myCoach(d.coach) : null, col = dc ? b.cols.find(c => c.coach === dc) : b.cols.find(c => !c.coach);
+    const willOver = col ? (mine && (mine.coach || null) === (dc || null) ? mine.over : col.n >= col.cap) : false;
+    const risk = (() => { const m = { light: 0.92, normal: 1, heavy: 1.15 }[d.inten] * (d.f2 && d.r < 1 ? d.r * L.trainInjMulFor(side, d.focus, p.age) + (1 - d.r) * L.trainInjMulFor(side, d.f2, p.age) : L.trainInjMulFor(side, d.focus, p.age)); return Math.round((m - 1) * 100); })();
+    const ch = (k, v, on, label, extra) => `<button class="sm ${on ? 'primary' : ''}" data-act="planDraftA" data-a="${k}:${v}" ${extra || ''}>${label}</button>`;
+    return `<div class="card plansheet" id="planSheet"><div class="row" style="flex-wrap:nowrap"><div style="flex:1;min-width:0"><b>${esc(p.ko)}</b> <span class="muted small">${pos(p)} · ${p.age}세 · ${p.active ? '1군' : '2군'}</span> ${ovrChip(L.ovr(p))}</div><button class="sm" data-act="planClose" aria-label="닫기">닫기</button></div>
+      <div class="small muted" style="margin:2px 0 6px">${weak.length ? '약점: ' + weak.map(w => `${esc(w.stat)} ${w.val}(평균 ${w.avg})`).join(' · ') : '두드러진 약점 없음'}${d.isNew ? ' · <b>새 계획</b>' : ''}</div>
+      <div class="small">목표</div><div class="chips wrap">${Object.entries(L.planGoals()).map(([k, n]) => ch('goal', k, d.goal === k, esc(n))).join('')}<button class="sm" data-act="planRecommend" title="나이·약점으로 추천 계획을 채웁니다">추천 계획</button></div>
+      <div class="small" style="margin-top:6px">주 집중</div><div class="chips wrap">${keys.map(k => ch('focus', k, d.focus === k, esc(info[k].n), `title="${esc(info[k].tip)}"`)).join('')}</div>
+      <div class="small" style="margin-top:6px">보조 분야</div><div class="chips wrap">${ch('f2', '', !d.f2, '없음')}${keys.filter(k => k !== d.focus).map(k => ch('f2', k, d.f2 === k, esc(info[k].n))).join('')}</div>
+      ${d.f2 ? `<div class="small" style="margin-top:6px">비율(주 : 보조)</div><div class="chips wrap">${L.planRatios().filter(r => r < 1).map(r => ch('r', r, Math.abs(d.r - r) < 1e-9, `${Math.round(r * 100)}:${Math.round((1 - r) * 100)}`)).join('')}</div><div class="planratio" aria-hidden="true"><i style="width:${Math.round(d.r * 100)}%"></i></div>` : ''}
+      <div class="small" style="margin-top:6px">강도</div><div class="chips wrap">${['light', 'normal', 'heavy'].map(v => ch('inten', v, d.inten === v, L.trainIntenName(v))).join('')}</div>
+      <div class="small" style="margin-top:6px">담당 코치</div><select data-sel="plancoach" aria-label="담당 코치" style="width:100%">${coaches.map(c => `<option value="${c.coach.id}" ${d.coach === c.coach.id ? 'selected' : ''}>${esc(c.coach.name)} · ${esc(c.role)} ${c.grade} · ${c.n}/${c.cap}명 · 이 분야 ×${cfOf(c.coach).toFixed(2)}</option>`).join('')}<option value="" ${!d.coach ? 'selected' : ''}>코치 없음(육성관리 ${b.cols[b.cols.length - 1].n}/${b.cols[b.cols.length - 1].cap}명 · 팀 코치 보정)</option></select>
+      <div class="small" style="margin-top:6px">${willOver ? `<span class="chip warn">용량 초과 — 이 기간 효과 ×${L.planOverMul()}</span> ` : ''}${dc ? `<span class="chip in">${esc(dc.name)} 개인 지도 ×${cfOf(dc).toFixed(2)}</span> ` : ''}<span class="chip ${risk > 0 ? 'bad' : risk < 0 ? 'in' : ''}">부상 위험 ${risk > 0 ? '+' : ''}${risk}%</span></div>
+      <div class="small muted" style="margin-top:4px">시즌 끝까지 유지하면 연말 훈련 보정(추정) <b class="${pv && pv.bonus > 0 ? 'pos' : ''}">+${pv ? pv.bonus : 0}%</b>${pv && pv.fields.length ? ' · ' + pv.fields.slice(0, 3).map(f => `${esc(L.trainFieldName(f[0]))} +${f[1]}%`).join(' · ') : ''} · 남은 ${pv ? pv.days : 0}일</div>
+      <div class="row" style="margin-top:8px;gap:6px">${d.isNew ? '' : `<button class="sm" data-act="planEnd" data-a="${id}">개인 지도 끝내기(그룹 설정으로)</button>`}<span class="sp"></span><button class="sm primary" data-act="planApply">${d.isNew ? '시작' : '적용'}</button></div></div>`;
+  }
+  function coachBoardCard() {
+    const b = L.coachBoard(), roles = ['전체', '타격', '투수', '수비·주루', '총괄', '육성관리'], rf = ui.cbRole || '전체', cols = b.cols.filter(c => rf === '전체' || c.role === rf);
+    const fname = (p, sl) => { const side = p.type === 'P' ? 'P' : 'B'; return `${esc(L.trainFocusName(side, sl.focus))}${sl.f2 && sl.r < 1 ? `·${esc(L.trainFocusName(side, sl.f2))} ${Math.round(sl.r * 10)}:${Math.round((1 - sl.r) * 10)}` : ''}`; };
+    const chip = id => { const p = P(id), sl = L.planFor(id), st = b.status[id]; return `<button class="cbpl${st.over ? ' over' : ''}${ui.planSel === id ? ' sel' : ''}" data-act="planSel" data-a="${id}"><b>${esc(p.ko)}</b> <span class="muted">${fname(p, sl)}${sl.inten === 'heavy' ? ' · 강' : sl.inten === 'light' ? ' · 약' : ''}</span>${st.over ? `<span class="chip warn">초과 ×${L.planOverMul()}</span>` : ''}</button>`; };
+    const col = c => `<div class="cbcol"><div class="cbh"><b>${c.coach ? esc(c.coach.name) : '코치 없음'}</b> <span class="muted small">${c.coach ? c.grade : ''}</span><span class="sp"></span><span class="chip ${c.n > c.cap ? 'warn' : c.n === c.cap ? '' : 'in'}">${c.n}/${c.cap}</span></div>
+      <div class="small muted cbsub">${c.coach ? `${esc(c.role)} · ${esc((c.coach.spec || []).map(f => L.coachFieldName(f)).join('·'))} ${c.rating}` : '육성관리 한도 · 팀 코치 보정'}</div>
+      ${c.ids.map(chip).join('')}${c.n < c.cap ? Array.from({ length: Math.min(c.cap - c.n, 5) }, () => `<button class="cbslot" data-act="planSlot" data-a="${c.coach ? c.coach.id : ''}">+ 빈 자리</button>`).join('') : ''}</div>`;
+    const busy = new Set(Object.keys(b.status)), cand = [];
+    for (const x of L.trainWeakList(8)) if (!busy.has(x.p.id)) cand.push({ p: x.p, why: `약점 ${x.w.stat}` });
+    for (const x of L.slotCandidates()) if (!busy.has(x.p.id) && !cand.some(c => c.p.id === x.p.id)) cand.push({ p: x.p, why: x.why });
+    const all = L.players(U()).filter(p => !busy.has(p.id)).sort((a, b) => a.age - b.age);
+    const pick = ui.planCoach !== undefined ? b.cols.find(c => (c.coach ? c.coach.id : '') === ui.planCoach) : null;
+    return `<div class="card"><div class="row"><h2 style="margin:0">코치 개인 지도</h2><span class="sp"></span><span class="small muted">지도 중 ${b.n}명${b.over ? ` · <span class="neg">용량 초과 ${b.over}</span>` : ''}</span><button class="sm primary" data-act="planAutoA" title="남은 자리만 추천 계획으로 채웁니다(이미 정한 계획은 그대로)">코치에게 맡기기</button></div>
+      <div class="small muted" style="margin:4px 0">코치마다 지도 용량(등급 S 5 · A 4 · B 3 · C 2 · D 이하 1명)이 있습니다. 코치가 붙은 선수는 그 코치의 해당 분야 능력으로 보정받고(개인 지도 +0.10), 용량을 넘긴 선수는 그 기간 효과가 ×${L.planOverMul()}입니다. 개인 지도가 없는 선수는 지금처럼 그룹·팀 설정을 따릅니다. 투수 코치는 투수, 타격·수비·주루 코치는 타자, 총괄 코치는 모두 지도합니다(⚠ 용량·가산·감쇠는 게임 가정).</div>
+      <div class="chips wrap" role="tablist">${roles.map(r => `<button class="sm ${rf === r ? 'primary' : ''}" data-act="cbRole" data-a="${r}" role="tab" aria-selected="${rf === r}">${r}</button>`).join('')}</div>
+      <div class="cboard">${cols.map(col).join('') || '<div class="small muted">이 보직의 코치가 없습니다.</div>'}</div>
+      ${planSheet()}
+      <div class="cbpool"><div class="small"><b>코치 없는 선수</b> <span class="muted">— 그룹·팀 설정 따름${pick ? ` · <b>${pick.coach ? esc(pick.coach.name) : '코치 없음'}</b> 빈 자리에 넣을 선수를 고르세요` : ' · 누르면 계획 시트가 열립니다'}</span></div>
+        <div class="chips wrap" style="margin-top:4px">${cand.slice(0, 8).map(c => `<button class="sm" data-act="planSel" data-a="${c.p.id}" title="${esc(c.why)}">${esc(c.p.ko)} <span class="muted">${pos(c.p)} ${c.p.age}세 · ${esc(c.why)}</span></button>`).join('')}</div>
+        <div class="row" style="margin-top:6px"><select data-sel="planpick" aria-label="선수 선택" style="flex:1;min-width:0"><option value="">다른 선수 선택…</option>${all.map(p => `<option value="${p.id}">${esc(p.ko)} · ${pos(p)} · ${p.age}세 · ${L.ovr(p)}${p.active ? '' : ' · 2군'}</option>`).join('')}</select></div></div></div>`;
   }
   /* 역할·포지션 그룹별 훈련 방침: 팀 설정(타자/투수)보다 우선, '팀 설정 따름'으로 되돌림 */
   function trainGroupCard() {
@@ -2179,15 +2221,15 @@
   }
   /* 약점 보완: 세부 능력이 리그 평균보다 크게 낮은 선수와 그 약점을 키우는 개별 훈련 추천 */
   function weakCard() {
-    const lim = L.slotLimit(), used = L.trainSlots().length, list = L.trainWeakList(6), info = f => L.trainFocusInfo('B')[f] || L.trainFocusInfo('P')[f];
-    return `<div class="card"><div class="row"><h2 style="margin:0">약점 보완 훈련</h2><span class="sp"></span><span class="small muted">개별 훈련 ${used}/${lim}명</span></div>
+    const lim = L.slotLimit(), used = L.planGeneralCount(), list = L.trainWeakList(6), info = f => L.trainFocusInfo('B')[f] || L.trainFocusInfo('P')[f];
+    return `<div class="card"><div class="row"><h2 style="margin:0">약점 보완 훈련</h2><span class="sp"></span><span class="small muted">코치 없는 개별 훈련 ${used}/${lim}명</span></div>
       <div class="small muted" style="margin:4px 0">세부 능력을 같은 유형 리그 평균과 비교해 가장 뒤처진 항목을 찾고, 그 능력치를 키우는 개별 훈련을 시작합니다(효과는 개별 훈련 규칙과 같음). 30세 이하일수록 효과가 큽니다. 약점이 곧 단점은 아닙니다 — 컨택형 타자의 장타처럼 역할에 맞지 않는 항목은 건너뛰세요.</div>
       ${list.length ? list.map(x => { const ws = L.trainWeakness(x.p).filter(w => w.gap >= 4).slice(0, 3); return `<div class="slotrow"><div class="row" style="flex-wrap:nowrap"><div style="flex:1;min-width:0"><button class="linkbtn" data-act="player" data-a="${x.p.id}"><b>${esc(x.p.ko)}</b></button> <span class="muted small">${pos(x.p)} · ${x.p.age}세</span> ${ovrChip(L.ovr(x.p))}</div></div><div class="chips wrap">${ws.map(w => `<button class="sm ${w === x.w ? 'primary' : ''}" data-act="slotAddWeakDo" data-a="${x.p.id}:${w.focus}" ${used >= lim ? 'disabled' : ''} title="${esc(w.stat)} ${w.val} (평균 ${w.avg}) → ${esc(info(w.focus).n)} 훈련">${esc(w.stat)} ${w.val}<span class="muted"> /${w.avg}</span> 보완</button>`).join('')}</div></div>`; }).join('') : '<div class="small muted">뚜렷한 약점이 있는 선수가 없거나 개별 훈련 중입니다.</div>'}</div>`;
   }
   function screenTrain() {
     const S = L.S; ui.trainPv = L.trainPreview();
     const pr = L.trainPresets(), presets = pr.map(x => `<span class="presetchip"><button class="sm" data-act="trainPreset" data-a="${x.id}" title="${esc(x.tip || '내가 저장한 설정')}">${esc(x.name)}</button>${x.builtin ? '' : `<button class="sm" data-act="trainPresetDel" data-a="${x.id}" aria-label="삭제">✕</button>`}</span>`).join('');
-    const slots = L.trainSlots(), lim = L.slotLimit(), cand = L.slotCandidates().filter(c => !slots.some(s => s.id === c.p.id)), all = L.players(U()).filter(p => !slots.some(s => s.id === p.id)).sort((a, b) => a.age - b.age).slice(0, 80);
+    const slots = L.trainSlots();
     const F = L.trainForecast(), pv = ui.trainPv, risk = L.trainRiskList(), camp = L.camp(), ci = L.campInfo(), canCamp = !L.campCanSet(), log = (S.trainLog || []).slice(0, 8);
     const campSide = side => { const c = camp[side], info = L.trainFocusInfo(side), keys = L.trainFocusKeys(side).filter(k => k !== 'none'); return `<div class="small" style="margin-top:6px"><b>${side === 'B' ? '타자 캠프' : '투수 캠프'}</b></div><div class="chips wrap">${keys.map(k => `<button class="sm ${c.focus === k ? 'primary' : ''}" data-act="campSet" data-a="${side}:${k}:${c.level}" ${canCamp ? '' : 'disabled'}>${info[k].n}</button>`).join('')}</div><div class="chips wrap">${[0, 1, 2, 3].map(v => `<button class="sm ${c.level === v ? 'primary' : ''}" data-act="campSet" data-a="${side}:${c.focus}:${v}" ${canCamp ? '' : 'disabled'}>${ci.names[v]}${v ? ` · ${ci.cost[v]}억` : ''}</button>`).join('')}</div>`; };
     const coachTable = ['B', 'P'].map(side => { const info = L.trainFocusInfo(side); return L.trainFocusKeys(side).filter(k => info[k].coach).map(k => { const c = L.trainCoach(side, k); return `<tr><td class="l">${side === 'B' ? '타자' : '투수'} ${info[k].n}</td><td class="l">${esc(c.who)}</td><td>${c.rating} (${c.grade})</td><td>×${c.cf.toFixed(2)}</td></tr>`; }).join(''); }).join('');
@@ -2196,13 +2238,10 @@
       <div class="small" style="margin-top:8px">프리셋</div><div class="chips wrap">${presets}</div>
       <div class="row" style="margin-top:6px"><input id="presetName" type="text" maxlength="12" placeholder="현재 설정을 저장할 이름" style="flex:1;min-width:0"><button class="sm" data-act="trainPresetSave">저장</button></div></div>
       ${trainSideCard('B')}${trainSideCard('P')}
-      ${foldGroup('tr_adv', '고급 설정', `역할별 ${Object.keys(L.trainCfg().groups || {}).length}개 따로 · 개별 훈련 ${slots.length}/${lim}명 · 기술 프로젝트 ${L.skillProjects().length}/${L.skillLimit()}개`, `      ${trainGroupCard()}
+      ${coachBoardCard()}
+      ${foldGroup('tr_adv', '고급 설정', `역할별 ${Object.keys(L.trainCfg().groups || {}).length}개 따로 · 개인 지도 ${slots.length}명 · 기술 프로젝트 ${L.skillProjects().length}/${L.skillLimit()}개`, `      ${trainGroupCard()}
       ${weakCard()}
       ${skillCard()}
-      <div class="card"><div class="row"><h2 style="margin:0">개별 훈련</h2><span class="sp"></span><span class="small muted">${slots.length}/${lim}명 · 육성관리 코치 능력에 따라 늘어남</span></div>
-        <div class="small muted" style="margin:4px 0">팀 훈련과 별개로 선수 몇 명을 따로 지정합니다. 유망주·부진한 선수에게 적합합니다. 부상 중에는 훈련 효과가 쌓이지 않습니다.</div>
-        ${slots.length ? slots.map(slotRow).join('') : '<div class="small muted">지정한 선수가 없습니다.</div>'}
-        ${slots.length < lim ? `${cand.length ? `<div class="small" style="margin-top:8px">추천 후보</div><div class="chips wrap">${cand.slice(0, 5).map(c => `<button class="sm" data-act="slotAddDo" data-a="${c.p.id}" title="${esc(c.why)}">${esc(c.p.ko)} <span class="muted">${c.p.age}세 · ${esc(c.why)}</span></button>`).join('')}</div>` : ''}<div class="row" style="margin-top:8px"><select data-sel="slotpick" style="flex:1;min-width:0"><option value="">선수 선택…</option>${all.map(p => `<option value="${p.id}">${esc(p.ko)} · ${pos(p)} · ${p.age}세 · ${L.ovr(p)}</option>`).join('')}</select><button class="sm primary" data-act="slotAddPick">추가</button></div>` : ''}</div>
 `, false)}
       ${foldGroup('tr_ana', '분석 · 보고', `${L.trainReport() ? '훈련 기여 +' + L.trainReport().total + ' · ' : ''}부상 위험 ${risk.length}명 · 보고 ${L.reportCfg().train ? L.reportCfg().train + '일마다' : '받지 않음'}`, `      <div class="card"><div class="row"><h2 style="margin:0">훈련 보고</h2><span class="sp"></span>${rptSelect('train')}<button class="sm" data-act="rptNow" data-a="train">지금 받기</button></div><div class="small muted" style="margin-top:4px">정해 둔 주기마다 방침·개별 훈련·기술 프로젝트·기간 내 부상·부상 위험·연말 예상을 요약해 대시보드 보고서로 알려 줍니다.</div></div>
       ${trainReportCard()}
@@ -3688,6 +3727,15 @@
     slotAddWeakDo(a) { const [id, f] = a.split(':'); const e = L.slotAddWeak(id, f); if (e) toast(e); else { toast('약점 보완 개별 훈련을 시작했습니다.'); autosave(); } render(); },
     skillStartA(a) { const [id, k] = a.split(':'); const e = L.skillStart(id, k); if (e) toast(e); else { toast('기술 습득 프로젝트를 시작했습니다.'); autosave(); } render(); },
     skillCancelA(a) { const e = L.skillCancel(a); if (e) toast(e); else autosave(); render(); },
+    planSel(a) { if (ui.planSel !== a) ui.planDraft = null; ui.planSel = a; render(); const el = $('#planSheet'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); },
+    planSlot(a) { ui.planCoach = a; ui.planSel = null; ui.planDraft = null; toast('아래 \'코치 없는 선수\'에서 넣을 선수를 고르세요.'); render(); },
+    planClose() { ui.planSel = null; ui.planDraft = null; ui.planCoach = undefined; render(); },
+    planDraftA(a) { const d = ui.planDraft; if (!d) return; const i = a.indexOf(':'), k = a.slice(0, i), v = a.slice(i + 1); if (k === 'r') d.r = +v; else if (k === 'f2') { d.f2 = v || null; if (d.f2 && !(d.r < 1)) d.r = 0.7; if (!d.f2) d.r = 1; } else d[k] = v; if (k === 'focus' && d.f2 === v) { d.f2 = null; d.r = 1; } render(); },
+    planRecommend() { const d = ui.planDraft, p = d && P(d.id); if (!p) return; const pk = L.planAutoPick(p); Object.assign(d, { focus: pk.focus, f2: pk.f2 || null, r: pk.f2 ? pk.r : 1, inten: pk.inten, goal: pk.goal }); render(); },
+    planApply() { const d = ui.planDraft; if (!d) return; const p = P(d.id), w = d.goal === 'weak' && p ? (L.trainWeakness(p).find(x => x.focus === d.focus) || {}).stat || null : null; const e = L.planAssign(d.id, d.coach || null, { focus: d.focus, f2: d.f2 || null, r: d.f2 ? d.r : 1, inten: d.inten, goal: d.goal, weak: w }); if (e) toast(e); else { toast(d.isNew ? '개인 지도를 시작했습니다.' : '계획을 바꿨습니다.'); ui.planDraft = null; ui.planCoach = undefined; autosave(); } render(); },
+    planEnd(a) { const e = L.slotRemove(a); if (e) toast(e); else { toast('개인 지도를 끝냈습니다. 이제 그룹·팀 설정을 따릅니다.'); ui.planSel = null; ui.planDraft = null; autosave(); } render(); },
+    planAutoA() { const r = L.planAuto(); toast(r.n ? `${r.n}명을 코치에게 맡겼습니다: ${r.names.slice(0, 4).join(', ')}${r.n > 4 ? ' 외' : ''}` : '남은 코치 자리가 없거나 맡길 선수가 없습니다.'); if (r.n) autosave(); render(); },
+    cbRole(a) { ui.cbRole = a; render(); },
     slotAddDo(a) { const e = L.slotAdd(a); if (e) toast(e); else { toast('개별 훈련을 시작했습니다.'); autosave(); } render(); },
     slotAddPick() { const id = ui.slotPick; if (!id) return toast('추가할 선수를 선택하세요.'); const e = L.slotAdd(id); if (e) toast(e); else { ui.slotPick = ''; autosave(); } render(); },
     slotSetA(a) { const [id, k, v] = a.split(':'), e = L.slotSet(id, k, v); if (e) toast(e); else autosave(); render(); },
@@ -3799,7 +3847,7 @@
     }
   };
   const UNDO_LABEL = { toggleActive: '1군/2군 이동', autoLineup: '라인업 자동 설정', autoPitch: '투수진 자동 설정', lmove: '타순 변경', plan: '경기 계획', train: '훈련 방침', policy: '운영 방침', captain: '주장 변경', quickAct: '빠른 메뉴 변경' };
-  Object.assign(UNDO_LABEL, { slotAddWeakDo: '약점 보완 훈련', trainSide: '훈련 설정', trainPreset: '훈련 프리셋', slotAddDo: '개별 훈련 추가', slotAddPick: '개별 훈련 추가', slotSetA: '개별 훈련 변경', slotRemoveA: '개별 훈련 종료', campSet: '비시즌 캠프' });
+  Object.assign(UNDO_LABEL, { slotAddWeakDo: '약점 보완 훈련', trainSide: '훈련 설정', trainPreset: '훈련 프리셋', slotAddDo: '개별 훈련 추가', planApply: '개인 지도 계획', planEnd: '개인 지도 종료', planAutoA: '코치에게 맡기기', slotAddPick: '개별 훈련 추가', slotSetA: '개별 훈련 변경', slotRemoveA: '개별 훈련 종료', campSet: '비시즌 캠프' });
   Object.keys(UNDO_LABEL).forEach(k => { const f = A[k]; if (f) A[k] = function (...args) { if (L) L.pushUndo(UNDO_LABEL[k]); return f.apply(this, args); }; });
   /* 길게 누르기(0.45초): 선수 행에서 빠른 메뉴 */
   let lpT = null, lpX = 0, lpY = 0, lpFired = false;
@@ -3853,6 +3901,8 @@
     if (sel === 'skpl') { ui.skPl = el.value; render(); return; }
     if (sel === 'rptscout' || sel === 'rpttrain') { const e = L.setReportEvery(sel === 'rptscout' ? 'scout' : 'train', +el.value); if (e) toast(e); else { toast(+el.value ? `${el.value}일마다 보고서를 받습니다.` : '보고서를 받지 않습니다.'); autosave(); } render(); return; }
     if (sel === 'slotpick') { ui.slotPick = el.value; return; }
+    if (sel === 'planpick') { if (el.value) { ui.planSel = el.value; ui.planDraft = null; render(); } return; }
+    if (sel === 'plancoach') { if (ui.planDraft) { ui.planDraft.coach = el.value || null; render(); } return; }
     if (['rvpcpct', 'rvpcto', 'rvphbat', 'rvphto'].includes(sel)) { const lv = ui.live; if (lv) { lv.form = lv.form || {}; lv.form[sel] = el.value; } return; }
     if (sel === 'subcand') { ui.subCand = el.value; return; }
     if (sel === 'submo') { ui.subMo = +el.value; render(); return; }

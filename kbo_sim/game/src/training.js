@@ -89,7 +89,7 @@
   };
   const groupSide = g => GROUPS.B[g] ? 'B' : 'P';
   proto.trainEffCfg = function (p, cfg) {   // 이 선수에게 실제로 적용되는 훈련: 개별 슬롯 > 그룹 > 팀
-    cfg = cfg || this.trainCfg(); const side = sideOf(p), sl = cfg.slots.find(x => x.id === p.id); if (sl) return { focus: sl.focus, inten: sl.inten, src: 'slot' };
+    cfg = cfg || this.trainCfg(); const side = sideOf(p), sl = cfg.slots.find(x => x.id === p.id); if (sl) return { focus: sl.focus, inten: sl.inten, src: 'slot', f2: sl.f2 && sl.f2 !== sl.focus && FOC[side][sl.f2] ? sl.f2 : null, r: planR(sl), coach: sl.coach || null };
     const o = (cfg.groups || {})[this.trainGroupOf(p)] || {}; return { focus: o.focus || cfg[side].focus, inten: o.inten || cfg[side].inten, src: o.focus || o.inten ? 'group' : 'team' };
   };
   proto.trainGroupInfo = function () {
@@ -119,10 +119,15 @@
     if (!a.g) { a.g = {}; for (const side of ['B', 'P']) for (const k of Object.keys(GROUPS[side])) a.g[k] = Object.assign({}, a[side] || {}); }   // 그룹 누적: 처음 만들 때까지의 팀 누적을 그대로 복사(그룹을 따로 정하지 않았다면 팀 누적과 같다)
     a.total++;
     for (const side of ['B', 'P']) { a[side][cfg[side].focus] = (a[side][cfg[side].focus] || 0) + (INT[cfg[side].inten] || 1); for (const k of Object.keys(GROUPS[side])) { const o = (cfg.groups || {})[k] || {}, f = o.focus || cfg[side].focus, it = o.inten || cfg[side].inten; a.g[k][f] = (a.g[k][f] || 0) + (INT[it] || 1); } }
+    let stat = null;
     for (const id of S.trainTrack || []) {   // 개별 훈련 슬롯에 들어간 적이 있는 선수는 자기 누적을 따로 센다
       const p = S.players[id]; if (!p || p.team !== S.userTeam || !p.tr || p.tr.y !== S.year) continue; p.tr.total++;
       if (this.isInj(p)) continue;   // 부상 기간에는 훈련 효과가 쌓이지 않는다
-      const ef = this.trainEffCfg(p, cfg), f = ef.focus, it = ef.inten; p.tr.acc[f] = (p.tr.acc[f] || 0) + (INT[it] || 1);
+      const ef = this.trainEffCfg(p, cfg), it = INT[ef.inten] || 1, parts = ef.f2 ? [[ef.focus, ef.r], [ef.f2, 1 - ef.r]] : [[ef.focus, 1]];
+      const st = ef.src === 'slot' ? (stat || (stat = this.planStatus(cfg)))[p.id] : null;
+      if (!st || (!st.coach && !st.over)) { for (const [f, w] of parts) p.tr.acc[f] = (p.tr.acc[f] || 0) + it * w; continue; }   // 팀·그룹 설정 또는 코치 없는 개별 훈련(한도 안): 이전과 같은 누적
+      const ec = p.tr.ec = p.tr.ec || {};   // 코치 지도(또는 한도 초과) 일수: 그날의 코치 보정·초과 감쇠를 곱한 값을 따로 쌓는다
+      for (const [f, w] of parts) ec[f] = (ec[f] || 0) + it * w * (st.coach ? this.planCoachCf(st.coach, sideOf(p), f) : this.trainCoach(sideOf(p), f).cf) * (st.over ? OVER_MUL : 1);
     }
   };
 
@@ -135,16 +140,18 @@
   };
   proto._trainShares = function (p) {
     const S = this.S, a = this._trainAcc(), side = sideOf(p);
-    if (p.tr && p.tr.y === S.year && p.tr.total > 0) return { acc: p.tr.acc, total: p.tr.total };
+    if (p.tr && p.tr.y === S.year && p.tr.total > 0) return { acc: p.tr.acc, total: p.tr.total, ec: p.tr.ec || null };
     const gk = this.trainGroupOf(p); if (a.g && a.g[gk]) return { acc: a.g[gk], total: a.total };
     return { acc: a[side] || {}, total: a.total };
   };
   proto._trainEff = function (p) {
     const out = { mult: 1, w: {}, speed: 0, range: 0, stamina: 0 }, S = this.S; if (p.team !== S.userTeam) return out;
     const sh = this._trainShares(p); if (!sh.total) return out; const side = sideOf(p), cfCache = {}; let tot = 0;
-    for (const f of Object.keys(sh.acc)) {
-      const info = FOC[side][f]; if (!info || !info.base && !Object.keys(info.w).length) continue; const share = sh.acc[f] / sh.total; if (share <= 0) continue;
-      const cf = (cfCache[f] || (cfCache[f] = this.trainCoach(side, f).cf)) * (info.phys ? ageGrow(p.age) : 1);
+    const keys = Object.keys(sh.acc); if (sh.ec) for (const f of Object.keys(sh.ec)) if (!keys.includes(f)) keys.push(f);
+    for (const f of keys) {
+      const info = FOC[side][f]; if (!info || !info.base && !Object.keys(info.w).length) continue;
+      const a = sh.acc[f] || 0, e = sh.ec ? sh.ec[f] || 0 : 0; if (a <= 0 && e <= 0) continue;
+      const share = 1, cf = ((a > 0 ? a * (cfCache[f] || (cfCache[f] = this.trainCoach(side, f).cf)) : 0) + e) / sh.total * (info.phys ? ageGrow(p.age) : 1);   // (팀 코치 보정 × 일반 누적 + 코치 지도 누적) ÷ 전체 일수; 코치 지도가 없으면 이전과 같다
       tot += share * info.base * cf;
       for (const k of Object.keys(info.w)) out.w[k] = (out.w[k] || 1) + EMPH * share * info.w[k] * cf;
       if (info.speed) out.speed += share * info.speed * cf; if (info.range) out.range += share * info.range * cf; if (info.stamina) out.stamina += share * info.stamina * cf;
@@ -153,13 +160,13 @@
   };
   proto._trainMult = function (p) { return this._trainEff(p).mult; };
   proto._trainInjFor = function (p) {
-    const ef = this.trainEffCfg(p), f = ef.focus, it = ef.inten;
-    return (INT_INJ[it] || 1) * focInjMul(sideOf(p), f, p.age);
+    const ef = this.trainEffCfg(p), it = ef.inten, side = sideOf(p);
+    return (INT_INJ[it] || 1) * (ef.f2 ? ef.r * focInjMul(side, ef.focus, p.age) + (1 - ef.r) * focInjMul(side, ef.f2, p.age) : focInjMul(side, ef.focus, p.age));
   };
   proto._trainInj = function () { const c = this.trainCfg(), v = s => (INT_INJ[c[s].inten] || 1) * focInjMul(s, c[s].focus, 28); return (v('B') + v('P')) / 2; };
   proto.trainInjMulFor = function (side, f, age) { return focInjMul(side, f, age === undefined ? 28 : age); };   // 화면 표시용(28세 기준)
   proto._trainRec = function (p) {   // 회복 훈련: 투수 피로 회복 배율(해당 훈련을 받는 내 투수만)
-    if (p.type !== 'P' || p.team !== this.S.userTeam) return 1; const f = this.trainEffCfg(p).focus, i = FOC.P[f]; return i && i.rec ? 1 + (i.rec - 1) * ageProt(p.age) : 1;
+    if (p.type !== 'P' || p.team !== this.S.userTeam) return 1; const ef = this.trainEffCfg(p), one = f => { const i = FOC.P[f]; return i && i.rec ? 1 + (i.rec - 1) * ageProt(p.age) : 1; }; return ef.f2 ? ef.r * one(ef.focus) + (1 - ef.r) * one(ef.f2) : one(ef.focus);
   };
   proto.trainRisk = function (p) {   // 훈련으로 인한 부상 위험(기본 대비 %)과 사유
     const cfg = this.trainCfg(), side = sideOf(p), sl = cfg.slots.find(x => x.id === p.id), m = this._trainInjFor(p), pct = Math.round((m - 1) * 100), why = [];
@@ -201,12 +208,12 @@
   proto.trainSlots = function () { return this.trainCfg().slots.filter(x => this.S.players[x.id] && this.S.players[x.id].team === this.S.userTeam); };
   proto.slotAdd = function (id, focus, inten) {
     const S = this.S, p = S.players[id]; if (!p || p.team !== S.userTeam) return '우리 팀 선수만 지정할 수 있습니다.'; const cfg = this.trainCfg(); cfg.slots = this.trainSlots();
-    if (cfg.slots.some(x => x.id === id)) return '이미 개별 훈련 중입니다.'; if (cfg.slots.length >= this.slotLimit()) return `개별 훈련은 ${this.slotLimit()}명까지입니다(육성관리 코치 능력에 따라 늘어납니다).`;
+    if (cfg.slots.some(x => x.id === id)) return '이미 개별 훈련 중입니다.'; if (this.planGeneralCount(cfg) >= this.slotLimit()) return `개별 훈련은 ${this.slotLimit()}명까지입니다(육성관리 코치 능력에 따라 늘어납니다).`;
     const side = sideOf(p); focus = focus || (cfg[side].focus !== 'none' ? cfg[side].focus : side === 'B' ? 'all' : 'all'); if (!FOC[side][focus]) return '이 선수에게 맞지 않는 훈련입니다.'; inten = INT[inten] ? inten : cfg[side].inten;
     cfg.slots.push({ id, focus, inten }); this._trainSave(cfg); this._slotTrack(p); this._trainLog(`${p.ko} 개별 훈련 시작: ${FOC[side][focus].n}(${INT_KO[inten]})`); this.invalidate(); return null;
   };
   proto._slotTrack = function (p) {   // 슬롯에 들어간 시점까지의 팀 누적을 복사해 이후는 개별로 센다
-    const S = this.S, a = this._trainAcc(), side = sideOf(p); if (p.tr && p.tr.y === S.year) return; p.tr = { y: S.year, total: a.total, acc: Object.assign({}, (a.g && a.g[this.trainGroupOf(p)]) || a[side] || {}) }; S.trainTrack = S.trainTrack || []; if (!S.trainTrack.includes(p.id)) S.trainTrack.push(p.id);
+    const S = this.S, a = this._trainAcc(), side = sideOf(p); if (p.tr && p.tr.y === S.year) return; p.tr = { y: S.year, total: a.total, acc: Object.assign({}, (a.g && a.g[this.trainGroupOf(p)]) || a[side] || {}), ec: {} }; S.trainTrack = S.trainTrack || []; if (!S.trainTrack.includes(p.id)) S.trainTrack.push(p.id);
   };
   proto.slotSet = function (id, k, v) {
     const cfg = this.trainCfg(), sl = cfg.slots.find(x => x.id === id), p = this.S.players[id]; if (!sl || !p) return '개별 훈련 중인 선수가 아닙니다.'; const side = sideOf(p);
@@ -222,6 +229,90 @@
       if (p.age <= 28 && p.active) sc += 0.5; if (sc > 0) out.push({ p, sc, why }); }
     return out.sort((a, b) => b.sc - a.sc).slice(0, 8);
   };
+
+
+  /* ---------------- 코치 개인 지도(코치 보드) ----------------
+     개별 훈련 계획에 담당 코치를 붙인다. 코치마다 지도 용량(대표 능력 등급: S 5 · A 4 · B 3 · C 2 · D 이하 1명)이 있고,
+     코치가 붙은 선수는 팀 평균이 아닌 그 코치의 해당 분야 능력으로 보정(1 + 0.006 × (능력 − 60), 0.8~1.25)에 개인 지도 가산 +0.10을 받는다.
+     용량을 넘긴 선수(먼저 배정된 순서로 용량까지만 정상)는 그 기간 훈련 효과가 ×0.6. 코치 없는 개별 훈련은 이전처럼 육성관리 한도(slotLimit) 안에서 팀 코치 보정을 쓰고, 한도를 넘으면(코치 해임 등) 마찬가지로 ×0.6.
+     계획마다 보조 분야와 비율(주 50~100%)을 정할 수 있다. 투수 코치는 투수만, 타격·수비·주루 코치는 타자만, 총괄 코치는 모두 지도한다. ⚠ 용량·가산·감쇠 계수는 게임 가정 */
+  const CAP_BY_GRADE = { S: 5, A: 4, B: 3, C: 2, D: 1, E: 1 }, PERS_BONUS = 0.10, OVER_MUL = 0.6, RATIOS = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
+  const GOAL_KO = { keep: '유지·관리', weak: '약점 보완', strong: '장점 극대화', grow: '성장 촉진' };
+  function planR(sl) { const r = +sl.r; return sl.f2 && sl.f2 !== sl.focus && r >= 0.5 && r < 1 ? r : 1; }
+  proto.planRatios = function () { return RATIOS.slice(); };
+  proto.planGoals = function () { return Object.assign({}, GOAL_KO); };
+  proto.planOverMul = function () { return OVER_MUL; };
+  proto.coachMainRating = function (c) { const sp = c.spec && c.spec.length ? c.spec : ['mgmt']; return Math.round(sp.reduce((a, f) => a + (c[f] || 0), 0) / sp.length); };
+  proto.coachCap = function (c) { return CAP_BY_GRADE[this.coachGrade(this.coachMainRating(c))] || 1; };
+  proto.coachCanTeach = function (c, p) { return c.role === '총괄' || (p.type === 'P' ? c.role === '투수' : c.role === '타격' || c.role === '수비·주루'); };
+  proto.planCoachCf = function (c, side, f) {   // 이 코치가 이 분야를 개인 지도할 때 보정(개인 지도 가산 포함)
+    const info = FOC[side][f]; if (!info || !info.coach) return 1; const r = info.coach.reduce((a, k) => a + (c[k] || 0), 0) / info.coach.length;
+    return Math.round((clamp(1 + 0.006 * (r - 60), 0.8, 1.25) + PERS_BONUS) * 1000) / 1000;
+  };
+  proto._myCoach = function (cid) { const S = this.S, C = S.coach; if (!C || !cid) return null; const c = C.list[cid]; return c && c.team === S.userTeam ? c : null; };
+  proto.planGeneralCount = function (cfg) { cfg = cfg || this.trainCfg(); const S = this.S; return cfg.slots.filter(x => S.players[x.id] && S.players[x.id].team === S.userTeam && !this._myCoach(x.coach)).length; };
+  proto.planStatus = function (cfg) {   // 선수 id → { coach(코치 객체 또는 null), over(용량 초과), rank }
+    cfg = cfg || this.trainCfg(); const S = this.S, out = {}, cnt = {}; let gen = 0; const lim = this.slotLimit();
+    for (const x of cfg.slots) { const p = S.players[x.id]; if (!p || p.team !== S.userTeam) continue; const c = this._myCoach(x.coach);
+      if (c && this.coachCanTeach(c, p)) { const n = cnt[c.id] = (cnt[c.id] || 0) + 1; out[x.id] = { coach: c, over: n > this.coachCap(c), rank: n }; }
+      else { gen++; out[x.id] = { coach: null, over: gen > lim, rank: gen }; } }
+    return out;
+  };
+  proto.coachBoard = function () {   // 코치별 기둥 + 코치 없는 개별 훈련(육성관리) 기둥
+    const S = this.S, cfg = this.trainCfg(), st = this.planStatus(cfg), cols = [], ord = { '타격': 0, '투수': 1, '수비·주루': 2, '총괄': 3 };
+    const list = S.coach ? this.coachesOf(S.userTeam).slice().sort((a, b) => (ord[a.role] - ord[b.role]) || this.coachMainRating(b) - this.coachMainRating(a)) : [];
+    for (const c of list) cols.push({ coach: c, role: c.role, cap: this.coachCap(c), grade: this.coachGrade(this.coachMainRating(c)), rating: this.coachMainRating(c), ids: cfg.slots.filter(x => st[x.id] && st[x.id].coach === c).map(x => x.id) });
+    cols.push({ coach: null, role: '육성관리', cap: this.slotLimit(), grade: '-', rating: null, ids: cfg.slots.filter(x => st[x.id] && !st[x.id].coach).map(x => x.id) });
+    for (const col of cols) col.n = col.ids.length;
+    return { cols, status: st, over: Object.values(st).filter(x => x.over).length, n: Object.keys(st).length };
+  };
+  proto.planFor = function (id) { const sl = this.trainCfg().slots.find(x => x.id === id); if (!sl) return null; const p = this.S.players[id], st = this.planStatus()[id] || {}; return Object.assign({}, sl, { r: planR(sl), f2: planR(sl) < 1 ? sl.f2 : null, coachObj: st.coach || null, over: !!st.over }); };
+  proto.planAssign = function (id, cid, opts) {   // 개인 지도 계획 시작·변경: cid = 코치 id(없으면 코치 없는 개별 훈련)
+    opts = opts || {}; const S = this.S, p = S.players[id]; if (!p || p.team !== S.userTeam) return '우리 팀 선수만 지정할 수 있습니다.';
+    const side = sideOf(p), c = cid ? this._myCoach(cid) : null; if (cid && !c) return '우리 팀 코치가 아닙니다.'; if (c && !this.coachCanTeach(c, p)) return `${c.name} 코치(${c.role})는 ${p.type === 'P' ? '투수' : '타자'}를 지도하지 않습니다.`;
+    const cfg = this.trainCfg(); cfg.slots = cfg.slots.filter(x => S.players[x.id] && S.players[x.id].team === S.userTeam); let sl = cfg.slots.find(x => x.id === id); const isNew = !sl;
+    if (opts.focus !== undefined && !FOC[side][opts.focus]) return '이 선수에게 맞지 않는 훈련입니다.'; if (opts.f2 && !FOC[side][opts.f2]) return '이 선수에게 맞지 않는 보조 훈련입니다.'; if (opts.inten !== undefined && !INT[opts.inten]) return '잘못된 강도입니다.'; if (opts.r !== undefined && !RATIOS.includes(+opts.r)) return '잘못된 비율입니다.'; if (opts.goal && !GOAL_KO[opts.goal]) return '잘못된 목표입니다.';
+    if (!c && (isNew || this._myCoach(sl.coach)) && this.planGeneralCount(cfg) >= this.slotLimit()) return `코치 없는 개별 훈련은 ${this.slotLimit()}명까지입니다. 담당 코치를 정해 주세요.`;
+    if (isNew) { sl = { id, focus: opts.focus || (cfg[side].focus !== 'none' ? cfg[side].focus : 'all'), inten: opts.inten || cfg[side].inten }; cfg.slots.push(sl); }
+    const prevCoach = sl.coach || null; if (c) sl.coach = c.id; else delete sl.coach;
+    if (!isNew && (prevCoach || null) !== (c ? c.id : null)) { cfg.slots = cfg.slots.filter(x => x !== sl); cfg.slots.push(sl); }   // 코치를 바꾸면 새 코치의 마지막 순서
+    if (opts.focus) sl.focus = opts.focus; if (opts.inten) sl.inten = opts.inten; if (opts.goal) sl.goal = opts.goal; if (opts.weak !== undefined) { if (opts.weak) sl.weak = String(opts.weak); else delete sl.weak; }
+    if (opts.f2 !== undefined) { if (opts.f2 && opts.f2 !== sl.focus) { sl.f2 = opts.f2; if (!(sl.r >= 0.5 && sl.r < 1)) sl.r = 0.7; } else { delete sl.f2; delete sl.r; } }
+    if (opts.r !== undefined) { if (+opts.r >= 1) { delete sl.f2; delete sl.r; } else if (sl.f2) sl.r = +opts.r; }
+    if (sl.f2 === sl.focus) { delete sl.f2; delete sl.r; }
+    this._trainSave(cfg); this._slotTrack(p);
+    const st = this.planStatus(cfg)[id] || {}, txt = `${FOC[side][sl.focus].n}${sl.f2 ? ' ' + Math.round(planR(sl) * 100) + '% + ' + FOC[side][sl.f2].n : ''}(${INT_KO[sl.inten]})`;
+    this._trainLog(`${p.ko} ${isNew ? '개인 지도 시작' : '개인 지도 변경'}: ${c ? c.name + ' 코치 · ' : '코치 없음 · '}${txt}${st.over ? ' — 용량 초과(효과 ×' + OVER_MUL + ')' : ''}`); this.invalidate(); return null;
+  };
+  proto.planAutoPick = function (p) {   // 추천 계획: 고참(33세+)은 부상 예방·회복, 그 외는 가장 큰 약점(없으면 종합)
+    const side = sideOf(p); if (p.age >= 33) return { focus: 'prevent', f2: 'recover', r: 0.6, inten: 'light', goal: 'keep' };
+    const w = this.trainWeakness(p).filter(x => x.gap >= 2); if (w.length) return { focus: w[0].focus, f2: w[1] && w[1].focus !== w[0].focus ? w[1].focus : null, r: 0.7, inten: 'normal', goal: 'weak', weak: w[0].stat };
+    return { focus: 'all', f2: null, r: 1, inten: 'normal', goal: 'grow' };
+  };
+  proto.planBestCoach = function (p, focus) {   // 이 선수·분야를 가장 잘 지도할 코치(용량 여유 우선)
+    const S = this.S; if (!S.coach) return null; const side = sideOf(p), b = this.coachBoard(), free = {}; for (const col of b.cols) if (col.coach) free[col.coach.id] = col.cap - col.n;
+    return this.coachesOf(S.userTeam).filter(c => this.coachCanTeach(c, p)).map(c => ({ c, cf: this.planCoachCf(c, side, focus), free: free[c.id] })).sort((a, b) => (b.free > 0) - (a.free > 0) || b.cf - a.cf)[0] || null;
+  };
+  proto.planAuto = function () {   // '코치에게 맡기기': 남은 용량만 채운다(이미 정한 계획은 건드리지 않음). 대상은 25세 이하 유망주와 1군의 고참(33세+)·약점이 뚜렷한(리그 평균보다 4 이상 낮은) 29세 이하
+    const S = this.S; if (!S.coach) return { n: 0, names: [] }; const done = [];
+    const busy = new Set(this.trainCfg().slots.map(x => x.id));
+    const cands = this.players(S.userTeam).filter(p => !busy.has(p.id) && !p.foreign && !this.isInj(p) && !p.retired).map(p => ({ p, w: this.trainWeakness(p)[0] })).filter(({ p, w }) => p.age <= 25 || p.active && (p.age >= 33 || p.age <= 29 && w && w.gap >= 4)).map(({ p, w }) => { return { p, sc: (p.age <= 25 ? 3 : p.age <= 29 ? 2 : p.age >= 33 ? 1.2 : 0.8) + (p.pot || 0) * 2 + (w ? Math.max(0, w.gap) / 10 : 0) + (p.active ? 0.5 : 0) }; }).sort((a, b) => b.sc - a.sc);
+    for (const { p } of cands) { const pk = this.planAutoPick(p), best = this.planBestCoach(p, pk.focus); if (!best || !(best.free > 0)) continue;
+      const e = this.planAssign(p.id, best.c.id, { focus: pk.focus, f2: pk.f2 || null, r: pk.f2 ? pk.r : 1, inten: pk.inten, goal: pk.goal }); if (e) continue;
+      if (pk.weak) { const cfg = this.trainCfg(), sl = cfg.slots.find(x => x.id === p.id); if (sl) { sl.weak = pk.weak; this._trainSave(cfg); } } done.push(p.ko); }
+    if (done.length) this._trainLog(`코치에게 맡기기: ${done.length}명 배정`); return { n: done.length, names: done };
+  };
+  proto.planPreview = function (id, over) {   // 이 계획을 시즌 끝까지 유지했을 때 연말 훈련 보정(추정, %): over로 계획을 바꿔 볼 수 있다
+    const S = this.S, p = S.players[id]; if (!p || p.team !== S.userTeam) return null; const a = this._trainAcc(), left = Math.max(0, SEASON_DAYS - a.total), side = sideOf(p);
+    const cfg = this.trainCfg(), sl0 = cfg.slots.find(x => x.id === id), sl = Object.assign({ focus: cfg[side].focus, inten: cfg[side].inten }, sl0 || {}, over || {}); const r = planR(sl), parts = r < 1 ? [[sl.focus, r], [sl.f2, 1 - r]] : [[sl.focus, 1]];
+    const st = sl0 ? this.planStatus(cfg)[id] || {} : {}, c = over && 'coach' in over ? this._myCoach(over.coach) : st.coach, overCap = over && 'coach' in over ? false : !!st.over;
+    const tr0 = p.tr, base = tr0 && tr0.y === S.year ? tr0 : { y: S.year, total: a.total, acc: Object.assign({}, (a.g && a.g[this.trainGroupOf(p)]) || a[side] || {}), ec: {} };
+    const tr = { y: S.year, total: base.total + left, acc: Object.assign({}, base.acc), ec: Object.assign({}, base.ec || {}) }, it = INT[sl.inten] || 1;
+    for (const [f, w] of parts) { if (c || overCap) tr.ec[f] = (tr.ec[f] || 0) + left * it * w * (c ? this.planCoachCf(c, side, f) : this.trainCoach(side, f).cf) * (overCap ? OVER_MUL : 1); else tr.acc[f] = (tr.acc[f] || 0) + left * it * w; }
+    p.tr = tr; let e; try { e = this._trainEff(p); } finally { if (tr0 === undefined) delete p.tr; else p.tr = tr0; }
+    return { bonus: r1((e.mult - 1) * 100), fields: Object.entries(e.w).map(([k, v]) => [k, r1((v - 1) * 100)]).filter(x => x[1] >= 1).sort((x, y) => y[1] - x[1]), days: left };
+  };
+  { const o = proto.fireCoach; if (o) proto.fireCoach = function (id) { const err = o.apply(this, arguments); if (!err) { const cfg = this.trainCfg(), n = cfg.slots.filter(x => x.coach === id).length; if (n) { for (const x of cfg.slots) if (x.coach === id) delete x.coach; this._trainSave(cfg); this._trainLog(`코치 해임으로 개인 지도 ${n}명이 '코치 없음'으로 바뀜(육성관리 한도를 넘으면 효과 ×${OVER_MUL})`); } } return err; }; }
 
   /* ---------------- 약점 보완 훈련 ----------------
      선수의 세부 능력(컨택·선구·구위·제구 등)을 같은 유형 리그 평균과 비교해 가장 뒤처진 항목을 찾고, 그 능력치를 키우는 개별 훈련(집중 분야)을 추천한다.
