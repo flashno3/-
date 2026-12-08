@@ -62,7 +62,8 @@ const gen=(L)=>L.foreignOf(L.S.userTeam).filter(p=>!p.aq);
 {const fs2=require('fs'),B=JSON.parse(fs2.readFileSync(__dirname+'/src/gamedata.json')),rd=f=>fs2.readFileSync(f,'utf8').split(/\r?\n/).filter(l=>l&&!l.startsWith('#')).slice(1).map(l=>l.split(',').map(x=>x.trim())),R=rd(__dirname+'/data/kbo_reserve_2027.csv');
  for(const u of ['Wiz','Lions','Tigers']){const L=League.create(B,u,3),S=L.S;
   for(const r of R.filter(r=>r[3]==='외국인선수'||r[3]==='아시아쿼터')){const p=Object.values(S.players).find(x=>x.foreign&&x.ko===r[2]&&!x.virtual&&(x.team===r[0]||x.faInfo&&x.faInfo.from===r[0]||x.resv27!=='out'&&B.players.some(b=>b.ko===r[2]&&b.team===r[0])));if(!p)continue;
-   ok(p.team===r[0],'보류 외국인 원소속 유지 '+r[2]+' '+r[0]+'→'+p.team);if(r[3]==='아시아쿼터')ok(p.aq,'아시아쿼터 구분 '+r[2]);}
-  for(const t of Object.keys(S.teams))for(const p of L.foreignOf(t))ok(!(p.resv27==='out'&&B.players.some(b=>b.ko===p.ko&&b.team===t&&b.foreign)),'보류 명단에 없는 외국인은 원소속 복귀 금지 '+p.ko+' '+t);
+   const full=L.foreignOf(r[0]).some(x=>r[3]==='아시아쿼터'&&x.aq&&x.f27real&&x.ko!==r[2]);   /* 원소속 구단이 그 자리(아시아쿼터)를 실제 확정 계약으로 채웠으면 시장(예: 삼성 오러클린 계약 → 사토시) */
+   if(!full)ok(p.team===r[0],'보류 외국인 원소속 유지 '+r[2]+' '+r[0]+'→'+p.team);if(r[3]==='아시아쿼터')ok(p.aq,'아시아쿼터 구분 '+r[2]);}
+  for(const t of Object.keys(S.teams))for(const p of L.foreignOf(t))ok(p.f27real||!(p.resv27==='out'&&B.players.some(b=>b.ko===p.ko&&b.team===t&&b.foreign)),'보류 명단에 없는 외국인은 원소속 복귀 금지 '+p.ko+' '+t);
   const kt=L.foreignOf('Wiz'),h=kt.find(p=>p.ko==='힐리어드'),d=kt.find(p=>p.ko==='대니엘');ok(h&&h.f27real&&h.contract.salary===21&&d&&d.f27real&&d.contract.salary===16.8,'KT 힐리어드 150만$·대니엘 120만$ 재계약');}}
 console.log('foreign tests ok '+n);
