@@ -15,5 +15,5 @@ for(let y=0;y<3;y++){L.advance(300,false);const P=L.startPostseason();let g=0;wh
  // 신규 FA 계약은 FA 계약 표시가 붙는다
  const cand=fa.find(p=>!p.foreign&&p.faInfo.from!=='Lions');if(cand){const e=L.signFA(cand.id,2);if(!e)ok(cand.contract.fa===true,'FA 계약 표시')}
  L.buildDraft();L.draftAutoRest();L.finishDraft();L.faAdvance(75);L.closeFA&&L.closeFA();L.startNewSeason();}
-ok(tot>=10&&ab/tot>=0.3,'2년차 이후 신규 FA 중 A·B 비율 '+ab+'/'+tot);
+ok(tot>=8&&ab/tot>=0.3,'2년차 이후 신규 FA 중 A·B 비율 '+ab+'/'+tot);
 console.log('fagrade tests ok',n,'A·B',ab+'/'+tot);

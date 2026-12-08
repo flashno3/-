@@ -41,6 +41,9 @@
     if (pv.pos && !inLin(p)) { const i = (set.lineup || []).findIndex(x => x.pos === pv.pos); if (i >= 0) { set.lineup[i] = { id: p.id, pos: pv.pos }; this._engDirty = true; } }
     this.repairSettings(t); this.invalidate(); return inLin(p) ? `1군 복귀(라인업 ${pv.pos})` : '1군 복귀';
   };
+  /* ⚠ 지친 채 등판한 투수의 부상 위험 배율(게임 가정): 등판 때 피로 35 = 1배 → 55 ≈ 1.9배 → 100 = 4배. 그 등판 뒤 하루 부상 확률에 한 번 곱한다.
+     (투구 과부하가 부상 위험을 높인다는 방향은 연구로 알려져 있지만 KBO 공개 자료로 크기를 정할 수 없어 게임 설정값) */
+  proto.fatInjMul = function (f) { return f > 35 ? 1 + 3 * (Math.min(100, f) - 35) / 65 : 1; };
   proto._injuryDay = function (d) {
     const S = this.S, now = this.todayN(), r = rngFor(S.seed, S.year, d, 7000), changed = new Set(), user = S.userTeam, back = {}, out = {};
     for (const t of TEAMS) for (const p of this.players(t)) {
@@ -54,9 +57,10 @@
       }
     }
     for (const t of TEAMS) for (const p of this.players(t)) {
+      const fu = p.fatUse; if (fu !== undefined) delete p.fatUse;   // 지친 채(피로 35 이상) 등판한 기록 — 한 번만 반영
       if (!p.active || this.isInj(p)) continue;
       const pol = t === user ? this.policy() : null, hz = (t === user && this._wearInj ? this._wearInj() : 1) * (p.type === 'B' ? 0.0030 : p.role === 'SP' ? 0.0042 : 0.0033) * (p.age >= 33 ? 1.3 : p.age <= 24 ? 0.9 : 1) * (pol ? (p.type === 'P' ? { save: 0.8, normal: 1, push: 1.3 }[pol.pitch] : { low: 0.95, normal: 1, high: 1.1 }[pol.run]) * (S.restUntil && d < S.restUntil ? 0.75 : 1) * this._trainInjFor(p) * (this.investMult ? this.investMult('med') : 1) : (this.S.aiInv && this.S.aiInv[t] && this.invEffT ? this.invEffT('med', t) : 1));   /* AI 구단 의무 센터(로드맵 E) */   // 운영 방침: 투수 혹사(push)·적극 주루는 부상 위험↑
-      if (r.random() >= hz) continue;
+      if (r.random() >= hz * (fu ? this.fatInjMul(fu) : 1)) continue;
       const u = r.random(), days0 = u < 0.55 ? 7 + Math.floor(r.random() * 8) : u < 0.85 ? 15 + Math.floor(r.random() * 21) : u < 0.97 ? 45 + Math.floor(r.random() * 56) : 150 + Math.floor(r.random() * 181);
       const days = this._invMedDays ? this._invMedDays(p, days0, t === user, true) : days0;   // 의무·재활 센터 투자: 복귀 기간 단축(투자하지 않으면 그대로) · 성과 회계 집계
       const sev = u < 0.55 ? '' : u < 0.85 ? '' : u < 0.97 ? '(장기)' : '(수술·시즌 아웃급)', part = pickW(r, p.type === 'B' ? INJ_B : INJ_P);

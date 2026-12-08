@@ -164,7 +164,7 @@
   proto.trainRisk = function (p) {   // 훈련으로 인한 부상 위험(기본 대비 %)과 사유
     const cfg = this.trainCfg(), side = sideOf(p), sl = cfg.slots.find(x => x.id === p.id), m = this._trainInjFor(p), pct = Math.round((m - 1) * 100), why = [];
     { const ef = this.trainEffCfg(p, cfg); if (ef.inten === 'heavy') why.push(ef.src === 'slot' ? '개별 훈련 강하게' : ef.src === 'group' ? `${GROUPS[side][this.trainGroupOf(p)]} 훈련 강하게` : `${side === 'B' ? '타자' : '투수'} 팀 훈련 강하게`); }
-    if (p.age >= 33) why.push(`${p.age}세 고령(기본 위험 +30%)`); if (p.age <= 24) why.push('젊은 선수(기본 위험 −10%)'); if ((p.fat || 0) >= 35) why.push('피로 누적');
+    if (p.age >= 33) why.push(`${p.age}세 고령(기본 위험 +30%)`); if (p.age <= 24) why.push('젊은 선수(기본 위험 −10%)'); if ((p.fat || 0) >= 35) why.push(`피로 누적 — 이 상태로 등판하면 그 뒤 부상 위험 ×${this.fatInjMul ? this.fatInjMul(p.fat).toFixed(1) : '↑'}`);
     const lvl = pct >= 15 && p.age >= 33 ? 'high' : pct >= 15 || (p.fat || 0) >= 35 && pct > 0 ? 'mid' : pct < 0 ? 'low' : 'normal';
     return { pct, level: lvl, why, mult: m };
   };

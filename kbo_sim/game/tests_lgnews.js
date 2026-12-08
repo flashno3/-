@@ -24,7 +24,7 @@ const BAD = /undefined|NaN|\[object|null/;
   ok(S.lgnews.every(x => (x.teams || []).every(t => t in S.teams)), '기사 구단 코드 정합');
   const mine = L.lgNewsList({ mine: true }); ok(mine.every(x => x.teams.includes('Bears')), '우리 구단 관련 필터');
   const P = L.startPostseason(); let g = 0; while (!P.done && g++ < 100) { if (L.userInPost()) { const c = L.startUserPostGame(); c.live.playToEnd(); L.finishUserPostGame(c); } else L.simPostGame(); }
-  ok(S.lgnews.some(x => x.cat === '포스트시즌' && /우승/.test(x.head)) && S.lgnews.filter(x => x.cat === '포스트시즌').length >= 4, '포스트시즌 기사');
+  ok(S.lgnews.some(x => x.cat === '포스트시즌' && /우승|\d연패/.test(x.head)) && S.lgnews.filter(x => x.cat === '포스트시즌').length >= 4, '포스트시즌 기사');
   let changed = 0; for (let k = 0; k < 1; k++) { const before = JSON.stringify(S.coach.mgr); L.startOffseason(); const after = S.coach.mgr; changed = Object.keys(after).filter(t => after[t].name !== JSON.parse(before)[t].name).length; }
   ok(S.coach.mgr.Bears.user, '오프시즌에도 우리 감독 유지'); ok(changed <= 2, 'AI 감독 교체는 하위권 일부 ' + changed);
   if (changed) ok(S.lgnews.some(x => x.cat === '감독' && /경질|교체/.test(x.head)), 'AI 감독 교체 기사'); }

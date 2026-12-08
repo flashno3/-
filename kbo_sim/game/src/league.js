@@ -764,7 +764,7 @@
       let ug = null;
       rd.forEach((g, i) => {
         if (g[0] === S.userTeam || g[1] === S.userTeam) { ug = { g, i }; return; }
-        const oh = this._aiStaff(g[0], d, E, true), oa = this._aiStaff(g[1], d, E, true), r = rngFor(S.seed, S.year, d, i), [rh, ra, info] = E.game(g[0], g[1], 1 + d, 1 + d, r, E.newStats(), { spH: oh.sp, spA: oa.sp, fatH: oh.fat, fatA: oa.fat });
+        const oh = this._aiStaff(g[0], d, E, true), oa = this._aiStaff(g[1], d, E, true), r = rngFor(S.seed, S.year, d, i), [rh, ra, info] = E.game(g[0], g[1], 1 + d, 1 + d, r, E.newStats(), { spH: oh.sp, spA: oa.sp, fatH: oh.fat, fatA: oa.fat, fatigue: true });
         aiUse.push([oh, info.box]); aiUse.push([oa, info.box]);
         others.push({ home: g[0], away: g[1], rh, ra, spH: info.spH, spA: info.spA, inns: info.inns, dec: info.dec, box: info.box });
       });
@@ -811,7 +811,7 @@
     _aiAfter(o, d, pit) {   // AI 경기 뒤: 선발 기록·로테이션 다음 순번·투수 피로(내 팀 finishUserGame 과 같은 식)
       const S = this.S, set = S.teams[o.t].set;
       if (o.sp) { const p = S.players[o.sp.id]; if (p) p.lastStart = d; if (o.ri !== null && set.rotation && set.rotation.length) set.rotIdx = (o.ri + 1) % set.rotation.length; }
-      for (const id in pit || {}) { const p = S.players[id], c = pit[id]; if (p && p.team === o.t && c && c.outs > 0) p.fat = Math.min(100, (p.fat || 0) + 5 + 5 * c.outs); }
+      for (const id in pit || {}) { const p = S.players[id], c = pit[id]; if (!p || p.team !== o.t || !c || !(c.outs > 0 || c.BF > 0 || c.H > 0 || c.BB > 0 || c.R > 0)) continue; if ((p.fat || 0) >= 35) p.fatUse = Math.max(p.fatUse || 0, p.fat); if (c.outs > 0) p.fat = Math.min(100, (p.fat || 0) + 5 + 5 * c.outs); }
     }
     /* 내 경기 준비: 결장 선수, 선발 투수, 라인업 */
     prepareUserGame(g, idx) {
@@ -837,7 +837,8 @@
       const S = this.S, E = this.engine(), t = S.userTeam, home = g[0], away = g[1], userSide = home === t ? 'home' : 'away', oppSide = userSide === 'home' ? 'away' : 'home';
       const prep = this.prepareUserGame(g, idx), r = rngFor(S.seed, S.year, S.day, idx), d = S.day, opp = userSide === 'home' ? away : home;
       let ul = E.makeLineup(prep.spec); const ol = E.lineup(opp, 1 + d, r, false);
-      const userStaff = new E.StaffState(this.pitchers(t, true).map(p => E.pitById[p.id]), r, E.pitById[prep.sp.id]);
+      const myFat = new Map(); for (const p of this.pitchers(t, true)) if (p.fat) myFat.set(p.id, p.fat);   // 지친 채 등판하면 구위 저하(엔진 preBF)
+      const userStaff = new E.StaffState(this.pitchers(t, true).map(p => E.pitById[p.id]), r, E.pitById[prep.sp.id], null, myFat);
       const oa = this._aiStaff(opp, d, E), oppStaff = new E.StaffState(E.staff(opp, 1 + d), r, oa.sp, oa.fat);
       { const pr = S.presets; if (!prep.override && pr && pr.on && oppStaff.sp) { const hd = oppStaff.sp.hand === 'L' ? 'L' : 'R', pl = pr[hd]; if (this._presetOk(pl)) { prep.spec = pl.map(x => ({ ...x })); ul = E.makeLineup(prep.spec); prep.presetUsed = hd === 'L' ? '좌투 상대' : '우투 상대'; } } }   // 상대 선발 손에 맞춘 프리셋 라인업
       const lineups = {}, staff = {}, penal = {}; lineups[userSide] = ul; lineups[oppSide] = { L: ol[0], assign: ol[1] }; staff[userSide] = userStaff; staff[oppSide] = oppStaff; penal[userSide] = true;
@@ -1020,7 +1021,7 @@
       const rh = live.score.home, ra = live.score.away, E = ctx.E;
       // 투수 피로·선발 기록
       const tr = E.tracking().pit, trB = E.tracking().bat || {};   // 이 경기 기록(리캡용)
-      for (const p of this.pitchers(t)) { const c = tr[p.id]; if (c && c.outs > 0) p.fat = Math.min(100, (p.fat || 0) + 5 + 5 * c.outs); }   // 1이닝(3아웃) = 20, 3일 연투하면 휴식 필요
+      for (const p of this.pitchers(t)) { const c = tr[p.id]; if (c && (c.outs > 0 || c.BF > 0)) { if ((p.fat || 0) >= 35) p.fatUse = Math.max(p.fatUse || 0, p.fat); if (c.outs > 0) p.fat = Math.min(100, (p.fat || 0) + 5 + 5 * c.outs); } }   // 1이닝(3아웃) = 20, 3일 연투하면 휴식 필요 · 지친 채(35 이상) 던지면 부상 위험 기록(fatUse)
       if (ctx.oppAi) { const o = ctx.oppAi, used = live.staff[ctx.userSide === 'home' ? 'away' : 'home'].sp; if (used && (!o.sp || used.id !== o.sp.id)) { o.sp = used; o.ri = null; } this._aiAfter(o, d, tr); }   // 상대 선발·구원도 같은 규칙으로
       for (const x of ctx.prep.spec) { const q = S.players[x.id]; if (q) this.learnPosition(q, x.pos); }
       const sp = ctx.prep.sp; sp.lastStart = d; const set = S.teams[t].set; set.rotIdx = (ctx.prep.rotIdx + 1) % set.rotation.length;

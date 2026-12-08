@@ -195,6 +195,9 @@
       return [(TEAMDEF[team] !== undefined ? TEAMDEF[team] : 0.0) - K2 * s, e / wsum, cs];
     }
 
+    /* 투구 수 피로: 한계(선발 = 평균 이닝×4.15+3타자, 구원 = 9타자)를 넘긴 타자 수 over 만큼 볼넷·홈런·인플레이 안타↑, 삼진↓ (감독 모드 LiveGame 과 같은 식) */
+    const fatMod = (mod, over) => { if (!(over > 0)) return mod; const m = Object.assign({}, mod || {}); m.bb = (m.bb || 1) * (1 + 0.03 * over); m.hr = (m.hr || 1) * (1 + 0.04 * over); m.babip = (m.babip || 1) * (1 + 0.008 * over); m.k = (m.k || 1) * Math.max(0.6, 1 - 0.015 * over); return m; };
+    const pitLim = (ss, p) => ss.sp === p ? Math.round((p.ipgs || 5) * 4.15 + 3) : 9;
     function pa(b, p, rng, dm, mod) {
       const bp = b.p, pp = p.p;
       let k = comb(bp.k, pp.k, LB.k), bb = comb(bp.bb, pp.bb, LB.bb) * ENV.bbs; const hbp = comb(bp.hbp, pp.hbp, LB.hbp) * (mod && mod.hbp || 1); let hr = comb(bp.hr, pp.hr, LB.hr) * CURPF.hr * ENV.hrs;   /* mod.hbp: 감독 모드 승부처(인플레이 확정 타석)에서만 쓴다 */
@@ -236,10 +239,11 @@
     }
 
     class StaffState {
-      constructor(S, rng, sp, fat) {   // fat: Map(id → 피로 0~100, 감독 모드) — 35 이상인 구원은 등판 후보에서 뺀다(남는 구원이 3명 미만이면 덜 지친 순으로 3명)
+      preBF(p) { const f = this.pre && p ? (this.pre.get(p.id) || 0) : 0; return f > 35 ? (f - 35) * 0.4 : 0; }
+      constructor(S, rng, sp, fat, pre) {   // fat: Map(id → 피로 0~100, 감독 모드) — 35 이상인 구원은 등판 후보에서 뺀다(남는 구원이 3명 미만이면 덜 지친 순으로 3명)
         const st = S.filter(p => p.GS > 0); let rel = S.filter(p => p.relief_ip > 1);
         if (fat && rel.length) { const f = p => fat.get(p.id) || 0, ok = rel.filter(p => f(p) < 35); rel = ok.length >= 3 ? ok : rel.slice().sort((a, b) => f(a) - f(b)).slice(0, Math.max(3, ok.length)); }
-        this.rel = rel.length ? rel : S;
+        this.rel = rel.length ? rel : S; this.pre = pre || fat || null;   // pre: 경기 시작 때 피로(0~100) — 35 초과분을 '이미 상대한 타자 수'로 본다(지친 채 등판 = 한계에 빨리 도달)
         this.sp = sp || (st.length ? rng.choice(st, st.map(p => p.GS)) : rng.choice(S, S.map(() => 1)));   // 선발 기록이 있는 투수가 없으면 균등(기존 결과는 그대로)
         this.sp_outs = Math.max(3, Math.trunc(rng.gauss(this.sp.ipgs * 3, 4)));
         this.cur = this.sp; this.o = 0; this.runs = 0; this.rng = rng; this.used = new Set([this.sp.name]);
@@ -368,6 +372,7 @@
         }
       }
       let mod = h.mod; if (ss.cur === ss.sp) { const n = ss.bf || 0; if (ENV.tto) mod = mulMod(mod, ENV.tto[Math.min(2, Math.floor(n / 9))]); ss.bf = n + 1; }   // 선발 상대 타자 수(3바퀴째 효과)
+      if (ss.inGameFat) { const c = ss.bfp || (ss.bfp = {}), n = c[p.id] || 0; mod = fatMod(mod, n + ss.preBF(p) - pitLim(ss, p)); c[p.id] = n + 1; }   // 감독 모드 AI 경기: 투구 수 피로(LiveGame 의 pitchFatigue 와 같은 식)
       const e = pa(b, p, rng, dm, mod); stats.PA++; stats[e]++;
       const tc = track(b, e), rb = h.runs, oa = h.outs;
       const sig = applyEvent(h, e, b, rng, stats, tc);
@@ -391,7 +396,7 @@
       o = o || {}; const maxInn = o.maxInn || 11, post = !!o.post;
       CURPF = PFS[home];
       const [LH, AH] = lineup(home, gh, rng, post), [LA, AA] = lineup(away, ga, rng, post);
-      const SHh = new StaffState(staff(home, gh), rng, o.spH, o.fatH), SAa = new StaffState(staff(away, ga), rng, o.spA, o.fatA); SHh.opp = SAa; SAa.opp = SHh;
+      const SHh = new StaffState(staff(home, gh), rng, o.spH, o.fatH), SAa = new StaffState(staff(away, ga), rng, o.spA, o.fatA); SHh.opp = SAa; if (o.fatigue) { SHh.inGameFat = true; SAa.inGameFat = true; } SAa.opp = SHh;
       const snap = snapBox(LH.concat(LA), staff(home, gh).concat(staff(away, ga)));
       const dmH = defMods(home, AH), dmA = defMods(away, AA);
       let rh = 0, ra = 0, ih = 0, ia = 0; const inns = [];
@@ -448,7 +453,7 @@
       }
       /* 투수 체력: 선발은 평균 이닝 기준, 구원은 약 1이닝. 한계를 넘기면 볼넷·피홈런·피안타가 늘고 삼진이 줄어든다 */
       pitchLimit(side) { const ss = this.staff[side], p = ss.cur; return ss.sp === p ? Math.round((p.ipgs || 5) * 4.15 + 3) : 9; }
-      pitchFatigue(side) { const ss = this.staff[side], bf = this.bf[ss.cur.id] || 0, lim = this.pitchLimit(side); return { bf, lim, pct: bf / lim, over: Math.max(0, bf - lim) }; }
+      pitchFatigue(side) { const ss = this.staff[side], bf = (this.bf[ss.cur.id] || 0) + (ss.preBF ? ss.preBF(ss.cur) : 0), lim = this.pitchLimit(side); return { bf, lim, pct: bf / lim, over: Math.max(0, bf - lim) }; }
       setTactic(side, key, val) { this.tact[side][key] = val; }
       _mods() {
         const bat = this.batSide, fld = this.fldSide, B = BAT_APP[this.tact[bat].bat], Pm = PIT_APP[this.tact[fld].pit], h = this.h;

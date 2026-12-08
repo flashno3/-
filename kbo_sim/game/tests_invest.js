@@ -53,7 +53,8 @@ const toNewSeason=L=>{const S=L.S;const off=L.startOffseason();for(const id of o
 // 9) 의무·재활 센터: 복귀 기간만 따로 줄임(부상 확률은 같게 두고 같은 부상의 기간 비교)
 {const A=mk(14,'Lions',0),B=mk(14,'Lions',0);B.S.invest={eff:{med:3},queue:{},paid:{med:52},spent:{},log:[]};B.investMult=function(k){return k==='med'?1:1};   // 확률 보정만 끄고 기간 보정만 남김
  A.advance(150,false);B.advance(150,false);const st=p=>{const m=/(\d{4})-(\d{2})-(\d{2})/.exec(p.inj.since);return Math.floor(Date.UTC(+m[1],+m[2]-1,+m[3])/864e5)};let cmp=0;for(const p of A.players(A.S.userTeam)){const q=B.S.players[p.id];if(p.inj&&p.inj.generated&&q.inj&&q.inj.generated&&p.inj.since===q.inj.since){const da=p.inj.retN-st(p),db=q.inj.retN-st(q);ok(db===Math.max(1,Math.round(da*0.854)),`복귀 기간 ${da} → ${db}`);cmp++}}ok(cmp>=1,'비교한 부상 '+cmp);   // 시즌 막바지 확대 엔트리(AI 편성)로 난수 소비 순서가 바뀌어 같은 날 부상 수는 시드마다 0~3건 — 있는 쌍마다 복귀 기간 비율을 검사한다
- for(const t of Object.keys(A.S.teams)){if(t===A.S.userTeam)continue;for(const p of A.players(t)){const q=B.S.players[p.id];ok(!!p.inj===!!q.inj&&(!p.inj||p.inj.retN===q.inj.retN),'다른 구단 부상은 그대로')}}}
+ // 다른 구단: 내 팀 부상 기간이 바뀌면 경기 결과·투수 피로(피로 등판 → 부상 배율)가 달라져 선수 하나하나는 같지 않다 → 부상자 수로 비교
+ {let a=0,b=0;for(const t of Object.keys(A.S.teams)){if(t===A.S.userTeam)continue;for(const p of A.players(t)){if(p.inj)a++;if(B.S.players[p.id].inj)b++}}ok(Math.abs(a-b)<=Math.max(3,0.2*a),`다른 구단 부상자 수 비슷 ${a} vs ${b}`)}}
 // 분할 착공(5단계 세분화): 24억 단계 = 2시즌 × 12억 — 착공 때 12억, 다음 개막 12억(공사 계속), 그다음 개막 완공 · 5단계 체감 · 작은 구단도 분할금이 예산 안
 {const L=mk(11,'Heroes',20),S=L.S,t=S.userTeam,f=S.fin.teams[t];S.invest={eff:{med:3},queue:{},paid:{med:32},spent:{},log:[],since:{med:S.year-5}};
  ok(L.investBudget()>=12,'키움 연 투자 예산 '+L.investBudget()+' ≥ 최대 분할금 12억');const mg=L.investMarginal('med',3);ok(mg.cost===24&&mg.years===2&&mg.per===12,'4단계 24억 = 2시즌 × 12억');

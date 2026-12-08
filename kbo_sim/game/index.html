@@ -1526,6 +1526,9 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       return [(TEAMDEF[team] !== undefined ? TEAMDEF[team] : 0.0) - K2 * s, e / wsum, cs];
     }
 
+    /* 투구 수 피로: 한계(선발 = 평균 이닝×4.15+3타자, 구원 = 9타자)를 넘긴 타자 수 over 만큼 볼넷·홈런·인플레이 안타↑, 삼진↓ (감독 모드 LiveGame 과 같은 식) */
+    const fatMod = (mod, over) => { if (!(over > 0)) return mod; const m = Object.assign({}, mod || {}); m.bb = (m.bb || 1) * (1 + 0.03 * over); m.hr = (m.hr || 1) * (1 + 0.04 * over); m.babip = (m.babip || 1) * (1 + 0.008 * over); m.k = (m.k || 1) * Math.max(0.6, 1 - 0.015 * over); return m; };
+    const pitLim = (ss, p) => ss.sp === p ? Math.round((p.ipgs || 5) * 4.15 + 3) : 9;
     function pa(b, p, rng, dm, mod) {
       const bp = b.p, pp = p.p;
       let k = comb(bp.k, pp.k, LB.k), bb = comb(bp.bb, pp.bb, LB.bb) * ENV.bbs; const hbp = comb(bp.hbp, pp.hbp, LB.hbp) * (mod && mod.hbp || 1); let hr = comb(bp.hr, pp.hr, LB.hr) * CURPF.hr * ENV.hrs;   /* mod.hbp: 감독 모드 승부처(인플레이 확정 타석)에서만 쓴다 */
@@ -1567,10 +1570,11 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     }
 
     class StaffState {
-      constructor(S, rng, sp, fat) {   // fat: Map(id → 피로 0~100, 감독 모드) — 35 이상인 구원은 등판 후보에서 뺀다(남는 구원이 3명 미만이면 덜 지친 순으로 3명)
+      preBF(p) { const f = this.pre && p ? (this.pre.get(p.id) || 0) : 0; return f > 35 ? (f - 35) * 0.4 : 0; }
+      constructor(S, rng, sp, fat, pre) {   // fat: Map(id → 피로 0~100, 감독 모드) — 35 이상인 구원은 등판 후보에서 뺀다(남는 구원이 3명 미만이면 덜 지친 순으로 3명)
         const st = S.filter(p => p.GS > 0); let rel = S.filter(p => p.relief_ip > 1);
         if (fat && rel.length) { const f = p => fat.get(p.id) || 0, ok = rel.filter(p => f(p) < 35); rel = ok.length >= 3 ? ok : rel.slice().sort((a, b) => f(a) - f(b)).slice(0, Math.max(3, ok.length)); }
-        this.rel = rel.length ? rel : S;
+        this.rel = rel.length ? rel : S; this.pre = pre || fat || null;   // pre: 경기 시작 때 피로(0~100) — 35 초과분을 '이미 상대한 타자 수'로 본다(지친 채 등판 = 한계에 빨리 도달)
         this.sp = sp || (st.length ? rng.choice(st, st.map(p => p.GS)) : rng.choice(S, S.map(() => 1)));   // 선발 기록이 있는 투수가 없으면 균등(기존 결과는 그대로)
         this.sp_outs = Math.max(3, Math.trunc(rng.gauss(this.sp.ipgs * 3, 4)));
         this.cur = this.sp; this.o = 0; this.runs = 0; this.rng = rng; this.used = new Set([this.sp.name]);
@@ -1699,6 +1703,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
         }
       }
       let mod = h.mod; if (ss.cur === ss.sp) { const n = ss.bf || 0; if (ENV.tto) mod = mulMod(mod, ENV.tto[Math.min(2, Math.floor(n / 9))]); ss.bf = n + 1; }   // 선발 상대 타자 수(3바퀴째 효과)
+      if (ss.inGameFat) { const c = ss.bfp || (ss.bfp = {}), n = c[p.id] || 0; mod = fatMod(mod, n + ss.preBF(p) - pitLim(ss, p)); c[p.id] = n + 1; }   // 감독 모드 AI 경기: 투구 수 피로(LiveGame 의 pitchFatigue 와 같은 식)
       const e = pa(b, p, rng, dm, mod); stats.PA++; stats[e]++;
       const tc = track(b, e), rb = h.runs, oa = h.outs;
       const sig = applyEvent(h, e, b, rng, stats, tc);
@@ -1722,7 +1727,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       o = o || {}; const maxInn = o.maxInn || 11, post = !!o.post;
       CURPF = PFS[home];
       const [LH, AH] = lineup(home, gh, rng, post), [LA, AA] = lineup(away, ga, rng, post);
-      const SHh = new StaffState(staff(home, gh), rng, o.spH, o.fatH), SAa = new StaffState(staff(away, ga), rng, o.spA, o.fatA); SHh.opp = SAa; SAa.opp = SHh;
+      const SHh = new StaffState(staff(home, gh), rng, o.spH, o.fatH), SAa = new StaffState(staff(away, ga), rng, o.spA, o.fatA); SHh.opp = SAa; if (o.fatigue) { SHh.inGameFat = true; SAa.inGameFat = true; } SAa.opp = SHh;
       const snap = snapBox(LH.concat(LA), staff(home, gh).concat(staff(away, ga)));
       const dmH = defMods(home, AH), dmA = defMods(away, AA);
       let rh = 0, ra = 0, ih = 0, ia = 0; const inns = [];
@@ -1779,7 +1784,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       }
       /* 투수 체력: 선발은 평균 이닝 기준, 구원은 약 1이닝. 한계를 넘기면 볼넷·피홈런·피안타가 늘고 삼진이 줄어든다 */
       pitchLimit(side) { const ss = this.staff[side], p = ss.cur; return ss.sp === p ? Math.round((p.ipgs || 5) * 4.15 + 3) : 9; }
-      pitchFatigue(side) { const ss = this.staff[side], bf = this.bf[ss.cur.id] || 0, lim = this.pitchLimit(side); return { bf, lim, pct: bf / lim, over: Math.max(0, bf - lim) }; }
+      pitchFatigue(side) { const ss = this.staff[side], bf = (this.bf[ss.cur.id] || 0) + (ss.preBF ? ss.preBF(ss.cur) : 0), lim = this.pitchLimit(side); return { bf, lim, pct: bf / lim, over: Math.max(0, bf - lim) }; }
       setTactic(side, key, val) { this.tact[side][key] = val; }
       _mods() {
         const bat = this.batSide, fld = this.fldSide, B = BAT_APP[this.tact[bat].bat], Pm = PIT_APP[this.tact[fld].pit], h = this.h;
@@ -2794,7 +2799,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       let ug = null;
       rd.forEach((g, i) => {
         if (g[0] === S.userTeam || g[1] === S.userTeam) { ug = { g, i }; return; }
-        const oh = this._aiStaff(g[0], d, E, true), oa = this._aiStaff(g[1], d, E, true), r = rngFor(S.seed, S.year, d, i), [rh, ra, info] = E.game(g[0], g[1], 1 + d, 1 + d, r, E.newStats(), { spH: oh.sp, spA: oa.sp, fatH: oh.fat, fatA: oa.fat });
+        const oh = this._aiStaff(g[0], d, E, true), oa = this._aiStaff(g[1], d, E, true), r = rngFor(S.seed, S.year, d, i), [rh, ra, info] = E.game(g[0], g[1], 1 + d, 1 + d, r, E.newStats(), { spH: oh.sp, spA: oa.sp, fatH: oh.fat, fatA: oa.fat, fatigue: true });
         aiUse.push([oh, info.box]); aiUse.push([oa, info.box]);
         others.push({ home: g[0], away: g[1], rh, ra, spH: info.spH, spA: info.spA, inns: info.inns, dec: info.dec, box: info.box });
       });
@@ -2841,7 +2846,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     _aiAfter(o, d, pit) {   // AI 경기 뒤: 선발 기록·로테이션 다음 순번·투수 피로(내 팀 finishUserGame 과 같은 식)
       const S = this.S, set = S.teams[o.t].set;
       if (o.sp) { const p = S.players[o.sp.id]; if (p) p.lastStart = d; if (o.ri !== null && set.rotation && set.rotation.length) set.rotIdx = (o.ri + 1) % set.rotation.length; }
-      for (const id in pit || {}) { const p = S.players[id], c = pit[id]; if (p && p.team === o.t && c && c.outs > 0) p.fat = Math.min(100, (p.fat || 0) + 5 + 5 * c.outs); }
+      for (const id in pit || {}) { const p = S.players[id], c = pit[id]; if (!p || p.team !== o.t || !c || !(c.outs > 0 || c.BF > 0 || c.H > 0 || c.BB > 0 || c.R > 0)) continue; if ((p.fat || 0) >= 35) p.fatUse = Math.max(p.fatUse || 0, p.fat); if (c.outs > 0) p.fat = Math.min(100, (p.fat || 0) + 5 + 5 * c.outs); }
     }
     /* 내 경기 준비: 결장 선수, 선발 투수, 라인업 */
     prepareUserGame(g, idx) {
@@ -2867,7 +2872,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       const S = this.S, E = this.engine(), t = S.userTeam, home = g[0], away = g[1], userSide = home === t ? 'home' : 'away', oppSide = userSide === 'home' ? 'away' : 'home';
       const prep = this.prepareUserGame(g, idx), r = rngFor(S.seed, S.year, S.day, idx), d = S.day, opp = userSide === 'home' ? away : home;
       let ul = E.makeLineup(prep.spec); const ol = E.lineup(opp, 1 + d, r, false);
-      const userStaff = new E.StaffState(this.pitchers(t, true).map(p => E.pitById[p.id]), r, E.pitById[prep.sp.id]);
+      const myFat = new Map(); for (const p of this.pitchers(t, true)) if (p.fat) myFat.set(p.id, p.fat);   // 지친 채 등판하면 구위 저하(엔진 preBF)
+      const userStaff = new E.StaffState(this.pitchers(t, true).map(p => E.pitById[p.id]), r, E.pitById[prep.sp.id], null, myFat);
       const oa = this._aiStaff(opp, d, E), oppStaff = new E.StaffState(E.staff(opp, 1 + d), r, oa.sp, oa.fat);
       { const pr = S.presets; if (!prep.override && pr && pr.on && oppStaff.sp) { const hd = oppStaff.sp.hand === 'L' ? 'L' : 'R', pl = pr[hd]; if (this._presetOk(pl)) { prep.spec = pl.map(x => ({ ...x })); ul = E.makeLineup(prep.spec); prep.presetUsed = hd === 'L' ? '좌투 상대' : '우투 상대'; } } }   // 상대 선발 손에 맞춘 프리셋 라인업
       const lineups = {}, staff = {}, penal = {}; lineups[userSide] = ul; lineups[oppSide] = { L: ol[0], assign: ol[1] }; staff[userSide] = userStaff; staff[oppSide] = oppStaff; penal[userSide] = true;
@@ -3050,7 +3056,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       const rh = live.score.home, ra = live.score.away, E = ctx.E;
       // 투수 피로·선발 기록
       const tr = E.tracking().pit, trB = E.tracking().bat || {};   // 이 경기 기록(리캡용)
-      for (const p of this.pitchers(t)) { const c = tr[p.id]; if (c && c.outs > 0) p.fat = Math.min(100, (p.fat || 0) + 5 + 5 * c.outs); }   // 1이닝(3아웃) = 20, 3일 연투하면 휴식 필요
+      for (const p of this.pitchers(t)) { const c = tr[p.id]; if (c && (c.outs > 0 || c.BF > 0)) { if ((p.fat || 0) >= 35) p.fatUse = Math.max(p.fatUse || 0, p.fat); if (c.outs > 0) p.fat = Math.min(100, (p.fat || 0) + 5 + 5 * c.outs); } }   // 1이닝(3아웃) = 20, 3일 연투하면 휴식 필요 · 지친 채(35 이상) 던지면 부상 위험 기록(fatUse)
       if (ctx.oppAi) { const o = ctx.oppAi, used = live.staff[ctx.userSide === 'home' ? 'away' : 'home'].sp; if (used && (!o.sp || used.id !== o.sp.id)) { o.sp = used; o.ri = null; } this._aiAfter(o, d, tr); }   // 상대 선발·구원도 같은 규칙으로
       for (const x of ctx.prep.spec) { const q = S.players[x.id]; if (q) this.learnPosition(q, x.pos); }
       const sp = ctx.prep.sp; sp.lastStart = d; const set = S.teams[t].set; set.rotIdx = (ctx.prep.rotIdx + 1) % set.rotation.length;
@@ -4381,8 +4387,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     if (this._promiseTick) this._promiseTick(d); if (this._loyDecay && d > 0 && d % 30 === 0) this._loyDecay(1);   // 충성도 보정 회복(30일마다 1)
     // 만료 → 기본 처리
     for (const e of this.eventsOpen()) if (d >= e.exp) this.resolveEvent(e.id, e.def || (e.choices[e.choices.length - 1] || {}).k, true);
-    const open = this.eventsOpen().length; if (open >= (this.arcsActive && this.arcsActive().length ? 2 : 3)) return;
-    // 1) 이사회 중간 점검: 72일·120일차(경기일)
+    // 1) 이사회 중간 점검: 72일·120일차(경기일) — 정기 일정이라 열린 이벤트 수와 관계없이 연다(예전에는 이벤트가 3건 이상 열려 있으면 그해 점검이 빠졌다)
     if ((d === 72 || d === 120) && !E.list.some(e => e.type === 'board' && e.year === S.year && e.data.at === d)) {
       const st = this.standings(), me = st.find(x => x.team === t), pays = TEAMS.map(x => [x, this.finPay(x)]).sort((a, b) => b[1] - a[1]), exp = pays.findIndex(x => x[0] === t) + 1, gap = me.rank - exp;   // 기대 순위 = 선수단 보수 순위
       const v = this.finPreview(t), over = gap <= -2, under = gap >= 2;
@@ -4391,6 +4396,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
         choices: over ? [{ k: 'invest', label: '보강 예산 5억 승인 받기', hint: '신뢰도 변화 없음, 올 시즌 FA 예산 +5억' }, { k: 'thanks', label: '감사 표하고 넘어가기', hint: '신뢰도 +2' }] : under ? [{ k: 'plead', label: '보강 예산 요청', hint: `확률 ${Math.round(clamp(0.2 + 0.5 * f.trust / 100, 0.1, 0.8) * 100)}% 성공 시 +6억, 실패 시 신뢰도 −3`, def: false }, { k: 'accept', label: '책임 인정(조용히 넘어감)', hint: '신뢰도 −1' }] : [{ k: 'hold', label: '현 전력 유지', hint: '변화 없음' }, { k: 'ask', label: '소폭 증액 요청', hint: '신뢰도 −1, 예산 +2억' }], def: over ? 'thanks' : under ? 'accept' : 'hold' });
       return;
     }
+    const open = this.eventsOpen().length; if (open >= (this.arcsActive && this.arcsActive().length ? 2 : 3)) return;   // 아래 수시 이벤트는 열린 이벤트가 많으면 쉬어 간다
     // 2) 선수 불만(출전 기회) — 하루 4%
     if (!this._evOpenOf('grievance') && r.random() < 0.04) {   // 모범생은 불만을 잘 드러내지 않는다(후보에서 절반 제외)
       const act = this.players(t).filter(p => p.active), med = act.map(p => this.ovr(p)).sort((a, b) => a - b)[Math.floor(act.length * 0.5)] || 0, rec = new Set((E.list || []).filter(e => e.type === 'grievance' && e.day > d - 40).map(e => e.data.pid));
@@ -5140,6 +5146,9 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     if (pv.pos && !inLin(p)) { const i = (set.lineup || []).findIndex(x => x.pos === pv.pos); if (i >= 0) { set.lineup[i] = { id: p.id, pos: pv.pos }; this._engDirty = true; } }
     this.repairSettings(t); this.invalidate(); return inLin(p) ? `1군 복귀(라인업 ${pv.pos})` : '1군 복귀';
   };
+  /* ⚠ 지친 채 등판한 투수의 부상 위험 배율(게임 가정): 등판 때 피로 35 = 1배 → 55 ≈ 1.9배 → 100 = 4배. 그 등판 뒤 하루 부상 확률에 한 번 곱한다.
+     (투구 과부하가 부상 위험을 높인다는 방향은 연구로 알려져 있지만 KBO 공개 자료로 크기를 정할 수 없어 게임 설정값) */
+  proto.fatInjMul = function (f) { return f > 35 ? 1 + 3 * (Math.min(100, f) - 35) / 65 : 1; };
   proto._injuryDay = function (d) {
     const S = this.S, now = this.todayN(), r = rngFor(S.seed, S.year, d, 7000), changed = new Set(), user = S.userTeam, back = {}, out = {};
     for (const t of TEAMS) for (const p of this.players(t)) {
@@ -5153,9 +5162,10 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       }
     }
     for (const t of TEAMS) for (const p of this.players(t)) {
+      const fu = p.fatUse; if (fu !== undefined) delete p.fatUse;   // 지친 채(피로 35 이상) 등판한 기록 — 한 번만 반영
       if (!p.active || this.isInj(p)) continue;
       const pol = t === user ? this.policy() : null, hz = (t === user && this._wearInj ? this._wearInj() : 1) * (p.type === 'B' ? 0.0030 : p.role === 'SP' ? 0.0042 : 0.0033) * (p.age >= 33 ? 1.3 : p.age <= 24 ? 0.9 : 1) * (pol ? (p.type === 'P' ? { save: 0.8, normal: 1, push: 1.3 }[pol.pitch] : { low: 0.95, normal: 1, high: 1.1 }[pol.run]) * (S.restUntil && d < S.restUntil ? 0.75 : 1) * this._trainInjFor(p) * (this.investMult ? this.investMult('med') : 1) : (this.S.aiInv && this.S.aiInv[t] && this.invEffT ? this.invEffT('med', t) : 1));   /* AI 구단 의무 센터(로드맵 E) */   // 운영 방침: 투수 혹사(push)·적극 주루는 부상 위험↑
-      if (r.random() >= hz) continue;
+      if (r.random() >= hz * (fu ? this.fatInjMul(fu) : 1)) continue;
       const u = r.random(), days0 = u < 0.55 ? 7 + Math.floor(r.random() * 8) : u < 0.85 ? 15 + Math.floor(r.random() * 21) : u < 0.97 ? 45 + Math.floor(r.random() * 56) : 150 + Math.floor(r.random() * 181);
       const days = this._invMedDays ? this._invMedDays(p, days0, t === user, true) : days0;   // 의무·재활 센터 투자: 복귀 기간 단축(투자하지 않으면 그대로) · 성과 회계 집계
       const sev = u < 0.55 ? '' : u < 0.85 ? '' : u < 0.97 ? '(장기)' : '(수술·시즌 아웃급)', part = pickW(r, p.type === 'B' ? INJ_B : INJ_P);
@@ -9300,7 +9310,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   proto.trainRisk = function (p) {   // 훈련으로 인한 부상 위험(기본 대비 %)과 사유
     const cfg = this.trainCfg(), side = sideOf(p), sl = cfg.slots.find(x => x.id === p.id), m = this._trainInjFor(p), pct = Math.round((m - 1) * 100), why = [];
     { const ef = this.trainEffCfg(p, cfg); if (ef.inten === 'heavy') why.push(ef.src === 'slot' ? '개별 훈련 강하게' : ef.src === 'group' ? `${GROUPS[side][this.trainGroupOf(p)]} 훈련 강하게` : `${side === 'B' ? '타자' : '투수'} 팀 훈련 강하게`); }
-    if (p.age >= 33) why.push(`${p.age}세 고령(기본 위험 +30%)`); if (p.age <= 24) why.push('젊은 선수(기본 위험 −10%)'); if ((p.fat || 0) >= 35) why.push('피로 누적');
+    if (p.age >= 33) why.push(`${p.age}세 고령(기본 위험 +30%)`); if (p.age <= 24) why.push('젊은 선수(기본 위험 −10%)'); if ((p.fat || 0) >= 35) why.push(`피로 누적 — 이 상태로 등판하면 그 뒤 부상 위험 ×${this.fatInjMul ? this.fatInjMul(p.fat).toFixed(1) : '↑'}`);
     const lvl = pct >= 15 && p.age >= 33 ? 'high' : pct >= 15 || (p.fat || 0) >= 35 && pct > 0 ? 'mid' : pct < 0 ? 'low' : 'normal';
     return { pct, level: lvl, why, mult: m };
   };
@@ -16707,8 +16717,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const bench = benchOf().sort((a, b) => L.ovr(b) - L.ovr(a)), btn = (act, b, left, mid, right) => `<button data-act="${act}" data-a="${act === 'liveDo' ? pk.t : ''}" data-b="${b}"><span>${left}</span>${mid}<span class="small">${right || ''}</span></button>`;
     if (pk.t === 'pc') {
       const usedP = new Set([...g.staff[us].used]), cands = L.pitchers(U(), true).filter(p => E.pitById[p.id] && !usedP.has(E.pitById[p.id].name)).sort((a, b) => (a.role === 'SP') - (b.role === 'SP') || pcScore(b) - pcScore(a));   // 선발 투수는 목록 맨 아래(가급적 교체 후보에서 멀게)
-      const sepIdx = cands.findIndex(p => p.role === 'SP'), btnOf = (p, i) => `${i === sepIdx && sepIdx > 0 ? '<div class="small muted" style="margin:8px 0 2px">선발 투수 — 가급적 교체하지 않는 것이 좋습니다</div>' : ''}<button data-act="liveDo" data-a="pc" data-b="${p.id}"><span><b>${esc(p.ko)}</b> <span class="muted small">${p.role === 'SP' ? '선발' : '구원'}${L.team(U()).set.bullpen.closer === p.id ? ' · 마무리' : ''}</span></span>${ovrChip(L.ovr(p))}${gauge(p)}</button>`;
-      return wrap('투수 교체', cands.map(btnOf).join('') || '<p class="muted">투입 가능한 투수가 없습니다.</p>', '이미 던진 투수는 다시 나올 수 없습니다. 피로가 높은 투수는 연투로 지쳐 있습니다.');
+      const sepIdx = cands.findIndex(p => p.role === 'SP'), btnOf = (p, i) => `${i === sepIdx && sepIdx > 0 ? '<div class="small muted" style="margin:8px 0 2px">선발 투수 — 가급적 교체하지 않는 것이 좋습니다</div>' : ''}<button data-act="liveDo" data-a="pc" data-b="${p.id}"><span><b>${esc(p.ko)}</b> <span class="muted small">${p.role === 'SP' ? '선발' : '구원'}${L.team(U()).set.bullpen.closer === p.id ? ' · 마무리' : ''}</span></span>${(p.fat || 0) >= 35 ? `<span class="chip bad" title="피로 ${Math.round(p.fat)}: 처음부터 한계 투구에 가까운 상태라 볼넷·피홈런이 늘고 삼진이 줄며, 이 등판 뒤 부상 위험이 ${L.fatInjMul(p.fat).toFixed(1)}배가 됩니다">지침 · 부상 ×${L.fatInjMul(p.fat).toFixed(1)}</span>` : ''}${ovrChip(L.ovr(p))}${gauge(p)}</button>`;
+      return wrap('투수 교체', cands.map(btnOf).join('') || '<p class="muted">투입 가능한 투수가 없습니다.</p>', '이미 던진 투수는 다시 나올 수 없습니다. 피로 35 이상(지침)인 투수는 구위가 떨어진 채 시작하고, 등판 뒤 부상 위험이 커집니다.');
     }
     if (pk.t === 'ph') {
       const opp = g.fldSide === us ? null : P(g.pitcher.id), cur = P(g.batter.id), adj = p => L.ovr(p) + 30 * ((platoonOf(p, opp) || { u: 0 }).u), ranked = bench.slice().sort((a, b) => adj(b) - adj(a));

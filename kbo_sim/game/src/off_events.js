@@ -21,8 +21,7 @@
     if (this._promiseTick) this._promiseTick(d); if (this._loyDecay && d > 0 && d % 30 === 0) this._loyDecay(1);   // 충성도 보정 회복(30일마다 1)
     // 만료 → 기본 처리
     for (const e of this.eventsOpen()) if (d >= e.exp) this.resolveEvent(e.id, e.def || (e.choices[e.choices.length - 1] || {}).k, true);
-    const open = this.eventsOpen().length; if (open >= (this.arcsActive && this.arcsActive().length ? 2 : 3)) return;
-    // 1) 이사회 중간 점검: 72일·120일차(경기일)
+    // 1) 이사회 중간 점검: 72일·120일차(경기일) — 정기 일정이라 열린 이벤트 수와 관계없이 연다(예전에는 이벤트가 3건 이상 열려 있으면 그해 점검이 빠졌다)
     if ((d === 72 || d === 120) && !E.list.some(e => e.type === 'board' && e.year === S.year && e.data.at === d)) {
       const st = this.standings(), me = st.find(x => x.team === t), pays = TEAMS.map(x => [x, this.finPay(x)]).sort((a, b) => b[1] - a[1]), exp = pays.findIndex(x => x[0] === t) + 1, gap = me.rank - exp;   // 기대 순위 = 선수단 보수 순위
       const v = this.finPreview(t), over = gap <= -2, under = gap >= 2;
@@ -31,6 +30,7 @@
         choices: over ? [{ k: 'invest', label: '보강 예산 5억 승인 받기', hint: '신뢰도 변화 없음, 올 시즌 FA 예산 +5억' }, { k: 'thanks', label: '감사 표하고 넘어가기', hint: '신뢰도 +2' }] : under ? [{ k: 'plead', label: '보강 예산 요청', hint: `확률 ${Math.round(clamp(0.2 + 0.5 * f.trust / 100, 0.1, 0.8) * 100)}% 성공 시 +6억, 실패 시 신뢰도 −3`, def: false }, { k: 'accept', label: '책임 인정(조용히 넘어감)', hint: '신뢰도 −1' }] : [{ k: 'hold', label: '현 전력 유지', hint: '변화 없음' }, { k: 'ask', label: '소폭 증액 요청', hint: '신뢰도 −1, 예산 +2억' }], def: over ? 'thanks' : under ? 'accept' : 'hold' });
       return;
     }
+    const open = this.eventsOpen().length; if (open >= (this.arcsActive && this.arcsActive().length ? 2 : 3)) return;   // 아래 수시 이벤트는 열린 이벤트가 많으면 쉬어 간다
     // 2) 선수 불만(출전 기회) — 하루 4%
     if (!this._evOpenOf('grievance') && r.random() < 0.04) {   // 모범생은 불만을 잘 드러내지 않는다(후보에서 절반 제외)
       const act = this.players(t).filter(p => p.active), med = act.map(p => this.ovr(p)).sort((a, b) => a - b)[Math.floor(act.length * 0.5)] || 0, rec = new Set((E.list || []).filter(e => e.type === 'grievance' && e.day > d - 40).map(e => e.data.pid));
