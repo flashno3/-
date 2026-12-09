@@ -16,13 +16,23 @@
   const W = { BB: 0.69, HBP: 0.72, '1B': 0.89, ROE: 0.89, '2B': 1.27, '3B': 1.62, HR: 2.1 }, WSCALE = 1.25, PA_G = 4.2;   // ⚠ 선형 가중치(득점 가치) 근사 — 비교용
 
   /* ---------- 최근 10경기 기록(상대 선수 포함) ---------- */
+  /* 우리 불펜 최근 3일 등판(의료센터 '연투 제한' 탭): 가능 여부는 restInfo(피로 35 미만) 하나로만 판정 */
+  proto.myPenUse = function () {
+    const S = this.S, t = S.userTeam, set = S.teams[t].set, rot = new Set(set.rotation), rec = this._recO().p, bp = set.bullpen;
+    const role = id => bp.closer === id ? '마무리' : bp.setup.includes(id) ? '셋업' : bp.long.includes(id) ? '롱릴리프' : '중간';
+    return this.players(t).filter(p => p.type === 'P' && p.active && !rot.has(p.id) && !this.isInj(p)).map(p => {
+      const ap = (rec[p.id] || []).filter(a => a[0] >= S.day - 3 && a[0] < S.day), days3 = [3, 2, 1].map(k => { const a = ap.find(z => z[0] === S.day - k); return a ? a[1] : null; });
+      let streak = 0; for (let k = 2; k >= 0 && days3[k] !== null; k--) streak++;
+      const r = this.restInfo(p); return { p, role: role(p.id), days3, streak, fat: Math.round(Math.min(100, p.fat || 0)), r };
+    }).sort((a, b) => b.fat - a.fat || (a.p.id < b.p.id ? -1 : 1));
+  };
   proto._recO = function () { const S = this.S; if (!S.recentO || S.recentO.y !== S.year) S.recentO = { y: S.year, b: {}, p: {} }; return S.recentO; };
   const _merge = proto.mergeTracking;
   proto.mergeTracking = function (dest) {
     if (!dest && this._eng && this.S.phase === 'regular') { try {
       const tr = this._eng.tracking(), R = this._recO(), P = this.S.players, d = this.S.day, U = this.S.userTeam;
       for (const id in tr.bat) { const x = tr.bat[id], p = P[id]; if (!p || p.team === U || !x.PA) continue; const h = (x['1B'] || 0) + (x['2B'] || 0) + (x['3B'] || 0) + (x.HR || 0), ab = x.PA - (x.BB || 0) - (x.HBP || 0) - (x.SF || 0); (R.b[id] || (R.b[id] = [])).push([d, ab, h, (x['1B'] || 0) + 2 * (x['2B'] || 0) + 3 * (x['3B'] || 0) + 4 * (x.HR || 0), (x.BB || 0) + (x.HBP || 0), x.PA, x.HR || 0]); if (R.b[id].length > 10) R.b[id].shift(); }
-      for (const id in tr.pit) { const x = tr.pit[id], p = P[id]; if (!p || p.team === U || !(x.outs || x.BF)) continue; (R.p[id] || (R.p[id] = [])).push([d, x.outs || 0, x.R || 0]); if (R.p[id].length > 10) R.p[id].shift(); }
+      for (const id in tr.pit) { const x = tr.pit[id], p = P[id]; if (!p || !(x.outs || x.BF)) continue; /* 우리 투수도 기록(의료센터 연투 표) */ (R.p[id] || (R.p[id] = [])).push([d, x.outs || 0, x.R || 0]); if (R.p[id].length > 10) R.p[id].shift(); }
     } catch (e) { /* 기록 실패는 진행에 영향 없음 */ } }
     return _merge.call(this, dest);
   };

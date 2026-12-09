@@ -329,6 +329,30 @@
     add('부상', p => (this.isInj(p) ? this.injLeft(p) : 0), { dir: -1, fmt: v => (v ? `${v}일` : '없음'), group: '상태' });
     return { cols: ps.map(p => ({ id: p.id, name: p.ko, team: p.team, pos: p.type === 'P' ? (p.role === 'SP' ? '선발' : '구원') : p.pos, age: p.age, hidden: hid(p), foreign: !!p.foreign })), rows, mixed: !allB && !allP };
   };
+  /* 부상·이탈 단일 집계(정합성): 홈·의료센터·프런트 점검·히어로가 모두 이 결과를 쓴다.
+     inj = 실제 부상(남은 일수 오름차순), away = 무단이탈·징계(unrest)·국가대표 소집(natl) — 부상 수에 넣지 않는다 */
+  proto.absentList = function (t) {
+    const ps = this.players(t).filter(p => this.isInj(p)), aw = p => !!(p.inj && (p.inj.unrest || p.inj.natl));
+    const by = (a, b) => this.injLeft(a) - this.injLeft(b) || (a.id < b.id ? -1 : 1);
+    return { inj: ps.filter(p => !aw(p)).sort(by), away: ps.filter(aw).sort(by) };
+  };
+  /* 2군 최근 10경기 폼(단일 기준): 표본 기준 타자 15타수·투수 9아웃(3이닝) 미만이면 점수 0(표본 부족) */
+  proto.recentForm = function (p) {
+    const r = (this.S.recent || {})[p.id] || []; if (!r.length) return null; const cl = v => Math.max(-3, Math.min(3, v));
+    if (p.type === 'B') { let ab = 0, h = 0, tb = 0, bb = 0; for (const e of r) { ab += e[1]; h += e[2]; tb += e[3]; bb += e[4]; } const ops = ab + bb ? (h + bb) / (ab + bb) + (ab ? tb / ab : 0) : 0; return { n: r.length, ab, h, ops, ok: ab >= 15, need: '15타수', score: ab >= 15 ? cl((ops - 0.72) * 12) : 0 }; }
+    let o = 0, R = 0, K = 0; for (const e of r) { o += e[1]; R += e[2]; K += e[3]; } const ra9 = o ? R * 27 / o : 0; return { n: r.length, o, R, K, ra9, ok: o >= 9, need: '3이닝', score: o >= 9 ? cl((4.8 - ra9) * 0.8) : 0 };
+  };
+  /* 콜업 후보(단일 기준): 2군·부상 아님·대체 외국인 아님. 점수 = OVR + 2군 폼, 비교 대상 = 같은 유형 1군 중 핵심(라인업·로테이션·마무리)을 뺀 최약체.
+     추천(rec) = 재등록 제한 없음 + 점수가 비교 대상 OVR보다 1 넘게 높음 — 프런트 점검·퓨처스·선수단 추천이 모두 이 목록을 쓴다 */
+  proto.callupList = function (t) {
+    t = t || this.S.userTeam; const set = this.S.teams[t].set, ps = this.players(t), out = [];
+    for (const type of ['B', 'P']) {
+      const keep = new Set(type === 'B' ? set.lineup.map(x => x.id) : set.rotation.concat([set.bullpen.closer]));
+      const down = ps.filter(p => p.active && p.type === type && !keep.has(p.id)).sort((a, b) => this.ovr(a) - this.ovr(b) || (a.id < b.id ? -1 : 1))[0] || null;
+      for (const p of ps) { if (p.active || p.type !== type || this.isInj(p) || p.sub) continue; const f = this.recentForm(p), ovr = this.ovr(p), sc = Math.round((ovr + (f ? f.score : 0)) * 10) / 10, lock = this.lockLeft(p), gap = down ? Math.round((sc - this.ovr(down)) * 10) / 10 : null; out.push({ p, type, ovr, f, sc, lock, down, gap, rec: !!down && lock === 0 && gap > 1 }); }
+    }
+    return out.sort((a, b) => b.sc - a.sc || (a.p.id < b.p.id ? -1 : 1));
+  };
   proto.deskInfo = function () {
     const S = this.S, t = S.userTeam, ps = this.players(t), todo = [], deadlines = [];
     const ev = this.eventsOpen(); if (ev.length) todo.push({ sev: 2, text: `결정이 필요한 소식 ${ev.length}건`, act: 'go', a: 'home' });
@@ -338,17 +362,16 @@
     if (this.subEligible) for (const x of this.subEligible()) todo.push({ sev: 1, text: `${x.p.ko} ${x.days}일 부상 — 대체 외국인 영입 가능`, act: 'openFAMarket' });
     if (S.faMkt && !S.faMkt.closed) { const d = this.faDaysLeft(); deadlines.push({ label: 'FA 협상 마감', days: d }); }
     if (S.phase === 'regular') { const td = this.tradeDeadlineDay() - S.day; if (td >= 0 && this.canTrade()) deadlines.push({ label: '트레이드 마감', days: td }); if (this.postDeadline) { const pd = this.postDeadline(); if (!pd.passed) deadlines.push({ label: '포스트시즌 외국인 등록 마감(8/15)', days: pd.n - this.todayN() }); } }
-    const inj = ps.filter(p => this.isInj(p)).map(p => ({ p, left: this.injLeft(p), ret: this.injDateStr(p) })).sort((a, b) => b.left - a.left);
+    const inj = this.absentList(t).inj.map(p => ({ p, left: this.injLeft(p), ret: this.injDateStr(p) })).sort((a, b) => b.left - a.left);
     const tired = ps.filter(p => p.type === 'P' && p.active && !this.isInj(p)).map(p => ({ p, r: this.restInfo(p) })).filter(x => x.r.level === 'low').sort((a, b) => a.r.left - b.r.left);
     const faElig = ps.filter(p => this.faEligible(p)).map(p => ({ p, sal: p.contract.salary, ovr: this.ovr(p), grade: this.faGrade ? this.faGrade(p, t) : null })).sort((a, b) => b.ovr - a.ovr);   // 올 시즌 후 FA 자격을 얻는 선수(비FA 계약은 모두 1년이라 만료 인원 전체는 의미가 없다)
-    const weakest = ty => Math.min(...ps.filter(p => p.active && p.type === ty).map(p => this.ovr(p)).concat([99]));
-    const farm = ps.filter(p => !p.active && !this.isInj(p) && !p.sub).map(p => ({ p, ovr: this.ovr(p), gap: this.ovr(p) - weakest(p.type) })).filter(x => x.gap > 0).sort((a, b) => b.gap - a.gap);
+    const farm = this.callupList(t).filter(x => x.rec).sort((a, b) => b.gap - a.gap || (a.p.id < b.p.id ? -1 : 1));
     const fin = this.finReady() ? { room: this.faRoom(t), pay: this.finPay(t) } : null;
     const gen = this.foreignOf(t).filter(p => !p.aq && !p.sub), aq = this.foreignOf(t).filter(p => p.aq);
     if (inj.length) todo.push({ sev: 1, text: `부상자 ${inj.length}명 (가장 긴 복귀: ${inj[0].p.ko} ${inj[0].left}일)`, act: 'go', a: 'roster' });
     if (tired.length) todo.push({ sev: 1, text: `피로가 높은 투수 ${tired.length}명: ${tired.slice(0, 3).map(x => x.p.ko).join(', ')}`, act: 'go', a: 'pitching' });
     todo.sort((a, b) => b.sev - a.sev);
-    return { todo, deadlines, inj, tired, faElig, farm: farm.slice(0, 4), fin, foreign: { gen: gen.length, aq: aq.length, swap: this.fSwapInfo ? this.fSwapInfo() : null, room: this.foreignRoom ? this.foreignRoom(t) : null }, scouts: (S.scouts || []).length, watch: this.scoutWatchList ? this.scoutWatchList().length : 0 };
+    return { todo, deadlines, inj, tired, faElig, farm, fin, foreign: { gen: gen.length, aq: aq.length, swap: this.fSwapInfo ? this.fSwapInfo() : null, room: this.foreignRoom ? this.foreignRoom(t) : null }, scouts: (S.scouts || []).length, watch: this.scoutWatchList ? this.scoutWatchList().length : 0 };
   };
 
   /* ================= 연말 성장 공개 · 유망주 성장 서사 (읽기 전용: 이미 일어난 일을 보여 줄 뿐 결과를 바꾸지 않는다) ================= */

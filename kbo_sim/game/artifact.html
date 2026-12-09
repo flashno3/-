@@ -1218,7 +1218,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 @media (max-width:767px){.dwide{display:none}.dnarrow{display:block}}
 /* 상단 막대: 긴 화면 이름(스카우트·드래프트 등)이 휴대폰에서 버튼을 밀어내지 않게 */
 .fmtop .crumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
-.fmtop > * { flex-shrink: 0; } .fmtop > .crumb { flex-shrink: 1; }
+.fmtop > * { flex-shrink: 0; } .fmtop > .crumb { flex-shrink: 0; overflow: visible; }   /* 화면 제목은 줄이지 않고 상태 칩이 줄어든다 */
+.fmtop > .chip.hm-t { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 767px) { .fmtop .fmsearch kbd { display: none; } }
 /* 스카우트 보고서(결론 먼저) */
 .srhd{display:flex;gap:12px;align-items:center;background:#16362a;color:#fff;border-radius:12px;padding:12px 14px;margin-top:4px}
@@ -8956,6 +8957,30 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     add('부상', p => (this.isInj(p) ? this.injLeft(p) : 0), { dir: -1, fmt: v => (v ? `${v}일` : '없음'), group: '상태' });
     return { cols: ps.map(p => ({ id: p.id, name: p.ko, team: p.team, pos: p.type === 'P' ? (p.role === 'SP' ? '선발' : '구원') : p.pos, age: p.age, hidden: hid(p), foreign: !!p.foreign })), rows, mixed: !allB && !allP };
   };
+  /* 부상·이탈 단일 집계(정합성): 홈·의료센터·프런트 점검·히어로가 모두 이 결과를 쓴다.
+     inj = 실제 부상(남은 일수 오름차순), away = 무단이탈·징계(unrest)·국가대표 소집(natl) — 부상 수에 넣지 않는다 */
+  proto.absentList = function (t) {
+    const ps = this.players(t).filter(p => this.isInj(p)), aw = p => !!(p.inj && (p.inj.unrest || p.inj.natl));
+    const by = (a, b) => this.injLeft(a) - this.injLeft(b) || (a.id < b.id ? -1 : 1);
+    return { inj: ps.filter(p => !aw(p)).sort(by), away: ps.filter(aw).sort(by) };
+  };
+  /* 2군 최근 10경기 폼(단일 기준): 표본 기준 타자 15타수·투수 9아웃(3이닝) 미만이면 점수 0(표본 부족) */
+  proto.recentForm = function (p) {
+    const r = (this.S.recent || {})[p.id] || []; if (!r.length) return null; const cl = v => Math.max(-3, Math.min(3, v));
+    if (p.type === 'B') { let ab = 0, h = 0, tb = 0, bb = 0; for (const e of r) { ab += e[1]; h += e[2]; tb += e[3]; bb += e[4]; } const ops = ab + bb ? (h + bb) / (ab + bb) + (ab ? tb / ab : 0) : 0; return { n: r.length, ab, h, ops, ok: ab >= 15, need: '15타수', score: ab >= 15 ? cl((ops - 0.72) * 12) : 0 }; }
+    let o = 0, R = 0, K = 0; for (const e of r) { o += e[1]; R += e[2]; K += e[3]; } const ra9 = o ? R * 27 / o : 0; return { n: r.length, o, R, K, ra9, ok: o >= 9, need: '3이닝', score: o >= 9 ? cl((4.8 - ra9) * 0.8) : 0 };
+  };
+  /* 콜업 후보(단일 기준): 2군·부상 아님·대체 외국인 아님. 점수 = OVR + 2군 폼, 비교 대상 = 같은 유형 1군 중 핵심(라인업·로테이션·마무리)을 뺀 최약체.
+     추천(rec) = 재등록 제한 없음 + 점수가 비교 대상 OVR보다 1 넘게 높음 — 프런트 점검·퓨처스·선수단 추천이 모두 이 목록을 쓴다 */
+  proto.callupList = function (t) {
+    t = t || this.S.userTeam; const set = this.S.teams[t].set, ps = this.players(t), out = [];
+    for (const type of ['B', 'P']) {
+      const keep = new Set(type === 'B' ? set.lineup.map(x => x.id) : set.rotation.concat([set.bullpen.closer]));
+      const down = ps.filter(p => p.active && p.type === type && !keep.has(p.id)).sort((a, b) => this.ovr(a) - this.ovr(b) || (a.id < b.id ? -1 : 1))[0] || null;
+      for (const p of ps) { if (p.active || p.type !== type || this.isInj(p) || p.sub) continue; const f = this.recentForm(p), ovr = this.ovr(p), sc = Math.round((ovr + (f ? f.score : 0)) * 10) / 10, lock = this.lockLeft(p), gap = down ? Math.round((sc - this.ovr(down)) * 10) / 10 : null; out.push({ p, type, ovr, f, sc, lock, down, gap, rec: !!down && lock === 0 && gap > 1 }); }
+    }
+    return out.sort((a, b) => b.sc - a.sc || (a.p.id < b.p.id ? -1 : 1));
+  };
   proto.deskInfo = function () {
     const S = this.S, t = S.userTeam, ps = this.players(t), todo = [], deadlines = [];
     const ev = this.eventsOpen(); if (ev.length) todo.push({ sev: 2, text: `결정이 필요한 소식 ${ev.length}건`, act: 'go', a: 'home' });
@@ -8965,17 +8990,16 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     if (this.subEligible) for (const x of this.subEligible()) todo.push({ sev: 1, text: `${x.p.ko} ${x.days}일 부상 — 대체 외국인 영입 가능`, act: 'openFAMarket' });
     if (S.faMkt && !S.faMkt.closed) { const d = this.faDaysLeft(); deadlines.push({ label: 'FA 협상 마감', days: d }); }
     if (S.phase === 'regular') { const td = this.tradeDeadlineDay() - S.day; if (td >= 0 && this.canTrade()) deadlines.push({ label: '트레이드 마감', days: td }); if (this.postDeadline) { const pd = this.postDeadline(); if (!pd.passed) deadlines.push({ label: '포스트시즌 외국인 등록 마감(8/15)', days: pd.n - this.todayN() }); } }
-    const inj = ps.filter(p => this.isInj(p)).map(p => ({ p, left: this.injLeft(p), ret: this.injDateStr(p) })).sort((a, b) => b.left - a.left);
+    const inj = this.absentList(t).inj.map(p => ({ p, left: this.injLeft(p), ret: this.injDateStr(p) })).sort((a, b) => b.left - a.left);
     const tired = ps.filter(p => p.type === 'P' && p.active && !this.isInj(p)).map(p => ({ p, r: this.restInfo(p) })).filter(x => x.r.level === 'low').sort((a, b) => a.r.left - b.r.left);
     const faElig = ps.filter(p => this.faEligible(p)).map(p => ({ p, sal: p.contract.salary, ovr: this.ovr(p), grade: this.faGrade ? this.faGrade(p, t) : null })).sort((a, b) => b.ovr - a.ovr);   // 올 시즌 후 FA 자격을 얻는 선수(비FA 계약은 모두 1년이라 만료 인원 전체는 의미가 없다)
-    const weakest = ty => Math.min(...ps.filter(p => p.active && p.type === ty).map(p => this.ovr(p)).concat([99]));
-    const farm = ps.filter(p => !p.active && !this.isInj(p) && !p.sub).map(p => ({ p, ovr: this.ovr(p), gap: this.ovr(p) - weakest(p.type) })).filter(x => x.gap > 0).sort((a, b) => b.gap - a.gap);
+    const farm = this.callupList(t).filter(x => x.rec).sort((a, b) => b.gap - a.gap || (a.p.id < b.p.id ? -1 : 1));
     const fin = this.finReady() ? { room: this.faRoom(t), pay: this.finPay(t) } : null;
     const gen = this.foreignOf(t).filter(p => !p.aq && !p.sub), aq = this.foreignOf(t).filter(p => p.aq);
     if (inj.length) todo.push({ sev: 1, text: `부상자 ${inj.length}명 (가장 긴 복귀: ${inj[0].p.ko} ${inj[0].left}일)`, act: 'go', a: 'roster' });
     if (tired.length) todo.push({ sev: 1, text: `피로가 높은 투수 ${tired.length}명: ${tired.slice(0, 3).map(x => x.p.ko).join(', ')}`, act: 'go', a: 'pitching' });
     todo.sort((a, b) => b.sev - a.sev);
-    return { todo, deadlines, inj, tired, faElig, farm: farm.slice(0, 4), fin, foreign: { gen: gen.length, aq: aq.length, swap: this.fSwapInfo ? this.fSwapInfo() : null, room: this.foreignRoom ? this.foreignRoom(t) : null }, scouts: (S.scouts || []).length, watch: this.scoutWatchList ? this.scoutWatchList().length : 0 };
+    return { todo, deadlines, inj, tired, faElig, farm, fin, foreign: { gen: gen.length, aq: aq.length, swap: this.fSwapInfo ? this.fSwapInfo() : null, room: this.foreignRoom ? this.foreignRoom(t) : null }, scouts: (S.scouts || []).length, watch: this.scoutWatchList ? this.scoutWatchList().length : 0 };
   };
 
   /* ================= 연말 성장 공개 · 유망주 성장 서사 (읽기 전용: 이미 일어난 일을 보여 줄 뿐 결과를 바꾸지 않는다) ================= */
@@ -12992,13 +13016,23 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   const W = { BB: 0.69, HBP: 0.72, '1B': 0.89, ROE: 0.89, '2B': 1.27, '3B': 1.62, HR: 2.1 }, WSCALE = 1.25, PA_G = 4.2;   // ⚠ 선형 가중치(득점 가치) 근사 — 비교용
 
   /* ---------- 최근 10경기 기록(상대 선수 포함) ---------- */
+  /* 우리 불펜 최근 3일 등판(의료센터 '연투 제한' 탭): 가능 여부는 restInfo(피로 35 미만) 하나로만 판정 */
+  proto.myPenUse = function () {
+    const S = this.S, t = S.userTeam, set = S.teams[t].set, rot = new Set(set.rotation), rec = this._recO().p, bp = set.bullpen;
+    const role = id => bp.closer === id ? '마무리' : bp.setup.includes(id) ? '셋업' : bp.long.includes(id) ? '롱릴리프' : '중간';
+    return this.players(t).filter(p => p.type === 'P' && p.active && !rot.has(p.id) && !this.isInj(p)).map(p => {
+      const ap = (rec[p.id] || []).filter(a => a[0] >= S.day - 3 && a[0] < S.day), days3 = [3, 2, 1].map(k => { const a = ap.find(z => z[0] === S.day - k); return a ? a[1] : null; });
+      let streak = 0; for (let k = 2; k >= 0 && days3[k] !== null; k--) streak++;
+      const r = this.restInfo(p); return { p, role: role(p.id), days3, streak, fat: Math.round(Math.min(100, p.fat || 0)), r };
+    }).sort((a, b) => b.fat - a.fat || (a.p.id < b.p.id ? -1 : 1));
+  };
   proto._recO = function () { const S = this.S; if (!S.recentO || S.recentO.y !== S.year) S.recentO = { y: S.year, b: {}, p: {} }; return S.recentO; };
   const _merge = proto.mergeTracking;
   proto.mergeTracking = function (dest) {
     if (!dest && this._eng && this.S.phase === 'regular') { try {
       const tr = this._eng.tracking(), R = this._recO(), P = this.S.players, d = this.S.day, U = this.S.userTeam;
       for (const id in tr.bat) { const x = tr.bat[id], p = P[id]; if (!p || p.team === U || !x.PA) continue; const h = (x['1B'] || 0) + (x['2B'] || 0) + (x['3B'] || 0) + (x.HR || 0), ab = x.PA - (x.BB || 0) - (x.HBP || 0) - (x.SF || 0); (R.b[id] || (R.b[id] = [])).push([d, ab, h, (x['1B'] || 0) + 2 * (x['2B'] || 0) + 3 * (x['3B'] || 0) + 4 * (x.HR || 0), (x.BB || 0) + (x.HBP || 0), x.PA, x.HR || 0]); if (R.b[id].length > 10) R.b[id].shift(); }
-      for (const id in tr.pit) { const x = tr.pit[id], p = P[id]; if (!p || p.team === U || !(x.outs || x.BF)) continue; (R.p[id] || (R.p[id] = [])).push([d, x.outs || 0, x.R || 0]); if (R.p[id].length > 10) R.p[id].shift(); }
+      for (const id in tr.pit) { const x = tr.pit[id], p = P[id]; if (!p || !(x.outs || x.BF)) continue; /* 우리 투수도 기록(의료센터 연투 표) */ (R.p[id] || (R.p[id] = [])).push([d, x.outs || 0, x.R || 0]); if (R.p[id].length > 10) R.p[id].shift(); }
     } catch (e) { /* 기록 실패는 진행에 영향 없음 */ } }
     return _merge.call(this, dest);
   };
@@ -14280,8 +14314,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   /* ---------------- 공통 셸 ---------------- */
   const NAV = [['home', '대시보드'], ['roster', '로스터'], ['lineup', '라인업'], ['pitching', '투수진'], ['train', '훈련'], ['schedule', '일정·결과'], ['standings', '순위·기록'], ['records', '선수 기록'], ['teams', '팀 정보'], ['story', '스토리'], ['mood', '분위기'], ['finance', '재정'], ['coach', '코치진'], ['scout', '스카우팅'], ['market', '이적시장'], ['offseason', '오프시즌'], ['save', '저장·설정']];
   /* 메뉴를 5개 묶음으로 단순화: 대시보드 · 선수단 · 리그 · 운영 · 설정(+오프시즌). 묶음 안의 화면은 상단 탭으로 전환 */
-  const SCR = { inbox: '수신함', dash: '감독실', medical: '의료센터', news: '뉴스', intl: '국제대회', home: '대시보드', desk: '프런트 데스크', roster: '로스터', depth: '뎁스 차트', draft: '신인 드래프트', farm: '2군', lineup: '라인업', pitching: '투수진', train: '훈련', schedule: '일정·결과', opp: '전력분석', standings: '순위·기록', records: '선수 기록', teams: '팀 정보', story: '스토리·앨범', album: '앨범', mood: '분위기', finance: '재정', invest: '투자 센터', coach: '코치진', scout: '스카우팅', market: '이적시장', offseason: '오프시즌', save: '저장·설정' };
-  const GROUPS = [['home', '홈', ['home', 'dash', 'desk', 'inbox']], ['team', '선수단', ['roster', 'depth', 'lineup', 'pitching', 'train', 'mood', 'medical']], ['league', '리그', ['news', 'schedule', 'opp', 'standings', 'records', 'teams', 'story', 'intl']], ['ops', '운영', ['finance', 'invest', 'coach', 'scout', 'draft', 'market']], ['offseason', '오프시즌', ['offseason']], ['save', '설정', ['save']]];
+  const SCR = { inbox: '수신함', dash: '감독실', medical: '의료센터', news: '뉴스', intl: '국제대회', home: '대시보드', desk: '프런트 데스크', roster: '로스터', depth: '뎁스 차트', draft: '신인 드래프트', farm: '퓨처스', lineup: '라인업', pitching: '투수진', train: '훈련', schedule: '일정·결과', opp: '전력분석', standings: '순위·기록', records: '선수 기록', teams: '팀 정보', story: '스토리·앨범', album: '앨범', mood: '분위기', finance: '재정', invest: '투자 센터', coach: '코치진', scout: '스카우팅', market: '이적시장', offseason: '오프시즌', save: '저장·설정' };
+  const GROUPS = [['home', '홈', ['home', 'inbox']], ['team', '선수단', ['roster', 'farm', 'depth', 'lineup', 'pitching', 'train', 'mood', 'medical']], ['league', '리그', ['news', 'schedule', 'opp', 'standings', 'records', 'teams', 'story', 'intl']], ['ops', '운영', ['finance', 'invest', 'coach', 'scout', 'draft', 'market']], ['offseason', '오프시즌', ['offseason']], ['save', '설정', ['save']]];
   const faOpen = () => { const S = L.S; return !!(S.faMkt && !S.faMkt.closed && S.phase !== 'offseason'); };   // 개막 전 FA 협상 기간(시즌 경기는 FA 마감 뒤에 진행)
   /* 시즌 막판(남은 30경기 이하) 매일 갱신되는 매직·트래직넘버 칩. 확정·탈락 뒤에는 결과 칩 */
   function mgChip() {
@@ -14305,12 +14339,12 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   /* ---------------- FM식 화면 틀: PC 사이드바 · 태블릿 아이콘 레일 · 휴대폰 하단 탭 + 전체 메뉴 시트 ----------------
    * 메뉴 목록(NAVS) 하나로 세 기기의 메뉴를 모두 만든다. 항목: [키, 아이콘, 이름, 이 항목에 속한 화면들(첫 화면으로 이동)] */
   const NAVS = [
-    ['', [['home', '⌂', '홈', ['home', 'dash', 'desk']], ['inbox', '✉', '수신함', ['inbox']], ['news', '📰', '뉴스·커뮤니티', ['news']]]],
-    ['팀', [['roster', '👥', '선수단', ['roster']], ['depth', '🧩', '뎁스 차트', ['depth']], ['farm', '🌱', '퓨처스', []], ['lineup', '📋', '라인업', ['lineup']], ['pitching', '⚾', '투수진', ['pitching']], ['train', '📈', '육성·훈련', ['train']], ['coach', '🧑‍🏫', '코치진', ['coach']], ['medical', '✚', '의료센터', ['medical']], ['mood', '🔥', '라커룸', ['mood']]]],
+    ['', [['home', '⌂', '홈', ['home']], ['inbox', '✉', '수신함', ['inbox']], ['news', '📰', '뉴스·커뮤니티', ['news']]]],
+    ['팀', [['roster', '👥', '선수단', ['roster']], ['depth', '🧩', '뎁스 차트', ['depth']], ['farm', '🌱', '퓨처스', ['farm']], ['lineup', '📋', '라인업', ['lineup']], ['pitching', '⚾', '투수진', ['pitching']], ['train', '📈', '육성·훈련', ['train']], ['coach', '🧑‍🏫', '코치진', ['coach']], ['medical', '✚', '의료센터', ['medical']], ['mood', '🔥', '라커룸', ['mood']]]],
     ['프런트', [['market', '⇄', '이적시장', ['market']], ['scout', '🔎', '스카우트·드래프트', ['scout', 'draft']], ['finance', '₩', '재정', ['finance']], ['invest', '🏟', '투자·시설', ['invest']]]],
     ['리그', [['schedule', '📅', '일정·결과', ['schedule']], ['opp', '🎯', '전력분석', ['opp']], ['standings', '📊', '순위·기록', ['standings', 'records']], ['teams', '🏛', '구단 정보', ['teams']], ['story', '📖', '이야기·역사', ['story', 'album']], ['intl', '🌏', '국제대회', ['intl']]]]
   ];
-  const navCur = () => { const sc = ui.screen; if (sc === 'roster' && ui.rf && ui.rf.f === 'res') return 'farm'; if (sc === 'offseason') return 'offseason'; if (sc === 'save') return 'save'; for (const [, it] of NAVS) for (const x of it) if (x[3].includes(sc)) return x[0]; return 'home'; };
+  const navCur = () => { const sc = ui.screen; if (sc === 'offseason') return 'offseason'; if (sc === 'save') return 'save'; for (const [, it] of NAVS) for (const x of it) if (x[3].includes(sc)) return x[0]; return 'home'; };
   const navItem = k => { for (const [, it] of NAVS) for (const x of it) if (x[0] === k) return x; return k === 'offseason' ? ['offseason', '🗓', '오프시즌 진행', ['offseason']] : k === 'save' ? ['save', '⚙', '저장·설정', ['save']] : null; };
   const navBtn = (x, cur, evn) => `<button data-act="go" data-a="${x[0]}" ${cur === x[0] ? 'aria-current="true"' : ''} title="${esc(x[2])}"><i aria-hidden="true">${x[1]}</i><span class="lb">${esc(x[2])}</span>${x[0] === 'inbox' && evn ? `<span class="nb">${evn}</span>` : ''}</button>`;
   function navSheetHtml(cur, evn) {
@@ -14323,7 +14357,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const subs = it[3].length > 1 ? `<div class="tabs sub grp" role="tablist">${it[3].map(sc => `<button role="tab" aria-selected="${ui.screen === sc}" data-act="go" data-a="${sc}">${sc === 'home' ? '개요' : SCR[sc]}</button>`).join('')}</div>` : '';
     const side = `<nav class="fmnav" aria-label="메뉴"><div class="club">${logo(U(), 30)}<span class="lb">${KO[U()]}</span></div>${S.phase === 'offseason' ? `<div class="nsec">${navBtn(navItem('offseason'), cur, 0).replace('data-act="go"', 'class="offs" data-act="go"')}</div>` : ''}${NAVS.map(([h, xs]) => `<div class="nsec">${h ? `<div class="nh">${h}</div>` : ''}${xs.map(x => navBtn(x, cur, evn)).join('')}</div>`).join('')}<div class="nfoot">${navBtn(navItem('save'), cur, 0)}</div></nav>`;
     const goBtn = cls => `<button class="primary ${cls}" data-act="${pr.act}" ${pr.a !== undefined ? `data-a="${pr.a}"` : ''}>${pr.label}${cls === 'fmgo' ? '<kbd>SPACE</kbd>' : ''}</button>`;
-    const top = `<header class="fmtop"><b class="crumb">${esc(ui.screen === 'roster' && cur === 'farm' ? '퓨처스' : it[2])}</b><span class="chip fmc">${S.year} · ${phaseLabel()}</span><span class="chip fmc hm-t">${statusText(my)}</span>${mgChip()}<span class="chip fmc hm-t hm-tab cbtc" title="${esc(cbtText(U()))}">${esc(cbtText(U()))}</span>${evn ? `<button class="chip fmc warn" data-act="go" data-a="inbox">결정 대기 <b>${evn}</b></button>` : ''}<span class="sp"></span>
+    const top = `<header class="fmtop"><b class="crumb">${esc(it[2])}</b><span class="chip fmc">${S.year} · ${phaseLabel()}</span><span class="chip fmc hm-t">${statusText(my)}</span>${mgChip()}${evn ? `<button class="chip fmc warn" data-act="go" data-a="inbox">결정 대기 <b>${evn}</b></button>` : ''}<span class="sp"></span>
       <button class="sm ic" data-act="undo" title="${L.undoLabel() ? '되돌리기: ' + esc(L.undoLabel()) : '되돌릴 변경 없음'}" aria-label="되돌리기" ${L.undoLabel() ? '' : 'disabled'}>↶</button>${(S.phase === 'regular' || S.phase === 'preseason') && !(S.faMkt && !S.faMkt.closed) ? '<button class="sm ic" data-act="advMoment" title="다음 중요 순간까지" aria-label="다음 중요 순간까지">⏭</button>' : ''}<button class="sm fmsearch" data-act="searchOpen" aria-label="검색 (⌘K 또는 /)" title="검색 (⌘K 또는 /)">🔍<span class="hm-t"> 검색</span><kbd class="hm-t hm-tab">⌘K</kbd></button>${goBtn('fmgo')}</header>`;
     const tab = `<nav class="fmtab" aria-label="빠른 메뉴"><button data-act="go" data-a="home" ${cur === 'home' ? 'aria-current="true"' : ''}><i>⌂</i>홈</button><button data-act="go" data-a="inbox" ${cur === 'inbox' ? 'aria-current="true"' : ''}><i>✉</i>수신함${evn ? `<span class="nb">${evn}</span>` : ''}</button>${goBtn('fmgo2')}<button data-act="go" data-a="news" ${cur === 'news' ? 'aria-current="true"' : ''}><i>📰</i>뉴스</button><button data-act="navSheet" ${ui.navSheet ? 'aria-current="true"' : ''}><i>▦</i>전체</button></nav>`;
     return `<div class="fmapp">${side}<div class="fmmain">${top}<main class="content">${subs}${content}</main></div>${tab}</div>${navSheetHtml(cur, evn)}`;
@@ -14336,7 +14370,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     return out;
   }
   function injCard() {
-    const list = L.players(U()).filter(p => L.isInj(p)).sort((a, b) => L.injLeft(a) - L.injLeft(b));
+    const list = L.absentList(U()).inj;
     if (!list.length) return '';
     return `<div class="card"><h2>부상자 명단 (${list.length}명)</h2><div class="tablewrap"><table><thead><tr><th class="l">선수</th><th class="l">부상</th><th>복귀 예정</th><th>남은 일수</th></tr></thead><tbody>${list.map(p => `<tr class="click" data-act="player" data-a="${p.id}"><td class="l"><b>${esc(p.ko)}</b> <span class="muted small">${pos(p)} · OVR ${L.ovr(p)}</span></td><td class="l small">${esc(p.inj.dx)}</td><td class="n">${L.injDateStr(p)}</td><td class="n">${L.injLeft(p)}일</td></tr>`).join('')}</tbody></table></div><div class="small muted">부상자는 1군에 등록할 수 없습니다. 복귀 예정일이 지나면 2군에서 대기하며, 직접 1군에 등록하세요. 초기 장기 부상자는 뉴스 기반이며(복귀 시점은 추정 포함), 시즌 중 부상은 확률로 발생합니다.</div></div>`;
   }
@@ -14435,32 +14469,9 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       <rect width="400" height="160" fill="url(#hbShade)"/></svg>`;
   }
   const color = (a, b, k) => hexMix(a, b, k);
-  function officeHub() {
-    if (pref('hub_off', '0') === '1') return '';   // 접으면 팀 카드의 '감독실' 버튼으로 펼침
-    const S = L.S, t = U(), tc = BADGE[t] ? BADGE[t].p : '#555', tt = teamTones(tc), st = L.standings(), my = st.find(x => x.team === t), g = my.w + my.l + my.d, dow = L.dateOf(Math.min(S.day, 143)).getUTCDay(), day = dow === 0 || dow === 6;
-    const fr = (S.front || [])[0], pr = (S.press || [])[0], head = fr ? fr.head : pr ? pr.head : `${KO[t]}, ${S.year} 시즌을 준비한다`;
-    const nEv = L.eventsOpen().length + (L.validateEntry ? (L.validateEntry().length ? 1 : 0) : 0), ng = S.phase === 'offseason' ? [] : nextGames(1), nx = ng[0], opp = nx ? (nx.home === t ? nx.away : nx.home) : null;
-    const lu = (L.team(t).set.lineup || []).slice(0, 9).map((x, i) => ({ n: i + 1, nm: (P(x.id) || {}).ko || '', pos: x.pos, id: x.id })), titles = (S.history || []).filter(h => h.userTeam === t && h.champion === t).length, cards = (S.cards || []).length;
-    const rot = S.teams[t].set.rotation, sp = rot && rot.length ? P(rot[S.teams[t].set.rotIdx % rot.length]) : null;
-    const next = S.phase === 'offseason' ? `<span class="hb-eye">오프시즌</span><b class="hb-big">계약 · 드래프트 · FA</b>` : nx ? `<span class="hb-eye">다음 경기 · ${L.dateStr(nx.day)} ${nx.home === t ? '홈' : '원정'}</span><b class="hb-big">${nx.home === t ? 'vs' : '@'} ${KO[opp]}</b><span class="hb-sub">${esc(park(nx.home))}${sp ? ` · 선발 ${esc(sp.ko)}` : ''}</span>` : `<span class="hb-eye">시즌 종료</span><b class="hb-big">${my.rank}위</b>`;
-    const rec = g ? `<span class="hb-rec"><b>${my.rank}</b>위 <i>${my.w}-${my.l}${my.d ? '-' + my.d : ''}</i></span>` : faOpen() && L.faDaysLeft ? `<span class="hb-rec">개막 <b>D-${L.faDaysLeft()}</b></span>` : `<span class="hb-rec"><i>${S.year} 시즌</i></span>`;
-    const trophy = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 3h10v5a5 5 0 0 1-10 0z M7 5H4v2a4 4 0 0 0 4 4 M17 5h3v2a4 4 0 0 1-4 4 M11 13h2v4h-2z M8 17h8v3H8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
-    return `<div class="card hub2 ${day ? 'day' : 'night'}" style="--hb-acc:${tt.hi}">${hubStadium(day, tt)}
-      <div class="hb-top"><span class="hb-title"><i style="background:${tt.hi}"></i>감독실</span><span class="hb-when">${day ? '주말 낮 경기' : '평일 밤 경기'}</span><button class="hb-close" data-act="hubTog" aria-label="감독실 접기">접기</button></div>
-      <div class="hb-grid">
-        <button class="hb-panel hb-next" data-act="go" data-a="schedule">${next}${rec}</button>
-        <button class="hb-panel hb-lu" data-act="go" data-a="lineup"><span class="hb-eye">오늘 라인업</span><ol>${lu.map(l => `<li><i>${l.n}</i><span>${esc(l.nm)}</span><em>${esc(l.pos || '')}</em></li>`).join('')}</ol></button>
-        <div class="hb-strip">
-          <button class="hb-panel hb-chip" data-act="go" data-a="album">${trophy}<span>우승 <b>${titles}</b></span><span class="hb-dim">카드 ${cards}장</span></button>
-          <button class="hb-panel hb-news" data-act="go" data-a="album"><span class="hb-mast">다이아몬드 스포츠</span><span class="hb-head">${esc(head)}</span></button>
-          <button class="hb-panel hb-chip ${nEv ? 'hb-alert' : ''}" data-act="hubEv">${nEv ? `<b class="hb-badge">${nEv}</b><span>처리할 일</span>` : '<span>처리할 일 없음</span>'}</button>
-        </div>
-      </div></div>`;
-  }
   /* 개막 전 히어로 칸: 비어 있는 성적 대신 개막까지·개막전·연봉 순위·부상자 */
   function preHero(t, nx, opp, sp) {
-    const S = L.S, pays = TEAMS.map(x => [x, L.finPay ? L.finPay(x) : 0]).sort((a, b) => b[1] - a[1]), pr = pays.findIndex(x => x[0] === t) + 1, inj = L.players(t).filter(p => L.isInj(p)).length, dl = faOpen() && L.faDaysLeft ? L.faDaysLeft() : null;
-    if (pref('hub_off', '0') !== '1') return `<div class="hstats hstats2"><div><b>${pr ? pr + '위' : '-'}</b><span>연봉 총액 순위</span></div><div><b>${inj ? inj + '명' : '없음'}</b><span>부상자</span></div></div>`;   // 감독실이 열려 있으면 개막·개막전·선발은 감독실에
+    const S = L.S, pays = TEAMS.map(x => [x, L.finPay ? L.finPay(x) : 0]).sort((a, b) => b[1] - a[1]), pr = pays.findIndex(x => x[0] === t) + 1, inj = L.absentList(t).inj.length, dl = faOpen() && L.faDaysLeft ? L.faDaysLeft() : null;
     return `<div class="hstats"><div><b>${dl !== null ? `D-${dl}` : '개막 전'}</b><span>개막까지</span></div><div><b>${nx ? `${nx.home === t ? 'vs' : '@'} ${KO[opp]}` : '-'}</b><span>개막전 ${nx ? L.dateStr(nx.day) : ''}</span></div><div><b>${sp ? esc(sp.ko) : '-'}</b><span>개막전 선발</span></div><div><b>${pr ? pr + '위' : '-'}</b><span>연봉 총액 순위${inj ? ` · 부상 ${inj}명` : ''}</span></div></div>`;
   }
   function heroCard() {
@@ -14471,7 +14482,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const reg = S.phase === 'regular' && g >= 10, od = reg ? ((ui._odds && ui._odds.k === S.year + ':' + S.day) ? ui._odds.v : (ui._odds = { k: S.year + ':' + S.day, v: L.playoffOdds(200) }).v) : null, top5 = od && od[t] ? Math.round(od[t].top5) : null;
     const ng = S.phase === 'offseason' ? [] : nextGames(1), nx = ng[0], opp = nx ? (nx.home === t ? nx.away : nx.home) : null, rot = S.teams[t].set.rotation, sp = rot && rot.length ? P(rot[S.teams[t].set.rotIdx % rot.length]) : null;
     const act = L.players(t).filter(p => p.active && !L.isInj(p)), form = act.map(p => ({ p, f: L._arcForm ? L._arcForm(p) : null })).filter(x => x.f !== null), hot = form.filter(x => x.f >= 1).sort((a, b) => b.f - a.f).slice(0, 2), cold = form.filter(x => x.f <= -1.2).sort((a, b) => a.f - b.f).slice(0, 1);
-    const unrest = L.unrestInfo ? L.unrestInfo().filter(x => x.stage && x.stage !== 'grumble') : [], rise = L.players(t).filter(p => (p.devLog || []).some(x => x.y === S.year && x.v >= 2 && /각성|도약/.test(x.why))).slice(0, 2), inj = L.players(t).filter(p => L.isInj(p) && !(p.inj && p.inj.unrest)).length;
+    const unrest = L.unrestInfo ? L.unrestInfo().filter(x => x.stage && x.stage !== 'grumble') : [], rise = L.players(t).filter(p => (p.devLog || []).some(x => x.y === S.year && x.v >= 2 && /각성|도약/.test(x.why))).slice(0, 2), inj = L.absentList(t).inj.length;
     const pc = (p, cls, tip) => `<button class="hchip ${cls}" data-act="player" data-a="${p.id}" title="${esc(tip)}">${avatar(p, 20)}${esc(p.ko)}</button>`;
     const watch = [...hot.map(x => pc(x.p, 'hot', '최근 흐름 좋음')), ...cold.map(x => pc(x.p, 'cold', '최근 흐름 부진')), ...rise.map(p => pc(p, 'rise', '올해 성장 상한이 크게 오른 유망주')), ...unrest.slice(0, 2).map(x => pc(P(x.id), 'warn', `불만: ${L.unrestStageName ? L.unrestStageName(x.stage) : x.stage}`))].join('');
     const dots = l10.length ? `<span class="l10" aria-label="최근 ${l10.length}경기">${l10.map(r => `<i class="${r}"></i>`).join('')}</span>` : '';
@@ -14479,7 +14490,18 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const cz = S.clinch && S.clinch.y === S.year && S.clinch.k && S.day - S.clinch.d <= 3 ? S.clinch : null, czHtml = cz ? `<div class="hclinch ${cz.k}">${cz.k === 'in' ? '🎉 가을야구 진출 확정!' : '가을야구 탈락이 확정됐습니다. 남은 경기는 내년을 위한 시간입니다.'}</div>` : '';
     return `<section class="hero" aria-label="우리 팀 현황">${czHtml}<div class="hrow">${logo(t, 40)}<div class="hname"><b>${KO[t]}</b><span>${S.year} 시즌 · ${status}</span></div><span class="sp"></span>${(() => { const cl = S.phase === 'regular' && g > 0 && L.postClinch ? L.postClinch(t) : null; return cl ? `<div class="hodds" title="남은 경기 결과와 관계없이 정해진 상태입니다(승률 기준)."><b>${cl === 'in' ? '진출 확정' : '탈락 확정'}</b><span>가을야구</span></div>` : top5 !== null ? `<div class="hodds" title="남은 경기를 200번 시뮬레이션한 5위 이내 확률(참고용)"><b>${top5 === 0 && od[t].top5 > 0 ? '1% 미만' : top5 === 100 && od[t].top5 < 100 ? '99% 이상' : top5 + '%'}</b><span>가을야구 확률</span></div>` : ''; })()}</div>${seasonLine()}
       ${g === 0 && S.phase !== 'offseason' ? preHero(t, nx, opp, sp) : `<div class="hstats"><div><b>${g ? `${my.w}승 ${my.l}패${my.d ? ' ' + my.d + '무' : ''}` : '-'}</b><span>${g ? `승률 ${pct3(my.pct)}` : '성적'}</span></div>${(() => { const mg = L.magicNumber ? L.magicNumber(t) : null, m = mg && mg[0]; return m ? `<div title="${esc(`${m.t}: 남은 경기에서 우리 승리 + ${KO[m.vs]}의 패배가 이 수만큼 나오면 ${m.k === 'tragic' ? '탈락' : '확정'}(무승부 제외 근사, 실제 확정과 1경기 안팎 차이 가능)`)}"><b>${m.k === 'tragic' ? '트래직' : '매직'} ${m.n}</b><span>${m.k === 'tragic' ? `탈락까지 · ${KO[m.vs]} 기준` : `가을야구 · ${KO[m.vs]} 기준`}${mg[1] ? ` · 1위 매직 ${mg[1].n}` : ''}</span></div>` : `<div><b>${g ? gtxt : '-'}</b><span>순위 경쟁</span></div>`; })()}<div><b>${strk || '-'}</b><span>연속</span></div><div><b>${dots || '-'}</b><span>최근 10경기</span></div></div>`}
-      ${nx || watch || inj ? `<div class="hfoot">${nx && !(g === 0 && S.phase !== 'offseason') ? `<span class="hnext">다음 · ${L.dateStr(nx.day)} ${nx.home === t ? '홈' : '원정'} ${logo(opp, 18)}${KO[opp]}${sp ? ` · 선발 ${esc(sp.ko)}` : ''}</span>` : ''}${watch ? `<span class="hwatch">주목 ${watch}</span>` : ''}${inj && !(g === 0 && S.phase !== 'offseason') ? `<span class="hinj">부상 ${inj}명</span>` : ''}${chemChip()}<button class="hhub" data-act="hubTog">${pref('hub_off', '0') === '1' ? '감독실' : '감독실 접기'}</button></div>` : ''}</section>`;
+      ${nx || watch || inj ? `<div class="hfoot">${nx && !(g === 0 && S.phase !== 'offseason') ? `<span class="hnext">다음 · ${L.dateStr(nx.day)} ${nx.home === t ? '홈' : '원정'} ${logo(opp, 18)}${KO[opp]}${sp ? ` · 선발 ${esc(sp.ko)}` : ''}</span>` : ''}${watch ? `<span class="hwatch">주목 ${watch}</span>` : ''}${inj && !(g === 0 && S.phase !== 'offseason') ? `<span class="hinj">부상 ${inj}명</span>` : ''}${chemChip()}</div>` : ''}</section>`;
+  }
+  /* 진행 카드(내 경기 방식·자동 진행·멈춤 조건) 또는 FA 협상 카드: 홈 상단에 한 번만 */
+  function homeAct() {
+    const S = L.S, live = (S.phase === 'regular' || S.phase === 'preseason');
+    const fam = S.faMkt && !S.faMkt.closed && S.phase === 'preseason';
+    const act = fam ? `<div class="card"><h2>FA 협상 기간 · ${L.faDateStr(S.faMkt.day)}</h2><div class="small muted">시즌 개막 전에 FA 계약을 마무리해야 합니다. 개막 ${L.faDaysLeft()}일 전 — 날짜를 하루씩 진행하며 경쟁 구단의 입찰을 보고 금액을 조정하세요.</div><div class="row" style="margin-top:8px"><button class="primary" data-act="openFAMarket">FA 시장 열기</button></div></div>` : live ? `<div class="card"><h2>진행</h2><div class="row"><label class="row small" style="gap:6px">내 경기 <select id="playMode"><option value="auto" ${!ui.liveMode ? 'selected' : ''}>자동 진행</option><option value="highlight" ${ui.liveMode && ui.hl ? 'selected' : ''}>접전만 직접 지휘</option><option value="full" ${ui.liveMode && !ui.hl ? 'selected' : ''}>처음부터 직접 지휘</option></select></label>${!ui.liveMode && L.clutchMode ? `<label class="row small" style="gap:6px">승부처 <select id="clutchMode"><option value="key" ${L.clutchMode() === 'key' ? 'selected' : ''}>8회 이후 접전</option><option value="all" ${L.clutchMode() === 'all' ? 'selected' : ''}>7회 이후 접전</option><option value="off" ${L.clutchMode() === 'off' ? 'selected' : ''}>묻지 않음</option></select></label>` : ''}<span class="sp"></span>
+      <button class="primary" data-act="advMoment" title="새 소식·부상·트레이드 마감·확률 변화 같은 중요한 순간까지 자동으로 진행합니다">다음 중요 순간까지</button><button data-act="adv" data-a="1">${ui.liveMode ? '경기 시작' : '하루 진행'}</button><button data-act="advAuto" data-a="7">1주 자동</button><button data-act="advAuto" data-a="30">1개월 자동</button><button data-act="advAuto" data-a="999">시즌 끝까지</button></div>
+      ${ui.lastStop ? `<div class="small" style="margin-top:8px"><b>멈춘 이유</b> · ${esc(ui.lastStop)}</div>` : ''}
+      <details style="margin-top:6px"><summary class="small">멈춤 조건 설정</summary><div class="row" style="margin-top:6px;gap:8px 14px">${[['event', '새 소식'], ['injury', '내 선수 부상'], ['deadline', '트레이드 마감 5일 전'], ['odds', '가을야구 확률 구간 변화'], ['goal', '시즌 목표 달성 여부 변화'], ['month', '월초 점검']].map(([k, l]) => `<label class="row small" style="gap:4px"><input type="checkbox" data-act="stopSet" data-a="${k}" ${L.stopOpts()[k] ? 'checked' : ''}>${l}</label>`).join('')}</div></details>
+      <p class="small muted" style="margin:8px 0 0">직접 지휘를 켜면 내 경기 직전에 멈춰 타석 단위로 진행합니다. 자동 진행은 설정한 라인업·로테이션·불펜대로 경기를 처리합니다.</p></div>` : '';
+    return act;
   }
   function screenHome(extra) {
     const S = L.S, st = L.standings(), my = st.find(x => x.team === U()), ng = nextGames(5);
@@ -14487,12 +14509,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const live = (S.phase === 'regular' || S.phase === 'preseason');
     const rows = st.filter(x => x.rank <= 5 || x.team === U()).map(x => `<tr class="click ${x.team === U() ? 'me' : ''} ${x.rank === 5 ? 'cut' : ''}" data-act="team" data-a="${x.team}"><td class="l n">${x.rank}</td><td class="l">${teamTag(x.team)}</td><td class="n">${x.w}-${x.l}${x.d ? '-' + x.d : ''}</td><td class="n">${pct3(x.pct)}</td><td class="n ${x.rs - x.ra >= 0 ? 'pos' : 'neg'}">${sgn(x.rs - x.ra)}</td></tr>`).join('');
     const news = L.newsStory(8).map(n => `<li><span class="d">${n.year}</span><span>${esc(n.text)}</span></li>`).join('') || '<li class="muted">아직 소식이 없습니다.</li>';
-    const fam = S.faMkt && !S.faMkt.closed && S.phase === 'preseason';
-    const act = fam ? `<div class="card"><h2>FA 협상 기간 · ${L.faDateStr(S.faMkt.day)}</h2><div class="small muted">시즌 개막 전에 FA 계약을 마무리해야 합니다. 개막 ${L.faDaysLeft()}일 전 — 날짜를 하루씩 진행하며 경쟁 구단의 입찰을 보고 금액을 조정하세요.</div><div class="row" style="margin-top:8px"><button class="primary" data-act="openFAMarket">FA 시장 열기</button></div></div>` : live ? `<div class="card"><h2>진행</h2><div class="row"><label class="row small" style="gap:6px">내 경기 <select id="playMode"><option value="auto" ${!ui.liveMode ? 'selected' : ''}>자동 진행</option><option value="highlight" ${ui.liveMode && ui.hl ? 'selected' : ''}>접전만 직접 지휘</option><option value="full" ${ui.liveMode && !ui.hl ? 'selected' : ''}>처음부터 직접 지휘</option></select></label>${!ui.liveMode && L.clutchMode ? `<label class="row small" style="gap:6px">승부처 <select id="clutchMode"><option value="key" ${L.clutchMode() === 'key' ? 'selected' : ''}>8회 이후 접전</option><option value="all" ${L.clutchMode() === 'all' ? 'selected' : ''}>7회 이후 접전</option><option value="off" ${L.clutchMode() === 'off' ? 'selected' : ''}>묻지 않음</option></select></label>` : ''}<span class="sp"></span>
-      <button class="primary" data-act="advMoment" title="새 소식·부상·트레이드 마감·확률 변화 같은 중요한 순간까지 자동으로 진행합니다">다음 중요 순간까지</button><button data-act="adv" data-a="1">${ui.liveMode ? '경기 시작' : '하루 진행'}</button><button data-act="advAuto" data-a="7">1주 자동</button><button data-act="advAuto" data-a="30">1개월 자동</button><button data-act="advAuto" data-a="999">시즌 끝까지</button></div>
-      ${ui.lastStop ? `<div class="small" style="margin-top:8px"><b>멈춘 이유</b> · ${esc(ui.lastStop)}</div>` : ''}
-      <details style="margin-top:6px"><summary class="small">멈춤 조건 설정</summary><div class="row" style="margin-top:6px;gap:8px 14px">${[['event', '새 소식'], ['injury', '내 선수 부상'], ['deadline', '트레이드 마감 5일 전'], ['odds', '가을야구 확률 구간 변화'], ['goal', '시즌 목표 달성 여부 변화'], ['month', '월초 점검']].map(([k, l]) => `<label class="row small" style="gap:4px"><input type="checkbox" data-act="stopSet" data-a="${k}" ${L.stopOpts()[k] ? 'checked' : ''}>${l}</label>`).join('')}</div></details>
-      <p class="small muted" style="margin:8px 0 0">직접 지휘를 켜면 내 경기 직전에 멈춰 타석 단위로 진행합니다. 자동 진행은 설정한 라인업·로테이션·불펜대로 경기를 처리합니다.</p></div>` : '';
+    const act = homeAct();
     const pv = ng.length && S.phase !== 'offseason' ? previewCard(ng[0]) : '';
     const nxt = ng.length ? `<div class="card"><h2>다음 경기</h2><div class="tablewrap"><table><tbody>${ng.map((g, i) => { const opp = g.home === U() ? g.away : g.home; return `<tr><td class="l">${L.dateStr(g.day)}</td><td class="l"><span class="ha">${g.home === U() ? '홈' : '원정'}</span>${teamTag(opp)}${L.isRival(U(), opp) ? ` <span class="chip warn">${esc(L.rivalName(U(), opp))}</span>` : ''}</td><td class="l small muted">${park(g.home)}</td>${i === 0 ? `<td class="l small">선발 <b>${esc(nextSp.ko)}</b></td>` : '<td></td>'}</tr>`; }).join('')}</tbody></table></div></div>` : '';
     const kp = `<div class="kpis"><div class="kpi"><div class="l">득점 / 실점</div><div class="v">${my.rs} / ${my.ra}</div></div><div class="kpi"><div class="l">경기 진행</div><div class="v">${Math.min(S.day, 144)} / 144</div></div></div>`;
@@ -14582,11 +14599,6 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       ${subs.length ? `<div class="fpsubs">${subs.map(x => `<div class="fpsi"><span class="chip ncat">${esc(x.cat)}</span><b>${esc(x.head)}</b>${x.sc ? `<span class="muted small">${KO[x.sc[0]]} ${x.sc[1]} : ${x.sc[3]} ${KO[x.sc[2]]}</span>` : ''}</div>`).join('')}</div>` : ''}</div>`;
   }
   /* 속보 전광판(대시보드): 가장 최근 날짜의 주요 기사 제목이 흐른다. 동작 줄이기 설정이면 멈춘 목록 */
-  function newsTicker() {
-    if (!L.lgNewsList) return ''; const all = L.lgNewsList(); if (!all.length) return ''; const d0 = all[0].d, y0 = all[0].y, items = all.filter(x => x.d === d0 && x.y === y0).sort((a, b) => b.imp - a.imp).slice(0, 6); if (!items.length) return '';
-    const row = items.map(x => `<span class="tki">${x.imp >= 3 ? '<b class="tkb">속보</b>' : ''}${esc(x.head)}</span>`).join('<span class="tks">•</span>');
-    return `<button class="ticker" data-act="go" data-a="news" aria-label="리그 뉴스 열기"><span class="tkl">NEWS</span><span class="tkw"><span class="tkr">${row}<span class="tks">•</span>${row}</span></span></button>`;
-  }
   function screenNews() {
     if (!L.lgNewsList) return ''; const cat = ui.newsCat || '', mine = !!ui.newsMine, all = L.lgNewsList({ cat, mine }), n = ui.newsN || 30;
     const chips = [['', '전체']].concat(NEWS_CAT.map(c => [c, c])).map(([k, t]) => `<button class="sm" aria-pressed="${cat === k}" data-act="newsCat" data-a="${k}">${t}</button>`).join('') + `<button class="sm" aria-pressed="${mine}" data-act="newsMine">우리 구단 관련</button>`;
@@ -14687,9 +14699,14 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       ${w.length ? `<div class="small neg" style="margin-top:6px">${w.map(x => '⚠ ' + esc(x)).join('<br>')}</div>` : '<div class="small muted" style="margin-top:6px">규칙 이상 없음</div>'}
       <div class="small muted" style="margin-top:6px">변경은 바로 적용되고, 확정하지 않아도 하루가 지나면 확정됩니다. 행 오른쪽 <b>1군/2군</b> 버튼으로 이동하며 2군 말소 후 10경기일은 재등록할 수 없습니다.</div></div></details>`;
   }
-  function recBanner() {   // 2군 구분에서 보이는 콜업 추천(능력치+최근 10경기)
-    const recs = farmRecs(); if (!recs.length) return '';
-    return foldGroup('rg_rec', '콜업 추천', `${recs.length}건 · 능력치와 최근 10경기 기준 참고용`, `<div class="card">${recs.map(r => `<div class="row small"><span>↑ <b>${esc(r.up.p.ko)}</b> (OVR ${L.ovr(r.up.p)}${r.up.f ? ' · 최근 ' + r.up.f.txt : ''}) ↔ ↓ <b>${esc(r.down.ko)}</b> (OVR ${L.ovr(r.down)})</span><span class="sp"></span><button class="sm" data-act="swapFarm" data-a="${r.up.p.id}|${r.down.id}">교체</button></div>`).join('')}</div>`, true);
+  function screenFarm() {
+    const S = L.S, list = L.callupList(), nRec = list.filter(x => x.rec).length, lockTxt = x => x.lock > 0 ? `<span class="chip warn">재등록 ${x.lock}일 뒤</span>` : '<span class="chip in">등록 가능</span>';
+    const fm = x => { const f = formOf(x.p); return !f ? '<span class="muted small">2군 기록 없음</span>' : `<span class="small">${f.txt}</span>${f.ok ? ` <span class="${f.score >= 1 ? 'pos' : f.score <= -1 ? 'neg' : 'muted'} small">${f.score > 0 ? '+' : ''}${f.score.toFixed(1)}</span>` : ` <span class="chip ghost" title="최근 10경기 표본이 ${f.need} 미만이면 폼 점수를 0으로 둡니다">표본 부족</span>`}`; };
+    const row = x => `<tr class="${x.rec ? 'me' : ''}"><td class="l"><button class="linkbtn" data-act="player" data-a="${x.p.id}"><b>${esc(x.p.ko)}</b></button> <span class="muted small">${esc(posName[x.p.pos] || x.p.pos || '')} · ${x.p.age}세</span></td><td>${x.ovr}</td><td class="l">${fm(x)}</td><td><b>${x.sc.toFixed(1)}</b></td><td class="l small">${x.down ? `${esc(x.down.ko)} <span class="muted">OVR ${L.ovr(x.down)}</span>` : '-'}</td><td class="${x.gap > 1 ? 'pos' : 'muted'}">${x.gap === null ? '-' : (x.gap > 0 ? '+' : '') + x.gap.toFixed(1)}</td><td>${lockTxt(x)}</td><td>${x.rec ? `<button class="sm" data-act="swapFarm" data-a="${x.p.id}|${x.down.id}">교체</button>` : ''}</td></tr>`;
+    const tbl = (ty, h) => { const r = list.filter(x => x.type === ty); return `<div class="card"><h2>${h} <span class="chip">${r.length}명</span></h2>${r.length ? `<div class="tablewrap"><table><thead><tr><th class="l">선수</th><th>OVR</th><th class="l">2군 최근 10경기</th><th title="OVR + 2군 폼 점수">점수</th><th class="l" title="같은 유형 1군 중 라인업·로테이션·마무리를 뺀 최약체">비교 1군</th><th>차이</th><th>등록</th><th></th></tr></thead><tbody>${r.slice(0, 12).map(row).join('')}</tbody></table></div>` : '<div class="small muted">2군에 해당 선수가 없습니다.</div>'}</div>`; };
+    const ps2 = L.players(U()).filter(p => !p.active), b2 = ps2.filter(p => p.type === 'B' && (S.stats2.bat[p.id] || {}).PA), p2 = ps2.filter(p => p.type === 'P' && (S.stats2.pit[p.id] || {}).outs);
+    const stat = `<div class="card"><h2>${S.year} 2군 시즌 기록</h2><div class="tablewrap"><table><thead><tr><th class="l">타자</th><th class="l">시즌 기록</th></tr></thead><tbody>${b2.map(p => `<tr class="click" data-act="player" data-a="${p.id}"><td class="l"><b>${esc(p.ko)}</b> <span class="muted small">${esc(posName[p.pos] || p.pos || '')}</span></td><td class="l small">${batLine(p.id, true)}</td></tr>`).join('') || '<tr><td class="l muted small" colspan="2">기록 없음</td></tr>'}</tbody></table></div><div class="tablewrap" style="margin-top:8px"><table><thead><tr><th class="l">투수</th><th class="l">시즌 기록</th></tr></thead><tbody>${p2.map(p => `<tr class="click" data-act="player" data-a="${p.id}"><td class="l"><b>${esc(p.ko)}</b> <span class="muted small">${esc(posName[p.pos] || p.pos || '')}</span></td><td class="l small">${pitLine(p.id, true)}</td></tr>`).join('') || '<tr><td class="l muted small" colspan="2">기록 없음</td></tr>'}</tbody></table></div></div>`;
+    return `<div class="card"><div class="row"><h2 style="margin:0">퓨처스(2군)</h2><span class="sp"></span><span class="small muted">추천 ${nRec}건</span><button class="sm" data-act="go" data-a="roster">선수단 ›</button></div><div class="small muted" style="margin-top:4px">점수 = OVR + 2군 최근 10경기 폼(±3). 표본이 타자 15타수·투수 3이닝 미만이면 폼은 0으로 둡니다. 차이가 +1을 넘고 재등록 제한이 없으면 추천(강조된 줄)입니다.</div></div>${tbl('B', '콜업 후보 · 타자')}${tbl('P', '콜업 후보 · 투수')}${stat}<div class="card">${farmExtras()}</div>`;
   }
   function farmExtras() {   // 2군 구분 아래쪽 보조 정보(기본 접힘)
     const S = L.S, st2 = L.standings2();
@@ -14723,7 +14740,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const body = v === 'stat' ? [['타자', p => p.type === 'B'], ['투수', p => p.type === 'P']].map(([nm, g]) => { const r = rows.filter(g); if (!r.length) return ''; const k = 'rg_s_' + nm + f; return foldGroup(k, nm, `${r.length}명 · 올 시즌 기록과 최근 경기 폼`, `<div class="card"><div class="tablewrap"><table class="rost">${shead}<tbody>${pageRows(k, r, srow, 6)}</tbody></table></div></div>`, r.length <= 16); }).join('') : v === 'pos' ? groups.map(([nm, g]) => { const r = rows.filter(g); if (!r.length) return ''; const a1 = r.filter(p => p.active), k = 'rg_p_' + nm + f;
       return foldGroup(k, nm, `${r.length}명${f === 'act' ? '' : ' · 1군 ' + a1.length} · 평균 OVR ${avg(r, p => L.ovr(p)).toFixed(1)} · ${avg(r, p => p.age).toFixed(1)}세`, `<div class="card"><div class="tablewrap"><table class="rost">${head}<tbody>${pageRows(k, r, (p) => rowOf(p), 8)}</tbody></table></div></div>`, r.length <= 16); }).join('')
       : `<div class="card"><div class="tablewrap"><table class="rost">${head}<tbody>${pageRows('rg_l' + f, rows, rowOf, 8)}</tbody></table></div></div>`;
-    const cntOf = k => all.filter(flt[k]).length, main = [['act', '1군'], ['res', '2군'], ['inj', '부상'], ['all', '전체']], moreF = [['exp', '계약 1년 이하'], ['frn', '외국인'], ['young', '유망주(25세↓ 잠재 C+)']];
+    const cntOf = k => all.filter(flt[k]).length, main = [['act', '1군'], ['res', '2군'], ['inj', '부상·이탈'], ['all', '전체']], moreF = [['exp', '계약 1년 이하'], ['frn', '외국인'], ['young', '유망주(25세↓ 잠재 C+)']];
     const scopeBar = `<div class="tabs" role="tablist" aria-label="구분">${main.map(x => `<button role="tab" aria-selected="${f === x[0]}" data-act="rfilter" data-a="${x[0]}">${x[1]} ${cntOf(x[0])}</button>`).join('')}</div>`, moreBar = `<div class="chips">${moreF.map(x => `<button class="sm" aria-pressed="${f === x[0]}" data-act="rfilter" data-a="${x[0]}">${x[1]} ${cntOf(x[0])}</button>`).join('')}</div>`;
     const sortName = { ovr: '능력치(OVR) 높은 순', age: '나이 어린 순', sal: '연봉 높은 순', pot: '잠재력 높은 순' }[sk];
     const ch = L.clubhouse(), clubFold = foldGroup('rg_club', '클럽하우스', `주장 ${ch.captain ? esc(ch.captain.ko) : '없음'} · 팀 컨디션 ${ch.mood >= 0 ? '+' : ''}${ch.mood} · 불만 ${ch.unhappy}명`, clubCard(), false);
@@ -14734,9 +14751,9 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       ${L.openSlots() > 0 && L.callupPlan().length ? `<div class="card" style="border-color:var(--accent,#2a7)"><div class="row" style="flex-wrap:nowrap"><span class="small" style="flex:1"><b>1군 빈 자리 ${L.openSlots()}명</b><br><span class="muted">필요 포지션 → OVR 순으로 2군에서만 올립니다(교체 없음).</span></span><button class="primary" data-act="autoCallup">자동 콜업 ${Math.min(L.openSlots(), L.callupPlan().length)}명</button></div></div>` : ''}
       ${scopeBar}
       <div class="tabs sub" role="tablist" aria-label="보기"><button role="tab" aria-selected="${v === 'pos'}" data-act="rview" data-a="pos">포지션별</button><button role="tab" aria-selected="${v === 'stat'}" data-act="rview" data-a="stat">성적·폼</button><button role="tab" aria-selected="${v === 'list'}" data-act="rview" data-a="list">한 줄 목록</button></div>
-      ${f === 'res' ? recBanner() : ''}${foldGroup('rg_more', '추가 필터', moreF.some(x => x[0] === f) ? '적용 중' : '계약 1년 이하 · 외국인 · 유망주', moreBar, moreF.some(x => x[0] === f))}
+      ${foldGroup('rg_more', '추가 필터', moreF.some(x => x[0] === f) ? '적용 중' : '계약 1년 이하 · 외국인 · 유망주', moreBar, moreF.some(x => x[0] === f))}
       <div class="small muted">정렬: ${v === 'pos' ? '그룹 안에서 1군 → 2군 → 부상자, ' : ''}<b>${sortName}</b> · 행을 누르면 상세가 열립니다.</div>${body || '<div class="card muted">조건에 맞는 선수가 없습니다.</div>'}
-      ${f === 'res' ? farmExtras() : ''}${clubFold}`;
+      ${f === 'res' ? '<div class="card"><div class="row small"><span>콜업 후보 비교·2군 기록·2군 훈련·상무·2군 순위는 <b>퓨처스</b> 화면에 모았습니다.</span><span class="sp"></span><button class="sm" data-act="go" data-a="farm">퓨처스 ›</button></div></div>' : ''}${clubFold}`;
   }
   function modalPlayer(id) {
     const p0 = P(id); if (L.hiddenForeign(p0)) { const e = L.fEst(p0); return `<div class="modal-bg" data-act="closeModal"><div class="modal" data-stop="1" role="dialog" aria-label="선수 상세"><div class="mhead"><div class="row" style="flex-wrap:nowrap"><h2 style="flex:1;margin:0">${esc(p0.ko)}</h2><button class="sm primary" data-act="closeModal" aria-label="닫기">✕</button></div></div><div class="mbody"><div class="small">${pos(p0)} · ${p0.age}세 · ${foreignOvr(p0)} <span class="muted">(추정, 조사 ${e.n}회)</span></div><div class="small muted">KBO 기록이 없는 외국인이라 능력은 스카우트 조사로만 정확해집니다. 영입하면 진짜 능력을 알 수 있습니다.</div></div></div></div>`; }
@@ -14949,20 +14966,13 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 
   /* ---------------- 순위·기록 ---------------- */
   /* ---------------- 2군 ---------------- */
-  const formOf = p => {
-    const r = (L.S.recent[p.id] || []); if (!r.length) return null;
-    if (p.type === 'B') { let ab = 0, h = 0, tb = 0, bb = 0; for (const e of r) { ab += e[1]; h += e[2]; tb += e[3]; bb += e[4]; } const ops = ab + bb ? (h + bb) / (ab + bb) + (ab ? tb / ab : 0) : 0; return { n: r.length, txt: `${pct3(ab ? h / ab : 0)} (${ab}타수\u00a0${h}안타)`, score: ab >= 15 ? clamp((ops - 0.72) * 12, -3, 3) : 0 }; }
-    let o = 0, R = 0, K = 0; for (const e of r) { o += e[1]; R += e[2]; K += e[3]; } const ra9 = o ? R * 27 / o : 0; return { n: r.length, txt: `RA9 ${ra9.toFixed(2)} (${Math.floor(o / 3)}${o % 3 ? '.' + (o % 3) : ''}이닝 ${K}K)`, score: o >= 9 ? clamp((4.8 - ra9) * 0.8, -3, 3) : 0 };
+  const formOf = p => {   // 표시용 문구만 만들고 점수는 L.recentForm(단일 기준)
+    const f = L.recentForm(p); if (!f) return null;
+    return { n: f.n, ok: f.ok, need: f.need, score: f.score, txt: p.type === 'B' ? `${pct3(f.ab ? f.h / f.ab : 0)} (${f.ab}타수\u00a0${f.h}안타)` : `RA9 ${f.ra9.toFixed(2)} (${Math.floor(f.o / 3)}${f.o % 3 ? '.' + (f.o % 3) : ''}이닝 ${f.K}K)` };
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  function farmRecs() {
-    const S = L.S, set = S.teams[U()].set, out = [];
-    for (const type of ['B', 'P']) {
-      const act = L.players(U()).filter(p => p.active && p.type === type), keep = new Set(type === 'B' ? set.lineup.map(x => x.id) : set.rotation.concat([set.bullpen.closer]));
-      const weak = act.filter(p => !keep.has(p.id)).sort((a, b) => L.ovr(a) - L.ovr(b))[0];
-      const cands = L.players(U()).filter(p => !p.active && p.type === type && !L.isInj(p) && L.lockLeft(p) === 0).map(p => { const f = formOf(p); return { p, f, sc: L.ovr(p) + (f ? f.score : 0) }; }).sort((a, b) => b.sc - a.sc);
-      if (weak && cands[0] && cands[0].sc > L.ovr(weak) + 1) out.push({ up: cands[0], down: weak });
-    }
+  function farmRecs() {   // 유형별 1순위 추천만(L.callupList 기준)
+    const out = []; for (const type of ['B', 'P']) { const c = L.callupList().find(x => x.type === type && x.rec); if (c) out.push({ up: { p: c.p, f: formOf(c.p), sc: c.sc }, down: c.down }); }
     return out;
   }
   /* FA 표시: 등급·보상 안내 */
@@ -15949,8 +15959,18 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   }
   /* ---------------- 의료센터: 부상자 명단 + 복귀 대기 ---------------- */
   function screenMedical() {
-    const t = U(), back = L.players(t).filter(p => !L.isInj(p) && p.inj && p.inj.retN !== undefined && L.S.day - p.inj.retN <= 14 && L.S.day >= p.inj.retN && !p.active);
-    return (injCard() || '<div class="card"><h2>부상자 명단</h2><p class="muted small" style="margin:0">지금 부상자가 없습니다.</p></div>') + (back.length ? `<div class="card"><h2>복귀 뒤 2군 대기 (${back.length}명)</h2>${back.map(p => `<div class="row small" style="padding:4px 0;border-bottom:1px solid var(--line)"><button class="sm" data-act="player" data-a="${p.id}">${esc(p.ko)}</button><span class="muted">${esc(posName[p.pos] || p.pos || '')}</span><span class="sp"></span><span class="muted">${esc(p.inj.dx || '')}</span></div>`).join('')}</div>` : '');
+    const t = U(), tab = ui.medTab || 'inj', ab = L.absentList(t), back = L.players(t).filter(p => !L.isInj(p) && p.inj && p.inj.retN !== undefined && L.S.day - p.inj.retN <= 14 && L.S.day >= p.inj.retN && !p.active);
+    const pit = L.players(t).filter(p => p.type === 'P' && p.active && !L.isInj(p)).map(p => ({ p, r: L.restInfo(p) })).sort((a, b) => a.r.left - b.r.left || (a.p.id < b.p.id ? -1 : 1)), tired = pit.filter(x => x.r.level === 'low');
+    const pen = L.myPenUse ? L.myPenUse() : [], noGo = pen.filter(x => x.r.days > 0);
+    const tabs = `<div class="tabs" role="tablist" style="margin:0 0 8px">${[['inj', `부상·재활 ${ab.inj.length}`], ['fat', `체력·피로 ${tired.length}`], ['pen', `연투 제한 ${noGo.length}`]].map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-act="medTab" data-a="${k}">${l}</button>`).join('')}</div>`;
+    const prow = (p, right) => `<div class="row small" style="padding:4px 0;border-bottom:1px solid var(--line)"><button class="sm" data-act="player" data-a="${p.id}">${esc(p.ko)}</button><span class="muted">${esc(posName[p.pos] || p.pos || '')}</span><span class="sp"></span>${right}</div>`;
+    let body;
+    if (tab === 'fat') body = `<div class="card"><h2>투수 체력 <span class="chip ${tired.length ? 'warn' : ''}">지침 ${tired.length}명</span></h2><div class="small muted" style="margin-bottom:6px">남은 체력 = 100 − 피로. 피로 35 이상(남은 체력 65 이하)이면 <b>지침</b>: 구원은 등판하지 않고, 지친 채 던지면 구위 저하·부상 위험이 커집니다. 하루 회복은 선발 20 · 구원 8입니다.</div><div class="tablewrap"><table><thead><tr><th class="l">투수</th><th class="l">역할</th><th class="l">남은 체력</th><th>상태</th></tr></thead><tbody>${pit.map(x => `<tr class="click" data-act="player" data-a="${x.p.id}"><td class="l"><b>${esc(x.p.ko)}</b></td><td class="l small">${x.r.inRot ? '선발 로테이션' : x.p.role === 'SP' ? '선발(로테이션 밖)' : '구원'}</td><td class="l">${gauge(x.p)}</td><td>${x.r.level === 'low' ? '<span class="chip bad">지침</span>' : x.r.level === 'mid' ? '<span class="chip warn">주의</span>' : '<span class="chip in">양호</span>'}</td></tr>`).join('')}</tbody></table></div></div>`;
+    else if (tab === 'pen') body = `<div class="card"><h2>오늘 불펜 가용 <span class="chip ${noGo.length ? 'warn' : ''}">등판 불가 ${noGo.length}명</span></h2><div class="small muted" style="margin-bottom:6px">최근 3일 잡은 아웃 수와 연속 등판일입니다. 등판 가능 여부는 연투 일수가 아니라 피로(35 미만이면 가능) 하나로 정합니다 — 3일 연속 1이닝씩 던지면 대개 피로가 35를 넘습니다. 기록은 이 버전부터 쌓입니다.</div><div class="tablewrap"><table class="otab oheat"><thead><tr><th class="l">구원</th><th class="l">역할</th><th>3일 전</th><th>2일 전</th><th>어제</th><th>연투</th><th>피로</th><th>오늘</th></tr></thead><tbody>${pen.map(x => `<tr><td class="l"><button class="linkbtn" data-act="player" data-a="${x.p.id}"><b>${esc(x.p.ko)}</b></button></td><td class="l small">${x.role}</td>${x.days3.map(o => `<td class="${o ? (o >= 4 ? 'c2' : 'c1') : 'c0'}">${o === null ? '-' : o + '아웃'}</td>`).join('')}<td>${x.streak ? x.streak + '일' : '-'}</td><td class="${x.fat >= 35 ? 'neg' : x.fat >= 25 ? 'warnc' : ''}">${x.fat}</td><td>${x.r.days === 0 ? '<span class="pos">가능</span>' : `<span class="neg">불가</span> <span class="small muted">${esc(x.r.label)}</span>`}</td></tr>`).join('') || '<tr><td class="l muted" colspan="8">1군 구원 투수가 없습니다.</td></tr>'}</tbody></table></div><div class="row" style="margin-top:6px"><span class="sp"></span><button class="sm" data-act="go" data-a="pitching">투수진 ›</button></div></div>`;
+    else body = (injCard() || '<div class="card"><h2>부상자 명단</h2><p class="muted small" style="margin:0">지금 부상자가 없습니다.</p></div>')
+      + (ab.away.length ? `<div class="card"><h2>이탈·소집 (${ab.away.length}명) <span class="small muted">부상 수에는 넣지 않습니다</span></h2>${ab.away.map(p => prow(p, `<span class="muted">${esc(p.inj.natl ? '국가대표 소집' : p.inj.dx || '이탈')}</span>`)).join('')}</div>` : '')
+      + (back.length ? `<div class="card"><h2>복귀 뒤 2군 대기 (${back.length}명)</h2>${back.map(p => prow(p, `<span class="muted">${esc(p.inj.dx || '')}</span>`)).join('')}</div>` : '');
+    return tabs + body;
   }
   /* ---------------- 홈 개요(A안): 오늘의 경기 · 수신함 · 순위 · 선수단 상태 · 뉴스 ---------------- */
   /* 판돈(stakes.js) 한 줄씩: 순위가 걸린 경기는 강조 */
@@ -15964,17 +15984,17 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const rec = x => x && (x.w + x.l + x.d) ? `${x.rank}위 ${x.w}-${x.l}${x.d ? '-' + x.d : ''}` : '';
     const match = `<div class="card fmp"><h3>${nx ? (nx.day === S.day ? '오늘의 경기' : '다음 경기') : '경기'} <span class="muted">${nx ? `${L.dateStr(nx.day)} · ${nx.home === t ? '홈' : '원정'}` : ''}</span></h3>${nx ? `<div class="fmvs"><div>${logo(t, 40)}<b>${KO[t]}</b><span class="small muted">${rec(my)}</span></div><div class="small muted" style="text-align:center">올 시즌 상대 전적<br><b class="h2h">${h2h[0]} - ${h2h[1]}${h2h[2] ? ' - ' + h2h[2] : ''}</b></div><div>${logo(opp, 40)}<b>${KO[opp]}</b><span class="small muted">${rec(os)}</span></div></div>
       ${sp || osp ? `<div class="row small fmline"><span class="muted">예상 선발</span><span class="sp"></span><span>${sp ? `<button class="lnk" data-act="player" data-a="${sp.id}">${esc(sp.ko)}</button>` : '-'} <span class="muted">vs</span> ${osp ? `<button class="lnk" data-act="player" data-a="${osp.id}">${esc(osp.ko)}</button>` : '-'}</span></div>` : ''}` : `<div class="small muted">${S.phase === 'offseason' ? '오프시즌입니다. 사이드바 맨 위의 오프시즌 진행에서 일정을 이어 가세요.' : '남은 경기가 없습니다.'}</div>`}
-      ${stakesHtml(nx ? L.stakes(t, opp).filter(x => x.imp >= 1).slice(0, 4) : [])}<div class="row" style="margin-top:8px;gap:6px"><button class="sm" data-act="go" data-a="lineup">라인업</button><button class="sm" data-act="go" data-a="pitching">투수진</button>${nx && S.phase !== 'offseason' ? '<button class="sm dwide-i" data-act="go" data-a="opp">전력분석</button>' : ''}<span class="sp"></span><button class="sm" data-act="go" data-a="dash">감독실 ›</button></div></div>`;
+      ${stakesHtml(nx ? L.stakes(t, opp).filter(x => x.imp >= 1).slice(0, 4) : [])}<div class="row" style="margin-top:8px;gap:6px"><button class="sm" data-act="go" data-a="lineup">라인업</button><button class="sm" data-act="go" data-a="pitching">투수진</button>${nx && S.phase !== 'offseason' ? '<button class="sm dwide-i" data-act="go" data-a="opp">전력분석</button>' : ''}</div></div>`;
     const items = inboxItems().filter(x => x.k !== 'ops'), dn = items.filter(x => x.dec).length;
     const inbox = `<div class="card fmp fmib"><h3>수신함 <span class="muted">${dn ? `결정 ${dn} · ` : ''}<button class="lnk" data-act="go" data-a="inbox">모두 보기 ›</button></span></h3>${items.slice(0, 7).map(x => `<button class="ibrow ${x.dec ? 'dec' : ''}" data-act="ibOpen" data-a="${esc(x.id)}"><span class="ibav">${x.icon}</span><span class="ibt"><b>${x.dec ? '<i class="ibdot"></i>' : ''}${esc(x.title)}</b><span class="small muted">${esc(x.from)} · ${esc(x.when)}${x.dec ? ' · <span class="chip bad">결정</span>' : ''}</span></span></button>`).join('') || '<div class="small muted">새 소식이 없습니다.</div>'}</div>`;
     const gb = (a, b) => ((a.w - b.w) - (a.l - b.l)) / 2;
     const stand = `<div class="card fmp"><h3>순위 <span class="muted">점선 = 가을야구 경계(5위)</span></h3><table class="fmst"><thead><tr><th>#</th><th class="l">팀</th><th>승-패</th><th>승차</th></tr></thead><tbody>${st.map((x, i) => `<tr class="${x.team === t ? 'me' : ''} ${i === 4 ? 'cut' : ''}"><td>${x.rank}</td><td class="l">${logo(x.team, 16)} ${KO[x.team]}</td><td>${x.w}-${x.l}${x.d ? '-' + x.d : ''}</td><td>${i === 0 ? '-' : gb(st[0], x).toFixed(1)}</td></tr>`).join('')}</tbody></table><div class="row" style="margin-top:6px"><span class="sp"></span><button class="sm" data-act="go" data-a="standings">순위·기록 ›</button></div></div>`;
     const act = L.players(t).filter(p => p.active && !L.isInj(p)), form = act.map(p => ({ p, f: L._arcForm ? L._arcForm(p) : null })).filter(x => x.f !== null);
     const hot = form.filter(x => x.f >= 1).sort((a, b) => b.f - a.f).slice(0, 2), cold = form.filter(x => x.f <= -1.2).sort((a, b) => a.f - b.f).slice(0, 2);
-    const inj = L.players(t).filter(p => L.isInj(p)).sort((a, b) => L.injLeft(a) - L.injLeft(b)), un = L.unrestInfo ? L.unrestInfo().filter(x => x.stage && x.stage !== 'grumble').slice(0, 2) : [];
+    const ab = L.absentList(t), inj = ab.inj, un = L.unrestInfo ? L.unrestInfo().filter(x => x.stage && x.stage !== 'grumble').slice(0, 2) : [];
     const srow = (p, txt, cls) => `<button class="srow2" data-act="player" data-a="${p.id}"><b>${esc(p.ko)}</b> <span class="muted small">${esc(posName[p.pos] || p.pos || '')}</span><span class="sp"></span><span class="small ${cls}">${txt}</span></button>`;
-    const sq = [...inj.slice(0, 3).map(p => srow(p, `부상 ${L.injLeft(p)}일`, 'neg')), ...cold.map(x => srow(x.p, '최근 흐름 부진', 'warnc')), ...hot.map(x => srow(x.p, '최근 흐름 좋음', 'pos')), ...un.map(x => srow(P(x.id), `불만: ${L.unrestStageName ? L.unrestStageName(x.stage) : x.stage}`, 'neg'))].join('');
-    const squad = `<div class="card fmp"><h3>선수단 상태 <span class="muted">${inj.length ? `부상 ${inj.length}명` : '부상 없음'}</span></h3>${sq || '<div class="small muted">특별히 살펴볼 선수가 없습니다.</div>'}<div class="row" style="margin-top:6px;gap:6px"><button class="sm" data-act="go" data-a="medical">의료센터</button><span class="sp"></span><button class="sm" data-act="go" data-a="roster">선수단 ›</button></div></div>`;
+    const sq = [...inj.slice(0, 3).map(p => srow(p, `부상 ${L.injLeft(p)}일`, 'neg')), ...ab.away.slice(0, 2).map(p => srow(p, p.inj.natl ? '대표팀 소집' : '이탈', 'warnc')), ...cold.map(x => srow(x.p, '최근 흐름 부진', 'warnc')), ...hot.map(x => srow(x.p, '최근 흐름 좋음', 'pos')), ...un.map(x => srow(P(x.id), `불만: ${L.unrestStageName ? L.unrestStageName(x.stage) : x.stage}`, 'neg'))].join('');
+    const squad = `<div class="card fmp"><h3>선수단 상태 <span class="muted">${inj.length ? `부상 ${inj.length}명` : '부상 없음'}${ab.away.length ? ` · 이탈·소집 ${ab.away.length}명` : ''}</span></h3>${sq || '<div class="small muted">특별히 살펴볼 선수가 없습니다.</div>'}<div class="row" style="margin-top:6px;gap:6px"><button class="sm" data-act="go" data-a="medical">의료센터</button><span class="sp"></span><button class="sm" data-act="go" data-a="roster">선수단 ›</button></div></div>`;
     const ln = L.lgNewsList ? L.lgNewsList().slice(0, 5) : [];
     const news = `<div class="card fmp"><h3>뉴스 <span class="muted"><button class="lnk" data-act="go" data-a="news">모두 보기 ›</button></span></h3>${ln.map(x => `<div class="fmnews"><span class="chip">${esc(x.cat)}</span> ${esc(x.head)}</div>`).join('') || '<div class="small muted">아직 기사가 없습니다.</div>'}</div>`;
     return `<div class="fmdash"><div class="fc1">${match}${oppBrief()}${squad}</div><div class="fc2">${inbox}</div><div class="fc3">${stand}${news}</div></div><div class="fmcal">${calendarCard()}</div>`;
@@ -15990,7 +16010,6 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       ${money.map(btn).join('')}${head}<div>${pl.map(btn).join('')}</div>
       <div class="small muted" style="margin-top:8px">고를 때까지 자동으로 처리되지 않습니다. 대시보드의 '할 일'에서도 열 수 있습니다.</div><button style="width:100%;min-height:44px;margin-top:6px" data-act="compClose">나중에</button></div></div>`;
   }
-  const evBanner = () => { const n = L.eventsOpen().length; return n ? `<div class="card evcard"><div class="row"><b>📢 결정이 필요한 소식 ${n}건</b><span class="sp"></span><button class="sm primary" data-act="go" data-a="inbox">수신함에서 확인</button></div></div>` : ''; };
   function evHistory() {
     const done = ((L.S.events || {}).list || []).filter(e => e.status === 'done').slice(0, 6); if (!done.length) return '';
     return `<div class="card"><h2>최근 소식 처리</h2><ul class="news">${done.map(e => `<li><span class="d">${L.dateStr(e.day)}</span><span><b>${esc(e.title)}</b> — ${esc(e.result || '')}${e.auto ? ' (자동)' : ''}</span></li>`).join('')}</ul></div>`;
@@ -17311,8 +17330,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       <div class="card"><h2>오늘 처리할 일 <span class="chip ${d.todo.length ? 'warn' : ''}">${d.todo.length}</span></h2>${todo}<div class="chips" style="margin-top:8px">${dl}</div></div>
       <div class="grid"><div class="card"><h2>선수단 점검</h2>
         <div class="small"><b>부상자 ${d.inj.length}명</b></div>${d.inj.slice(0, 5).map(x => prow(x.p, `복귀 ${esc(x.ret)} (${x.left}일)`)).join('') || '<div class="small muted">없음</div>'}
-        <div class="small" style="margin-top:8px"><b>피로한 투수 ${d.tired.length}명</b></div>${d.tired.slice(0, 4).map(x => prow(x.p, `남은 체력 ${x.r.left}% · ${esc(x.r.label)}`)).join('') || '<div class="small muted">없음</div>'}
-        <div class="small" style="margin-top:8px"><b>2군 콜업 후보</b> <span class="muted">(같은 유형 1군 최약체보다 높은 선수)</span></div>${d.farm.map(x => prow(x.p, `+${x.gap}`)).join('') || '<div class="small muted">없음</div>'}</div>
+        <div class="row small" style="margin-top:8px"><b>지친 투수 ${d.tired.length}명</b><span class="sp"></span><button class="sm" data-act="go" data-a="medical">의료센터 ›</button></div>
+        <div class="row small" style="margin-top:6px"><b>2군 콜업 추천 ${d.farm.length}건</b><span class="sp"></span><button class="sm" data-act="go" data-a="farm">퓨처스 ›</button></div></div>
       <div class="card"><h2>계약·재정</h2>${d.fin ? `<div class="kpis"><div class="kpi"><div class="l">FA 여유자금</div><div class="v">${d.fin.room.toFixed(1)}억</div></div><div class="kpi"><div class="l">선수단 보수</div><div class="v">${d.fin.pay.toFixed(1)}억</div></div></div>` : ''}<div class="small muted" style="margin-top:4px">${esc(cbtText(U()))}</div>
         <div class="small" style="margin-top:8px"><b>올해 FA 자격 선수 ${d.faElig.length}명</b></div>${d.faElig.slice(0, 5).map(x => prow(x.p, `${x.grade ? x.grade + '등급 · ' : ''}${money(x.sal)}`)).join('') || '<div class="small muted">없음</div>'}
         <div class="small" style="margin-top:8px"><b>외국인</b> 일반 ${fo.gen}/3 · 아시아쿼터 ${fo.aq}/1${fo.room !== null ? ` · 합산 상한 여유 ${fo.room.toFixed(1)}억` : ''}${fo.swap ? ` · 시즌 중 교체 ${fo.swap.n}/${fo.swap.max}회` : ''}</div>
@@ -17592,11 +17611,12 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     if (ui.clutch && !ui.live) { document.body.classList.remove('modal-open'); root.innerHTML = JF(screenClutch() + toastHtml()); window.scrollTo(0, 0); return; }   // 승부처 개입(clutch.js)
     if (ui.live) { document.body.classList.remove('modal-open'); const osb0 = (root.querySelector('.osheet .osb') || {}).scrollTop || 0, sh0 = root.querySelector('.sheet:not(.duel)'), k0 = sh0 ? ((sh0.querySelector('h2') || {}).textContent || '') : null, t0 = sh0 ? sh0.scrollTop : 0; const pn0 = root.querySelector('.lvc .lvpane'), pt0 = pn0 ? pn0.scrollTop : 0, tb0 = pn0 ? pn0.parentElement.dataset.tab : null; root.innerHTML = JF(screenLive() + toastHtml()); if (typeof KBOCast !== 'undefined') KBOCast.mount(root); if (pt0) { const w1 = root.querySelector('.lvc'); if (w1 && w1.dataset.tab === tb0) w1.querySelector('.lvpane').scrollTop = pt0; } if (osb0) { const b1 = root.querySelector('.osheet .osb'); if (b1) b1.scrollTop = osb0; } oshFit(); if (k0 !== null && t0) { const sh1 = root.querySelector('.sheet:not(.duel)'); if (sh1 && ((sh1.querySelector('h2') || {}).textContent || '') === k0) sh1.scrollTop = t0; } window.scrollTo(0, scroll); return; }   /* 경기 중 선수 고르기 창도 다시 그릴 때 스크롤 유지(수 싸움 창은 결과가 위에 보여야 해서 제외) */   // 경기 화면에서는 이전 화면의 스크롤 잠금이 남지 않게 푼다
     if ((ui.screen === 'lineup' || ui.screen === 'pitching') && pref('seen_lineup', '') !== '1') setPref('seen_lineup', '1');   // 첫 게임 안내: 라인업 확인 단계
-    const S = ui.screen, f = { records: screenRecords, invest: () => foldCards(screenInvest(), /실제 KBO 시설 투자 현황|리그 관중 추이|규칙 가정값/, 'inv_ref', '참고 자료·가정 보기'), desk: screenDesk, home: () => (setTimeout(celebrate, 60), '') + guideCard() + homeOverview(), dash: () => newsTicker() + heroCard() + officeHub() + screenHome(decCard() + deskFold()), inbox: screenInbox, medical: screenMedical, roster: () => screenRoster(), depth: screenDepth, lineup: () => changeBar() + screenLineup(), pitching: () => changeBar() + screenPitching(), schedule: screenSchedule, opp: screenOpp, standings: () => awardRaceCard() + screenStandings() + awardsCard(), teams: () => rivalCard() + screenTeams(), story: () => screenStory() + screenAlbum(), album: () => screenStory() + screenAlbum(), intl: screenIntl, news: screenNews, mood: () => foldCards(screenMood(), /^라커룸 분위기|^선수단 분위기|^동료 관계|^감독 커리어/, 'mood_more', '라커룸·선수단 세부'), train: screenTrain, scout: () => draftTeaser() + screenScout(), draft: screenDraft, finance: () => foldCards(cbtCard() + screenFinance(), /재정이 게임에 미치는 영향|비용 구조|재정 자료|재정 성장 가정/, 'fin_ref', '자료·가정 보기'), coach: screenCoach, market: () => (faOpen() && ui.market === 'fa' ? gmCard(true) : '') + screenMarket(), offseason: () => gmCard() + rbCard() + screenOffseason(), save: screenSave }[S] || screenHome;
+    if (ui.screen === 'dash' || ui.screen === 'desk') ui.screen = 'home';   // 예전 감독실·프런트 데스크 탭은 홈으로 통합
+    const S = ui.screen, f = { records: screenRecords, invest: () => foldCards(screenInvest(), /실제 KBO 시설 투자 현황|리그 관중 추이|규칙 가정값/, 'inv_ref', '참고 자료·가정 보기'), home: () => (setTimeout(celebrate, 60), '') + guideCard() + screenPhaseBanner() + heroCard() + homeAct() + homeOverview() + allStarCard() + goalCard() + decCard() + deskFold(), inbox: screenInbox, medical: screenMedical, farm: screenFarm, roster: () => screenRoster(), depth: screenDepth, lineup: () => changeBar() + screenLineup(), pitching: () => changeBar() + screenPitching(), schedule: screenSchedule, opp: screenOpp, standings: () => awardRaceCard() + screenStandings() + awardsCard(), teams: () => rivalCard() + screenTeams(), story: () => screenStory() + screenAlbum(), album: () => screenStory() + screenAlbum(), intl: screenIntl, news: screenNews, mood: () => foldCards(screenMood(), /^라커룸 분위기|^선수단 분위기|^동료 관계|^감독 커리어/, 'mood_more', '라커룸·선수단 세부'), train: screenTrain, scout: () => draftTeaser() + screenScout(), draft: screenDraft, finance: () => foldCards(cbtCard() + screenFinance(), /재정이 게임에 미치는 영향|비용 구조|재정 자료|재정 성장 가정/, 'fin_ref', '자료·가정 보기'), coach: screenCoach, market: () => (faOpen() && ui.market === 'fa' ? gmCard(true) : '') + screenMarket(), offseason: () => gmCard() + rbCard() + screenOffseason(), save: screenSave }[S] || screenHome;
     document.body.classList.toggle('modal-open', !!ui.modal);
     { const c = L.compOpen().find(x => !(ui.compSeen || (ui.compSeen = {}))[x.id]); if (c && !ui.live && !ui.negOpen && !(ui.comp && L.compOpen().some(x => x.id === ui.comp))) { ui.compSeen[c.id] = true; ui.comp = c.id; ui.compF = 'all'; } }   /* 이미 열린 보상 창은 다른 건으로 바꾸지 않는다(필터·다시 그리기 때 엉뚱한 FA 건으로 넘어가던 문제) */   // 새 FA 보상 선택은 처음 생길 때 바로 창을 띄운다
     const keep = snapInner(root);   // 체크박스·버튼으로 다시 그려도 안쪽 스크롤 상자와 펼침 상태를 유지한다
-    root.innerHTML = JF(shell((S === 'dash' || S === 'market' || S === 'offseason' ? eventCards() + excPromptCard() : S === 'home' ? excPromptCard() : S === 'inbox' ? '' : evBanner()) + f()) + (ui.modal ? modalPlayer(ui.modal) : '') + compSheet() + arbSheet() + momentSheet() + sheetHtml() + firedModal() + quickSheet() + swapSheet() + posPickSheet() + fslotSheet() + scoutSheet() + growthSheet() + subSheet() + confirmSheet() + cmpSheet() + searchSheet() + cmpTray() + negView() + toastHtml());
+    root.innerHTML = JF(shell((S === 'offseason' ? eventCards() + excPromptCard() : S === 'home' ? excPromptCard() : '') + f()) + (ui.modal ? modalPlayer(ui.modal) : '') + compSheet() + arbSheet() + momentSheet() + sheetHtml() + firedModal() + quickSheet() + swapSheet() + posPickSheet() + fslotSheet() + scoutSheet() + growthSheet() + subSheet() + confirmSheet() + cmpSheet() + searchSheet() + cmpTray() + negView() + toastHtml());
     summarizeDesc(root); stackTables(root); restoreInner(root, keep); window.scrollTo(0, scroll); ancRestore(root);   /* 스크롤은 펼침 상태·휴대폰 표 변환으로 높이가 다 정해진 뒤 되돌린다(먼저 되돌리면 짧아진 페이지 높이에 걸려 위로 밀림) */
     { const ch = root.querySelector('.neg-chat'); if (ch) ch.scrollTop = ch.scrollHeight; document.body.classList.toggle('modal-open', !!(ui.modal || (ui.negOpen && L.S.neg))); }
     { const gt = root.querySelector('.tabs.grp [aria-selected=true]'); if (gt) { const pr = gt.parentElement; if (pr.scrollWidth > pr.clientWidth) pr.scrollLeft = gt.offsetLeft - pr.offsetLeft - (pr.clientWidth - gt.offsetWidth) / 2; } }   // 휴대폰: 선택된 화면 탭이 보이게
@@ -17685,7 +17705,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     ibBack() { ui.ibx = null; render(); },
     ibOpen(a) { ui.ibx = a; ui.ibf = 'all'; A.go('inbox'); },
     goG(a) { ui.sel = null; const g = GROUPS.find(x => x[0] === a); ui.last = ui.last || {}; ui.screen = ui.last[a] && g[2].includes(ui.last[a]) ? ui.last[a] : g[2][0]; ui.modal = null; render(); window.scrollTo(0, 0); },
-    go(a) { ui.navSheet = false; if (a === 'farm') { ui.rf.f = 'res'; ui.rmore = {}; a = 'roster'; } else if (a === 'roster' && ui.rf && ui.rf.f === 'res') { ui.rf.f = 'act'; } ui.sel = null; ui.last = ui.last || {}; const gg = GROUPS.find(x => x[2].includes(a)); if (gg) ui.last[gg[0]] = a; ui.screen = a; ui.modal = null; render(); window.scrollTo(0, 0); },
+    go(a) { ui.navSheet = false; ui.sel = null; ui.last = ui.last || {}; const gg = GROUPS.find(x => x[2].includes(a)); if (gg) ui.last[gg[0]] = a; ui.screen = a; ui.modal = null; render(); window.scrollTo(0, 0); },
     reelGo(a) { const w = document.querySelector('.reelw'); if (w) w.scrollBy({ left: (+a) * w.clientWidth * 0.9, behavior: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
     gmToggle(a) { L.setGm(a, !L.gmOn(a)); autosave(); render(); },
     supportAsk() { const cs = L.supportContractShort(), a = +(ui.askAmt || 0) || (cs > 0 ? Math.ceil(cs) : Math.max(1, Math.round(L.budgetPlan().env * 0.02))); const r = L.supportAsk(a); toast(r.msg); autosave(); render(); },
@@ -17804,7 +17824,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     rptRead(a) { L.reportRead(a); },
     rptReadAll() { L.reportReadAll(); autosave(); render(); },
     calSel(a) { ui.calSel = +a; render(); },
-    oppTab(a) { ui.oppTab = a; render(); },
+    oppTab(a) { ui.oppTab = a; render(); }, medTab(a) { ui.medTab = a; render(); },
     oppK(a) { ui.oppK = +a; render(); },
     oppApply() { const err = L.oppApplyToday(); toast(err || '오늘 경기에 추천 라인업을 적용했습니다(저장 라인업은 그대로).'); render(); },
     calMove(a) { const rg = L.calRange(), x = rg[+a]; if (x) { ui.calYM = x; ui.calSel = null; } render(); },
@@ -17904,7 +17924,6 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
         const u = URL.createObjectURL(blob), aa = document.createElement('a'); aa.href = u; aa.download = name; document.body.appendChild(aa); aa.click(); aa.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000);   // 단독 실행(index.html)
       }).catch(() => toast('이미지로 저장하지 못했습니다.'));
     },
-    hubTog() { setPref('hub_off', pref('hub_off', '0') === '1' ? '0' : '1'); render(); },
     hubEv() { const e = document.querySelector('.evcard'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); else toast('지금 처리할 일이 없습니다.'); },
     champClose() { ui.champEnd = false; render(); },
     cardsClose() { L.S.cardNew = []; autosave(); render(); },

@@ -1215,7 +1215,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 @media (max-width:767px){.dwide{display:none}.dnarrow{display:block}}
 /* 상단 막대: 긴 화면 이름(스카우트·드래프트 등)이 휴대폰에서 버튼을 밀어내지 않게 */
 .fmtop .crumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
-.fmtop > * { flex-shrink: 0; } .fmtop > .crumb { flex-shrink: 1; }
+.fmtop > * { flex-shrink: 0; } .fmtop > .crumb { flex-shrink: 0; overflow: visible; }   /* 화면 제목은 줄이지 않고 상태 칩이 줄어든다 */
+.fmtop > .chip.hm-t { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 767px) { .fmtop .fmsearch kbd { display: none; } }
 /* 스카우트 보고서(결론 먼저) */
 .srhd{display:flex;gap:12px;align-items:center;background:#16362a;color:#fff;border-radius:12px;padding:12px 14px;margin-top:4px}
