@@ -1,21 +1,22 @@
 /* 레이아웃: 좌측 메뉴 + 본문(운영 화면) + 상단 진행 바. 경기 화면은 전체를 덮는 스코어보드형. 필드 그린 단일 강조색, 표 중심. */
+/* 색 역할(2단계 디자인 시스템): 강조색 1개(파랑) + 상태 4색(양호 pos · 위험 neg · 주의 warn · 정보 accent). 기본은 다크, 저장·설정에서 라이트·기기 설정 따름 선택 */
 :root {
-  --bg: #EEF2EE; --surface: #FFFFFF; --surface2: #E6ECE7; --fg: #16201A; --muted: #566559; --line: #D0D9D1;
-  --accent: #1D7A4E; --accent-fg: #FFFFFF; --accent-soft: #DCEEE3; --pos: #1D7A4E; --neg: #B03A3A; --warn: #A66A06; --warn-soft: #F6E8C6;
-  --gold: #8A6508; --gold-soft: #F4E9C8; --focus: #0F5FCC; --nav: #17301F; --nav-fg: #DDEBE1; --nav-act: #2E7A52;
+  --bg: #0F1216; --surface: #171B21; --surface2: #1E232B; --fg: #E8EBEF; --muted: #8C95A1; --line: #262C35;
+  --accent: #4C8DF6; --accent-fg: #FFFFFF; --accent-soft: #16263F; --pos: #3FB97A; --neg: #F06A6A; --warn: #E9A23B; --warn-soft: #3A2D16;
+  --gold: #E9A23B; --gold-soft: #3A2D16; --focus: #7FB0FF; --nav: #0B0E12; --nav-fg: #AEB6C1; --nav-act: #1C2A40; color-scheme: dark;
   --font-display: 'Barlow Condensed', 'IBM Plex Sans KR', 'Noto Sans KR', system-ui, sans-serif; --font-body: 'IBM Plex Sans KR', 'Noto Sans KR', system-ui, -apple-system, 'Segoe UI', sans-serif; --font-num: 'Barlow Condensed', 'IBM Plex Sans KR', system-ui, sans-serif;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0E1410; --surface: #161F18; --surface2: #1F2B22; --fg: #E5ECE7; --muted: #94A499; --line: #2A3730;
-    --accent: #4FC389; --accent-fg: #0A130E; --accent-soft: #1B3326; --pos: #58C98F; --neg: #E27C7C; --warn: #E4B04A; --warn-soft: #3A3017;
-    --gold: #E6C158; --gold-soft: #3A3017; --focus: #6AA6FF; --nav: #0B1A10; --nav-fg: #C9D8CE; --nav-act: #1E5A3B; color-scheme: dark;
-  }
+:root[data-theme="light"] {
+  --bg: #F4F5F7; --surface: #FFFFFF; --surface2: #F0F2F5; --fg: #14181F; --muted: #5D6673; --line: #E2E5EA;
+  --accent: #1F5FD6; --accent-fg: #FFFFFF; --accent-soft: #E6EEFC; --pos: #1E8A52; --neg: #C93C3C; --warn: #B26A00; --warn-soft: #FBEFD9;
+  --gold: #B26A00; --gold-soft: #FBEFD9; --focus: #1F5FD6; --nav: #FFFFFF; --nav-fg: #3A424D; --nav-act: #E6EEFC; color-scheme: light;
 }
-:root[data-theme="dark"] {
-  --bg: #0E1410; --surface: #161F18; --surface2: #1F2B22; --fg: #E5ECE7; --muted: #94A499; --line: #2A3730;
-  --accent: #4FC389; --accent-fg: #0A130E; --accent-soft: #1B3326; --pos: #58C98F; --neg: #E27C7C; --warn: #E4B04A; --warn-soft: #3A3017;
-  --gold: #E6C158; --gold-soft: #3A3017; --focus: #6AA6FF; --nav: #0B1A10; --nav-fg: #C9D8CE; --nav-act: #1E5A3B; color-scheme: dark;
+@media (prefers-color-scheme: light) {
+  :root[data-theme="auto"] {
+  --bg: #F4F5F7; --surface: #FFFFFF; --surface2: #F0F2F5; --fg: #14181F; --muted: #5D6673; --line: #E2E5EA;
+  --accent: #1F5FD6; --accent-fg: #FFFFFF; --accent-soft: #E6EEFC; --pos: #1E8A52; --neg: #C93C3C; --warn: #B26A00; --warn-soft: #FBEFD9;
+  --gold: #B26A00; --gold-soft: #FBEFD9; --focus: #1F5FD6; --nav: #FFFFFF; --nav-fg: #3A424D; --nav-act: #E6EEFC; color-scheme: light;
+  }
 }
 * { box-sizing: border-box; }
 body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 14.5px; line-height: 1.5; word-break: keep-all; overflow-wrap: break-word; }   /* 한글은 단어(띄어쓰기) 단위로만 줄바꿈 — '5안/타'처럼 글자 중간에서 꺾이지 않게 */
@@ -78,7 +79,7 @@ tr.cut td { border-bottom: 2px solid var(--accent); }
 .chip { display: inline-block; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: var(--surface2); color: var(--muted); }
 .chip.in { background: var(--accent-soft); color: var(--accent); font-weight: 600; } .chip.ks { background: var(--gold-soft); color: var(--gold); font-weight: 600; } .chip.bad { background: var(--warn-soft); color: var(--warn); }
 .ovr { display: inline-block; min-width: 32px; text-align: center; font-family: var(--font-display); font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--surface2); }
-.ovr[data-t="1"] { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); } .ovr[data-t="2"] { background: color-mix(in srgb, var(--accent) 34%, var(--surface)); } .ovr[data-t="3"] { background: var(--accent); color: var(--accent-fg); } .ovr[data-t="4"] { background: var(--gold); color: #fff; }
+.ovr[data-t="1"] { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); } .ovr[data-t="2"] { background: color-mix(in srgb, var(--accent) 34%, var(--surface)); } .ovr[data-t="3"] { background: var(--accent); color: var(--accent-fg); } .ovr[data-t="4"] { background: var(--gold); color: var(--bg); }
 .ovr[data-t="0"] { color: var(--muted); }
 .bar { height: 6px; border-radius: 3px; background: var(--surface2); overflow: hidden; min-width: 50px; } .bar > i { display: block; height: 100%; background: var(--accent); } .bar.tired > i { background: var(--warn); } .bar.dead > i { background: var(--neg); }
 .sub { display: inline-flex; gap: 6px; flex-wrap: wrap; } .sub span { font-size: 12px; color: var(--muted); } .sub b { color: var(--fg); font-family: var(--font-display); }
@@ -375,9 +376,9 @@ table.car { font-size: 12.5px; } table.car th, table.car td { padding: 5px 6px; 
 .kpis.small3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kpis.small3 .v { font-size: 15px; }
 /* ---- 구단 색(브랜드): 정체성·조작 요소에만 쓴다. 데이터의 좋음/나쁨(--accent·--pos·--neg)은 그대로 둬서 붉은 구단에서도 '좋은 값'이 빨갛게 보이지 않게 한다.
  *  밝은 화면: 구단 색 82% + 검정(흰 글자 대비 4.5 이상) / 어두운 화면: 구단 색 55% + 흰색(어두운 글자) */
-:root { --brand: color-mix(in srgb, var(--tp) 82%, #000); --brand-fg: #FFFFFF; --brand-soft: color-mix(in srgb, var(--tp) 12%, var(--surface)); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --brand: color-mix(in srgb, var(--tp) 55%, #fff); --brand-fg: #0A130E; --brand-soft: color-mix(in srgb, var(--tp) 28%, var(--surface)); } }
-:root[data-theme="dark"] { --brand: color-mix(in srgb, var(--tp) 55%, #fff); --brand-fg: #0A130E; --brand-soft: color-mix(in srgb, var(--tp) 28%, var(--surface)); }
+:root { --brand: color-mix(in srgb, var(--tp) 82%, #000); --brand-fg: #FFFFFF; --brand-soft: color-mix(in srgb, var(--tp) 28%, var(--surface)); }   /* 다크에서도 주 버튼은 짙은 팀색 + 흰 글자(시안 A) */
+:root[data-theme="light"] { --brand: color-mix(in srgb, var(--tp) 82%, #000); --brand-fg: #FFFFFF; --brand-soft: color-mix(in srgb, var(--tp) 12%, var(--surface)); }
+@media (prefers-color-scheme: light) { :root[data-theme="auto"] { --brand: color-mix(in srgb, var(--tp) 82%, #000); --brand-fg: #FFFFFF; --brand-soft: color-mix(in srgb, var(--tp) 12%, var(--surface)); } }
 button.primary { background: var(--brand); color: var(--brand-fg); border-color: var(--brand); }
 button:hover:not(:disabled) { border-color: var(--brand); }
 .tabs button[aria-selected=true] { border-bottom-color: var(--brand); }
@@ -1185,15 +1186,15 @@ body:has(.lvc) { overflow: hidden; --accent-soft: #14304A; --gold: #E0B341; --go
 .dgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;align-items:start}
 .dfield{position:relative;height:560px;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 50% 100%,#3f8a4f 0 58%,#2f6e3d 59%)}
 .dfield:before{content:"";position:absolute;left:50%;bottom:-120px;width:300px;height:300px;transform:translateX(-50%) rotate(45deg);background:#b98b5a;opacity:.5;border-radius:4px}
-.dbox{position:absolute;transform:translateX(-50%);width:158px;text-align:left;background:rgba(255,255,255,.96);color:#1d2421;border:0;border-radius:8px;padding:6px 8px 8px;font-size:12px;box-shadow:0 2px 6px rgba(0,0,0,.25);cursor:pointer;font-family:inherit}
+.dbox{position:absolute;transform:translateX(-50%);width:158px;text-align:left;background:color-mix(in srgb, var(--surface) 96%, transparent);color:var(--fg);border:0;border-radius:8px;padding:6px 8px 8px;font-size:12px;box-shadow:0 2px 6px rgba(0,0,0,.25);cursor:pointer;font-family:inherit}
 .dbox.on{outline:3px solid #ffd54a}
 .dbox .ovr{font-size:11px}
 .dbh{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px}
 .dl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px;align-items:center;line-height:1.6}
 .dl .dk{color:var(--muted);font-size:10.5px;min-width:0}
 .dnm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dtg{display:inline-block;font-size:10px;padding:0 4px;margin-left:3px;border-radius:7px;background:rgba(0,0,0,.07);color:#555;vertical-align:1px}
-.dtg.bad{background:rgba(192,57,43,.13);color:#b03a2e}.dtg.wn{background:rgba(217,130,43,.15);color:#a85e14}
+.dtg{display:inline-block;font-size:10px;padding:0 4px;margin-left:3px;border-radius:7px;background:color-mix(in srgb, var(--fg) 10%, transparent);color:var(--muted);vertical-align:1px}
+.dtg.bad{background:color-mix(in srgb, var(--neg) 16%, transparent);color:var(--neg)}.dtg.wn{background:color-mix(in srgb, var(--warn) 16%, transparent);color:var(--warn)}
 .dbar{display:block;height:4px;border-radius:2px;margin-top:4px}
 .d-good{background:#1D7A4E}.d-avg{background:#9aa5a0}.d-weak{background:#E3B341}.d-gap{background:#C0392B}
 .d-goodt{color:var(--pos)}.d-avgt{color:var(--muted)}.d-weakt{color:#b8860b}.d-gapt{color:var(--neg)}
@@ -1328,3 +1329,16 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 .planratio { height: 6px; border-radius: 3px; background: var(--surface2); margin-top: 4px; overflow: hidden; } .planratio i { display: block; height: 100%; background: var(--accent); }
 .chip.warn { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
 @media (max-width: 560px) { .cbcol { flex-basis: 82%; } }
+
+/* 2단계 디자인 시스템: 선 아이콘 · 카드 제목 · 상태 태그(색 + 점 — 색만으로 구분하지 않음) */
+.fmnav button i, .fmtab button i, .navsheet button i { display: inline-flex; align-items: center; justify-content: center; opacity: 1; }
+.fmnav button i svg, .navsheet button i svg { width: 18px; height: 18px; } .fmtab button i svg { width: 20px; height: 20px; }
+.card h2, .fmp h3 { font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+.fmp h3 .muted, .card h2 .muted { font-weight: 500; }
+.chip.bad, .chip.warn, .chip.in { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; font-weight: 600; }
+.chip.bad::before, .chip.warn::before, .chip.in::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.fmtop { border-bottom: 1px solid var(--line); }
+@media (min-width: 768px) { .fmtop .crumb { font-size: 18px; } }
+@media (max-width: 767px) { .fmtop > .chip { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } }   /* 휴대폰: 제목은 그대로, 칩이 줄어든다 */
+.card, .fmp { box-shadow: none; }
+:root[data-theme="light"] .card, :root[data-theme="light"] .fmp { box-shadow: 0 1px 2px rgba(16,24,40,.06); }
