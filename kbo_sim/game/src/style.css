@@ -626,9 +626,9 @@ svg.mascot { flex: none; }
 
 /* 긴 설명: 한 줄 요약 + 「자세히」(원문 보존) */
 .dsumw { line-height: 1.5; }
-.dmore { display: inline; } .dmore > summary { display: inline; cursor: pointer; list-style: none; margin-left: 6px; font-size: 12px; color: var(--accent); white-space: nowrap; }
-.dmore > summary::-webkit-details-marker { display: none; } .dmore > summary::after { content: ' ▾'; } .dmore[open] > summary::after { content: ' ▴'; }
-.dmore[open] { display: block; } .dmore[open] > summary { margin-left: 0; }
+.dmore { display: inline; } .dmore > summary { display: inline-flex; align-items: center; justify-content: center; vertical-align: 1px; cursor: pointer; list-style: none; margin-left: 6px; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid currentColor; font: 700 10px/1 Georgia, serif; font-style: italic; color: var(--accent); }
+.dmore > summary::-webkit-details-marker { display: none; } .dmore[open] > summary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.dmore[open] { display: inline; } .dmore[open] > .dfull { display: block; }
 .dfull { margin-top: 4px; padding: 8px 10px; background: var(--surface2, var(--bg)); border-radius: 8px; line-height: 1.55; }
 .setrow { margin: 8px 0; padding-top: 8px; border-top: 1px solid var(--line); } .setrow .row select { max-width: 100%; }
 
@@ -1342,3 +1342,13 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 @media (max-width: 767px) { .fmtop > .chip { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } }   /* 휴대폰: 제목은 그대로, 칩이 줄어든다 */
 .card, .fmp { box-shadow: none; }
 :root[data-theme="light"] .card, :root[data-theme="light"] .fmp { box-shadow: 0 1px 2px rgba(16,24,40,.06); }
+
+/* DS4 카드 문법: 제목 왼쪽 · 「열기 →」 하나 오른쪽 */
+.fmp h3, .card > h2 { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.copen { margin-left: auto; background: none; border: 0; padding: 0 2px; min-height: 0; color: var(--accent); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.copen:hover { text-decoration: underline; }
+/* DS8 다음 경기: 홈 경기 카드 강조 · 상단 바 칩 */
+.fmmatch { border-top: 3px solid var(--accent) !important; }
+.nxchip { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+/* DS7 재정 요약을 맨 위 큰 숫자로 */
+.finsum .kpi .v { font-size: 24px; }
