@@ -77,7 +77,7 @@
   proto.clutchSummary = function () { const S = this.S, l = (S.clutchLog || []).filter(x => x.y === S.year); return { n: l.length, good: l.filter(x => x.good).length, w: l.filter(x => x.win === 'W').length, list: l }; };
   /* ---------------- 중계: 다음 타자 · 구원 순위(투수 교체 시트와 승부처 코치가 함께 쓴다) ----------------
      다음 타자 = 지금 공격 팀 타순의 다음 k명(지금 타자 포함), 좌우 상성은 지금 투수 기준(선수별 상성 크기 반영, 기존 plat 규칙).
-     구원 순위 점수 = 체력×0.5 + 종합×0.5 + 마무리 4 + Σ(다음 3타자 상성: 투수 유리 +5 · 불리 −5, 가중 1·0.5·0.5) − 지침(피로 35↑) 20 − 7회 전 마무리 15.
+     구원 순위 점수 = 체력×0.5 + 종합×0.5 + 마무리 4 + Σ(다음 3타자 상성: 투수 유리 +5 · 불리 −5, 가중 1·0.5·0.5) − 지침(피로 35↑) 20 − 7회 전 마무리 30(아껴 두기 — 다른 투수보다 앞서지 않게).
      ⚠ 가중치는 게임 설정(이전 승부처 코치: 체력·종합·마무리 +4·첫 타자 상성 +5를 다음 3타자로 넓힘). 올해 기록(RA9)은 표본이 작아 점수에 넣지 않고 참고로만 보여 준다. */
   const W3 = [1, 0.5, 0.5];
   proto.nextBatters = function (g, k) {
@@ -91,7 +91,7 @@
       const left = Math.round(this.restInfo ? this.restInfo(p).left : 100), ovr = this.ovr(p), fat = p.fat || 0, closer = bp.closer === p.id, tired = fat >= 35;
       const vs = nb.map(b => { const m = plat(b, p); return m ? (m.tag === '불리' ? 'good' : m.tag === '유리' ? 'bad' : 'even') : null; });   /* 타자 기준 불리 = 투수 유리 */
       const good = vs.filter(v => v === 'good').length, bad = vs.filter(v => v === 'bad').length, mv = vs.reduce((a, v, i) => a + W3[i] * (v === 'good' ? 5 : v === 'bad' ? -5 : 0), 0);
-      const score = left * 0.5 + ovr * 0.5 + (closer ? 4 : 0) + mv - (tired ? 20 : 0) - (closer && !late ? 15 : 0);
+      const score = left * 0.5 + ovr * 0.5 + (closer ? 4 : 0) + mv - (tired ? 20 : 0) - (closer && !late ? 30 : 0);
       const why = [`체력 ${left}`, `종합 ${ovr}`]; if (good) why.push(`다음 3타자 중 ${good}명에게 좌우 상성 유리`); if (bad) why.push(`${bad}명에게 불리`); if (tired) why.push('지침(피로 35 이상) — 구위 저하·부상 위험'); if (closer && !late) why.push(`마무리 — ${g.inning}회라 아껴 두기`); else if (closer) why.push('마무리');
       return { id: p.id, ko: p.ko, hand: this.handLabel(p), sp: p.role === 'SP', closer, left, ovr, fat: Math.round(fat), tired, vs, good, bad, score: Math.round(score * 10) / 10, why, line: this._pitLine(p.id) };
     }).sort((a, b) => (a.sp - b.sp) || b.score - a.score || (a.id < b.id ? -1 : 1));

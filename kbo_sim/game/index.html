@@ -7822,7 +7822,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   proto.clutchSummary = function () { const S = this.S, l = (S.clutchLog || []).filter(x => x.y === S.year); return { n: l.length, good: l.filter(x => x.good).length, w: l.filter(x => x.win === 'W').length, list: l }; };
   /* ---------------- 중계: 다음 타자 · 구원 순위(투수 교체 시트와 승부처 코치가 함께 쓴다) ----------------
      다음 타자 = 지금 공격 팀 타순의 다음 k명(지금 타자 포함), 좌우 상성은 지금 투수 기준(선수별 상성 크기 반영, 기존 plat 규칙).
-     구원 순위 점수 = 체력×0.5 + 종합×0.5 + 마무리 4 + Σ(다음 3타자 상성: 투수 유리 +5 · 불리 −5, 가중 1·0.5·0.5) − 지침(피로 35↑) 20 − 7회 전 마무리 15.
+     구원 순위 점수 = 체력×0.5 + 종합×0.5 + 마무리 4 + Σ(다음 3타자 상성: 투수 유리 +5 · 불리 −5, 가중 1·0.5·0.5) − 지침(피로 35↑) 20 − 7회 전 마무리 30(아껴 두기 — 다른 투수보다 앞서지 않게).
      ⚠ 가중치는 게임 설정(이전 승부처 코치: 체력·종합·마무리 +4·첫 타자 상성 +5를 다음 3타자로 넓힘). 올해 기록(RA9)은 표본이 작아 점수에 넣지 않고 참고로만 보여 준다. */
   const W3 = [1, 0.5, 0.5];
   proto.nextBatters = function (g, k) {
@@ -7836,7 +7836,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       const left = Math.round(this.restInfo ? this.restInfo(p).left : 100), ovr = this.ovr(p), fat = p.fat || 0, closer = bp.closer === p.id, tired = fat >= 35;
       const vs = nb.map(b => { const m = plat(b, p); return m ? (m.tag === '불리' ? 'good' : m.tag === '유리' ? 'bad' : 'even') : null; });   /* 타자 기준 불리 = 투수 유리 */
       const good = vs.filter(v => v === 'good').length, bad = vs.filter(v => v === 'bad').length, mv = vs.reduce((a, v, i) => a + W3[i] * (v === 'good' ? 5 : v === 'bad' ? -5 : 0), 0);
-      const score = left * 0.5 + ovr * 0.5 + (closer ? 4 : 0) + mv - (tired ? 20 : 0) - (closer && !late ? 15 : 0);
+      const score = left * 0.5 + ovr * 0.5 + (closer ? 4 : 0) + mv - (tired ? 20 : 0) - (closer && !late ? 30 : 0);
       const why = [`체력 ${left}`, `종합 ${ovr}`]; if (good) why.push(`다음 3타자 중 ${good}명에게 좌우 상성 유리`); if (bad) why.push(`${bad}명에게 불리`); if (tired) why.push('지침(피로 35 이상) — 구위 저하·부상 위험'); if (closer && !late) why.push(`마무리 — ${g.inning}회라 아껴 두기`); else if (closer) why.push('마무리');
       return { id: p.id, ko: p.ko, hand: this.handLabel(p), sp: p.role === 'SP', closer, left, ovr, fat: Math.round(fat), tired, vs, good, bad, score: Math.round(score * 10) / 10, why, line: this._pitLine(p.id) };
     }).sort((a, b) => (a.sp - b.sp) || b.score - a.score || (a.id < b.id ? -1 : 1));
@@ -12883,7 +12883,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const R = (d && d.rounds) || 11; let myAbs;
     if (m) myAbs = m.my; else if (d && d.pool && d.pool.includes(p.id)) { const pool = d.pool.map(id => S.players[id]).filter(q => q && (!this.scKnown || this.scKnown(q))).sort((a, b) => this.userScore(b) - this.userScore(a)); myAbs = d.pick + pool.findIndex(q => q.id === p.id) + 1; } else myAbs = null;
     const rd = myAbs && myAbs <= nt * R ? Math.ceil(myAbs / nt) : null;
-    const verdict = e.n === 0 ? { k: 'need', t: '관찰 필요', s: '공개 기본 평가뿐' } : !rd ? { k: 'no', t: '지명 비추천', s: '지명권 밖 평가' } : rd <= 5 ? { k: 'go', t: '지명 추천', s: `${rd}라운드 이내` } : rd <= 9 ? { k: 'maybe', t: '지명 검토', s: `${rd}라운드 전후` } : { k: 'late', t: '하위 라운드 후보', s: `${rd}라운드 이후` };
+    const verdict = e.n === 0 ? { k: 'need', t: '관찰 필요', s: '언론 예상 순위만 공개' } : !rd ? { k: 'no', t: '지명 비추천', s: '지명권 밖 평가' } : rd <= 5 ? { k: 'go', t: '지명 추천', s: `${rd}라운드 이내` } : rd <= 9 ? { k: 'maybe', t: '지명 검토', s: `${rd}라운드 전후` } : { k: 'late', t: '하위 라운드 후보', s: `${rd}라운드 이후` };
     const advice = []; if (m && m.val === 'under' && m.rd && rd) advice.push(`언론 예상 ${m.label} — ${rd}~${m.rd}라운드 사이에서 노려볼 만함`); else if (m && m.val === 'under' && !m.rd && rd) advice.push(`언론은 지명권 밖으로 봄 — ${rd}라운드 이후 늦게 노려볼 만함`);
     if (m && m.val === 'over') advice.push(`언론 예상 ${m.label}보다 낮게 봄 — 그 순번엔 과함`); if (e.n > 0 && e.conf === '낮음') advice.push('정보 부족 — 추가 관찰 권장');
     const pros = rp.strengths.map(k => `${PRO[k] || k + ' 강점'}(${k} 상위)`), cons = rp.weaknesses.map(k => `${CON[k] || k + ' 보완 필요'}(${k} 하위)`);
@@ -16471,7 +16471,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const adv = br.advice.length ? `<div class="small" style="margin-top:8px">${br.advice.map(x => `▸ ${esc(x)}`).join('<br>')}</div>` : '';
     const pc = (t, l, cls) => l.length ? `<div class="srs">${t}</div><ul class="srl ${cls}">${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
     const prc = pc('장점', br.pros, 'pro') + pc('약점', br.cons, 'con') + (rp.detail ? '' : '<div class="small muted" style="margin-top:6px">관찰이 2회 이상 쌓이면 세부 강점·약점이 공개됩니다.</div>');
-    const fit = `<div class="srg2"><div class="srb"><div class="small muted">팀 내 쓰임새</div><b>${br.role ? esc(br.role.t) : '—'}</b><div class="small">${br.role ? esc(br.role.s) : ''}</div>${br.slot ? `<button class="sm" style="margin-top:6px" data-act="depthGo" data-a="${br.slot}">🧩 뎁스 차트에서 보기</button>` : ''}</div><div class="srb"><div class="small muted">시장 평가</div>${br.mock ? `<b>📰 언론 ${esc(br.mock.label)} · 내 평가 ${esc(br.mock.myLabel)}</b><div class="small">${mockChip(p).replace(/^<span class="chip"[^>]*>[^<]*<\/span>/, '')}${stakeChip(p)}<span class="muted"> 언론 예상은 공개 평가 기준(실제 지명과 다를 수 있음)</span></div>` : `<div class="small">${L.dr() && !L.dr().done ? '드래프트 진행 중 — 지명 표의 언론 순위를 참고하세요.' : '—'}</div>`}</div></div>`;
+    const fit = `<div class="srg2"><div class="srb"><div class="small muted">팀 내 쓰임새</div><b>${br.role ? esc(br.role.t) : '—'}</b><div class="small">${br.role ? esc(br.role.s) : ''}</div>${br.slot ? `<button class="sm" style="margin-top:6px" data-act="depthGo" data-a="${br.slot}">🧩 뎁스 차트에서 보기</button>` : ''}</div><div class="srb"><div class="small muted">시장 평가</div>${br.mock ? `<b>📰 언론 ${esc(br.mock.label)}${e.seen ? ` · 내 평가 ${esc(br.mock.myLabel)}` : ''}</b><div class="small">${mockChip(p).replace(/^<span class="chip"[^>]*>[^<]*<\/span>/, '')}${stakeChip(p)}<span class="muted"> 언론 예상은 공개 평가 기준(실제 지명과 다를 수 있음)</span></div>` : `<div class="small">${L.dr() && !L.dr().done ? '드래프트 진행 중 — 지명 표의 언론 순위를 참고하세요.' : '—'}</div>`}</div></div>`;
     const rng = br.ranges.length ? `<div class="srax small muted"><span></span><span><span>20</span><span>50</span><span>80</span></span><span></span></div>${br.ranges.map(x => `<div class="srr"><span>${esc(x.k)}</span><div class="srbar"><span class="mid"></span><i style="left:${(x.lo - 20) / 60 * 100}%;width:${Math.max(2, (x.hi - x.lo) / 60 * 100)}%"></i></div><b>${x.lo}–${x.hi}</b></div>`).join('')}<div class="small muted" style="margin-top:6px">스카우트가 본 값 ± 관찰 오차(±${br.sd}). 대략 3번 중 1번은 실제 값이 범위 밖일 수 있고, 관찰할수록 좁아집니다.</div>` : '<div class="small muted">관찰 1회 이상부터 세부 능력 범위가 공개됩니다.</div>';
     const vk = k => k === 'up' ? '<span class="chip in">추천</span>' : k === 'down' ? '<span class="chip bad">반대</span>' : k === 'mid' ? '<span class="chip">보통</span>' : '';
     const vChip = x => { const st = L.scoutStakes(p.id).find(y => y.sid === x.sid && y.y === L.S.year); return st ? `<span class="chip ${st.kind === 'up' ? 'in' : 'bad'}">${st.kind === 'up' ? '🔥 이름 건 추천' : '🧊 거품 경고'}</span>` : vk(x.k); };
@@ -16484,7 +16484,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const meet = `<div class="tablewrap"><table class="srtab"><thead><tr><th class="l">스카우트</th><th>관찰</th><th title="그 스카우트가 본 성장 상한 평균">상한</th><th class="l">판정</th><th class="l">소견</th></tr></thead><tbody>${rows}</tbody></table></div>
       ${e.seen ? `<div class="small" style="margin-top:6px">종합: 성장 상한 <b>${e.cLo}~${e.cHi}</b>(${gradeRange(e)}급, 확신 ${e.conf})${L.scouts().length >= 2 && obsN < 2 ? ' — 의견이 한 명뿐이라 두 번째 스카우트 관찰을 권합니다.' : ''}</div>
       <div class="srs">성장 경로 전망 <span class="muted small">(입단 후 5년 · ⚠ 평균 성장 곡선, 띠 = 상한 추정 ± 오차 — 실제 성장은 달라질 수 있음)</span></div>${svg}` : '<div class="small muted" style="margin-top:6px">관찰 기록이 생기면 종합 추정과 성장 경로 전망이 나옵니다.</div>'}`;
-    return head + `<div class="srbody">${hint}${grades}${adv}${prc}${voicesHtml(p)}${fit}${foldGroup('sr_rng', '세부 능력 범위', `관찰 ${e.n}회 · ±${br.sd}`, rng, false)}${foldGroup('sr_meet', '스카우트 회의', `${obsN}명 관찰 · 성장 경로`, meet, br.multi || br.hot)}</div>`;
+    return head + `<div class="srbody">${hint}${grades}${adv}${prc}${voicesHtml(p)}${fit}${foldGroup('sr_rng', '세부 능력 범위', e.seen ? `관찰 ${e.n}회 · ±${br.sd}` : '미관찰', rng, false)}${foldGroup('sr_meet', '스카우트 회의', `${obsN}명 관찰 · 성장 경로`, meet, br.multi || br.hot)}</div>`;
   }
   function scoutSheet() {
     const id = ui.scoutId; if (!id || !L) return ''; const p = P(id); if (!p || p.team !== 'DRAFT') { ui.scoutId = null; return ''; }

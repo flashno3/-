@@ -185,7 +185,7 @@
     const R = (d && d.rounds) || 11; let myAbs;
     if (m) myAbs = m.my; else if (d && d.pool && d.pool.includes(p.id)) { const pool = d.pool.map(id => S.players[id]).filter(q => q && (!this.scKnown || this.scKnown(q))).sort((a, b) => this.userScore(b) - this.userScore(a)); myAbs = d.pick + pool.findIndex(q => q.id === p.id) + 1; } else myAbs = null;
     const rd = myAbs && myAbs <= nt * R ? Math.ceil(myAbs / nt) : null;
-    const verdict = e.n === 0 ? { k: 'need', t: '관찰 필요', s: '공개 기본 평가뿐' } : !rd ? { k: 'no', t: '지명 비추천', s: '지명권 밖 평가' } : rd <= 5 ? { k: 'go', t: '지명 추천', s: `${rd}라운드 이내` } : rd <= 9 ? { k: 'maybe', t: '지명 검토', s: `${rd}라운드 전후` } : { k: 'late', t: '하위 라운드 후보', s: `${rd}라운드 이후` };
+    const verdict = e.n === 0 ? { k: 'need', t: '관찰 필요', s: '언론 예상 순위만 공개' } : !rd ? { k: 'no', t: '지명 비추천', s: '지명권 밖 평가' } : rd <= 5 ? { k: 'go', t: '지명 추천', s: `${rd}라운드 이내` } : rd <= 9 ? { k: 'maybe', t: '지명 검토', s: `${rd}라운드 전후` } : { k: 'late', t: '하위 라운드 후보', s: `${rd}라운드 이후` };
     const advice = []; if (m && m.val === 'under' && m.rd && rd) advice.push(`언론 예상 ${m.label} — ${rd}~${m.rd}라운드 사이에서 노려볼 만함`); else if (m && m.val === 'under' && !m.rd && rd) advice.push(`언론은 지명권 밖으로 봄 — ${rd}라운드 이후 늦게 노려볼 만함`);
     if (m && m.val === 'over') advice.push(`언론 예상 ${m.label}보다 낮게 봄 — 그 순번엔 과함`); if (e.n > 0 && e.conf === '낮음') advice.push('정보 부족 — 추가 관찰 권장');
     const pros = rp.strengths.map(k => `${PRO[k] || k + ' 강점'}(${k} 상위)`), cons = rp.weaknesses.map(k => `${CON[k] || k + ' 보완 필요'}(${k} 하위)`);
