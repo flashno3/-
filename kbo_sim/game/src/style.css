@@ -1384,3 +1384,6 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 
 /* 불펜 과부하 경고 */
 .pwarn { border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); border-radius: 8px; padding: 8px 10px; margin: 0 0 8px; font-size: 13px; line-height: 1.5; }
+
+/* D7 홈 뉴스 카드: 새 1면 알림 */
+.fmfront { display: block; width: 100%; text-align: left; background: var(--surface2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 0 0 6px; color: inherit; font-size: 13px; }

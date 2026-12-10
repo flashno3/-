@@ -58,4 +58,9 @@ for(const [seed,team,days] of [[7,'Bears',30],[13,'Giants',60]]){
   ok(L.deskInfo().todo.some(x=>/불펜 과부하/.test(x.text))===w.on,'프런트 할 일과 같은 판정');
   ok(JSON.stringify(S)===snap,'경고 계산은 상태를 바꾸지 않음');if(w.on)seen++;}
  ok(seen>0,`과부하 경고 실제 발생(${seen}일)`);}
+/* D9: 다음 상대 예상 선발 = 전력분석 원본 = 로테이션 예상 */
+{let c=0;for(const [tm,sd] of [['Lions',5],['Bears',21]]){const L=League.create(base,tm,sd);L.faAdvance(75);L.closeFA();
+ for(let d=0;d<30;d++){L.advance(1,false);const r=L.oppReport(),nx=L._myNext(1)[0];if(!r||!nx)continue;const g=r.series.games[0];if(g.d!==nx.d)continue;c++;
+  ok(!g.opp||g.opp.id===L._rotProject(nx.opp,[nx.d])[nx.d],'상대 예상 선발 일치');ok(!g.mine||g.mine.id===L._rotProject(L.S.userTeam,[nx.d])[nx.d],'우리 예상 선발 일치');}}
+ ok(c>=40,`다음 상대 비교 ${c}경기`);}
 console.log('consist tests ok '+n);
