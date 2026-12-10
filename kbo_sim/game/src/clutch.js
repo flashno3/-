@@ -46,8 +46,7 @@
     } else {
       const f = g.pitchFatigue(us);
       ch.push({ k: 'keep', label: `${ro(pp.ko)} 간다`, hint: `상대한 타자 ${f.bf}명 / 한계 ${f.lim} · ${this._pitLine(pp.id)}` });
-      const used = new Set([...g.staff[us].used]), bp = this.team(t).set.bullpen || {}, cands = this.pitchers(t, true).filter(p => E.pitById[p.id] && !used.has(E.pitById[p.id].name) && p.role !== 'SP' && !this.isInj(p));
-      const rv = p => (this.restInfo ? this.restInfo(p).left : 100) * 0.5 + this.ovr(p) * 0.5 + (bp.closer === p.id ? 4 : 0) + ((plat(bt, p) || { u: 0 }).u <= -0.4 ? 5 : 0), rel = cands.sort((a, b) => rv(b) - rv(a))[0];
+      const bp = this.team(t).set.bullpen || {}, rk = this.relRank(g, us, E).filter(x => !x.sp), rel = rk.length ? S.players[rk[0].id] : null;   /* 투수 교체 시트의 코치 추천과 같은 순위 */
       if (rel) { const m = plat(bt, rel); ch.push({ k: 'pc', id: rel.id, label: `${rel.ko} 투입${bp.closer === rel.id ? '(마무리)' : ''}`, hint: `${this._pitLine(rel.id)} · 체력 ${this.restInfo ? Math.round(this.restInfo(rel).left) : '-'}${m ? ` · ${this.handLabel(bt)} 상대 ${this.handLabel(rel)} ${m.tag === '불리' ? '유리' : m.tag === '유리' ? '불리' : '보통'}` : ''}` }); }
       if (!sp.b[0] && sp.outs < 2) ch.push({ k: 'ibb', label: `${bt.ko} 고의사구`, hint: `상대 타자 ${this._batLine(bt.id)} — 1루를 채워 병살·포스 아웃을 노린다(주자 1명 추가)` });
       if (g.canVisit(us) && ch.length < 4) ch.push({ k: 'mv', label: '마운드 방문', hint: '투수를 진정시킨다(체력 소폭 회복, 경기당 3회까지)' });
@@ -76,4 +75,25 @@
   };
   /* 올해 승부처 기록 요약 */
   proto.clutchSummary = function () { const S = this.S, l = (S.clutchLog || []).filter(x => x.y === S.year); return { n: l.length, good: l.filter(x => x.good).length, w: l.filter(x => x.win === 'W').length, list: l }; };
+  /* ---------------- 중계: 다음 타자 · 구원 순위(투수 교체 시트와 승부처 코치가 함께 쓴다) ----------------
+     다음 타자 = 지금 공격 팀 타순의 다음 k명(지금 타자 포함), 좌우 상성은 지금 투수 기준(선수별 상성 크기 반영, 기존 plat 규칙).
+     구원 순위 점수 = 체력×0.5 + 종합×0.5 + 마무리 4 + Σ(다음 3타자 상성: 투수 유리 +5 · 불리 −5, 가중 1·0.5·0.5) − 지침(피로 35↑) 20 − 7회 전 마무리 15.
+     ⚠ 가중치는 게임 설정(이전 승부처 코치: 체력·종합·마무리 +4·첫 타자 상성 +5를 다음 3타자로 넓힘). 올해 기록(RA9)은 표본이 작아 점수에 넣지 않고 참고로만 보여 준다. */
+  const W3 = [1, 0.5, 0.5];
+  proto.nextBatters = function (g, k) {
+    const S = this.S, bs = g.batSide, pp = S.players[g.pitcher.id], out = [];
+    for (let i = 0; i < (k || 3); i++) { const slot = (g.idx[bs] + i) % 9, b = g.L[bs][slot], p = b && S.players[b.id]; if (!p) continue; const m = plat(p, pp); out.push({ id: p.id, ko: p.ko, hand: this.handLabel(p), ord: slot + 1, line: this._batLine(p.id), u: m ? Math.round(m.u * 100) / 100 : null, tag: m ? m.tag : null }); }
+    return out;
+  };
+  proto.relRank = function (g, us, E) {
+    const S = this.S, t = g[us], used = new Set([...g.staff[us].used]), bp = this.team(t).set.bullpen || {}, nb = this.nextBatters(g, 3).map(x => S.players[x.id]), late = g.inning >= 7;
+    return this.pitchers(t, true).filter(p => E.pitById[p.id] && !used.has(E.pitById[p.id].name) && !this.isInj(p) && p.id !== g.pitcher.id).map(p => {
+      const left = Math.round(this.restInfo ? this.restInfo(p).left : 100), ovr = this.ovr(p), fat = p.fat || 0, closer = bp.closer === p.id, tired = fat >= 35;
+      const vs = nb.map(b => { const m = plat(b, p); return m ? (m.tag === '불리' ? 'good' : m.tag === '유리' ? 'bad' : 'even') : null; });   /* 타자 기준 불리 = 투수 유리 */
+      const good = vs.filter(v => v === 'good').length, bad = vs.filter(v => v === 'bad').length, mv = vs.reduce((a, v, i) => a + W3[i] * (v === 'good' ? 5 : v === 'bad' ? -5 : 0), 0);
+      const score = left * 0.5 + ovr * 0.5 + (closer ? 4 : 0) + mv - (tired ? 20 : 0) - (closer && !late ? 15 : 0);
+      const why = [`체력 ${left}`, `종합 ${ovr}`]; if (good) why.push(`다음 3타자 중 ${good}명에게 좌우 상성 유리`); if (bad) why.push(`${bad}명에게 불리`); if (tired) why.push('지침(피로 35 이상) — 구위 저하·부상 위험'); if (closer && !late) why.push(`마무리 — ${g.inning}회라 아껴 두기`); else if (closer) why.push('마무리');
+      return { id: p.id, ko: p.ko, hand: this.handLabel(p), sp: p.role === 'SP', closer, left, ovr, fat: Math.round(fat), tired, vs, good, bad, score: Math.round(score * 10) / 10, why, line: this._pitLine(p.id) };
+    }).sort((a, b) => (a.sp - b.sp) || b.score - a.score || (a.id < b.id ? -1 : 1));
+  };
 });

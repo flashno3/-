@@ -6,7 +6,7 @@ const mk=(seed,team)=>{const L=League.create(base,team||'Lions',seed);L.faAdvanc
 const season=L=>{L.advance(300,false);const P=L.startPostseason();let g=0;while(!P.done&&g++<100){if(L.userInPost()){const c=L.startUserPostGame();c.live.playToEnd();L.finishUserPostGame(c)}else L.simPostGame()}};
 // 1) 후보 풀: 시즌 시작에 120명 공개, 기본 추정 = 기존 scout(관찰 없음)
 {const L=League.create(base,'Lions',5),S=L.S;const ps=L.prospectList();ok(ps.length===120&&ps.every(p=>p.team==='DRAFT'&&p.scout&&p.pro&&p.pro.school),'후보 120명');ok(new Set(ps.map(p=>p.id)).size===120,'후보 id 유일');ok(ps.filter(p=>p.type==='B').length===60&&ps.filter(p=>p.type==='P').length===60,'타자·투수 반반');
- for(const p of ps.slice(0,30)){const e=L.scoutEst(p);ok(e.n===0&&e.ceil===Math.round(p.scout.ceil*10)/10&&e.ceilSd===16&&e.oSd===3&&e.conf==='낮음','관찰 없으면 기존 추정과 같음');ok(L.userScore(p)===L.scoutScore(p),'관찰 없으면 점수 동일')}
+ for(const p of ps.slice(0,30)){const e=L.scoutEst(p);ok(e.n===0&&e.ceil===Math.round(p.scout.ceil*10)/10&&e.ceilSd===16&&e.oSd===8&&e.conf==='낮음'&&e.seen===false,'관찰 없으면 공개 기본 평가가 출발점(넓은 범위·미관찰 표시)');ok(L.userScore(p)===L.scoutScore(p),'관찰 없으면 점수 동일')}
  ok(S.scoutMkt.length===6&&S.scoutMkt.every(c=>c.salary>=0.5&&c.salary<=2.5&&c.high>=30&&c.univ>=30),'스카우트 후보 6명');ok(L.ensureProspects()===S.prospects,'후보 풀은 한 번만 생성');
  ok(!JSON.stringify(L.scoutReport(ps[0])).includes('peak'),'리포트에 숨은 값(peak) 노출 없음');
  // 진짜 값 보호: 추정 계산이 숨은 값을 바꾸지 않는다

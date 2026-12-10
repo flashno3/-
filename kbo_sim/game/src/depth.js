@@ -189,8 +189,8 @@
     const advice = []; if (m && m.val === 'under' && m.rd && rd) advice.push(`언론 예상 ${m.label} — ${rd}~${m.rd}라운드 사이에서 노려볼 만함`); else if (m && m.val === 'under' && !m.rd && rd) advice.push(`언론은 지명권 밖으로 봄 — ${rd}라운드 이후 늦게 노려볼 만함`);
     if (m && m.val === 'over') advice.push(`언론 예상 ${m.label}보다 낮게 봄 — 그 순번엔 과함`); if (e.n > 0 && e.conf === '낮음') advice.push('정보 부족 — 추가 관찰 권장');
     const pros = rp.strengths.map(k => `${PRO[k] || k + ' 강점'}(${k} 상위)`), cons = rp.weaknesses.map(k => `${CON[k] || k + ' 보완 필요'}(${k} 하위)`);
-    if (e.n > 0 && e.ceil - e.o >= 25 && p.age <= 19) pros.push(`성장 여지가 크다(상한 추정 ${Math.round(e.ceil)})`);
-    if (e.o < 35) cons.push(`지금 당장 1군에서 쓰기엔 이르다(현재 ${Math.round(e.o)})`); if (e.n > 0 && e.ceil < 45) cons.push('성장 상한이 높게 보이진 않는다'); if (e.ceilSd >= 12) cons.push('정보가 적어 평가 폭이 넓다');
+    if (e.n > 0 && e.ceil - e.o >= 25 && p.age <= 19) pros.push(`성장 여지가 크다(상한 추정 ${e.cLo}~${e.cHi})`);
+    if (e.n > 0 && e.o < 35) cons.push(`지금 당장 1군에서 쓰기엔 이르다(현재 ${e.oLo}~${e.oHi})`); if (e.n > 0 && e.ceil < 45) cons.push('성장 상한이 높게 보이진 않는다'); if (e.ceilSd >= 12) cons.push('정보가 적어 평가 폭이 넓다');
     const plan = this.depthPlan(), f = this.depthFit(p, plan), s = slotOf(p); let role = null;
     if (f) role = { t: f.kind === 'start' ? '주전 경쟁형' : f.kind === 'backup' ? '백업형' : '장기 육성형', s: f.txt + (f.hot ? ' · 공백이 큰 자리' : '') };
     else if (s) { const y = plan.years[3], st = s === 'SP' || s === 'RP' ? null : y.d[s].st; role = { t: '2군 육성형', s: st ? `${SLOT_KO[s]} ${st.p.ko}(${Math.round(st.o)})이(가) ${y.Y}까지 주전 전망 — 당장 자리는 없음` : `${SLOT_KO[s]} 경쟁에서 아직 밀리는 전망` }; }

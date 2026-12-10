@@ -1,6 +1,8 @@
 /* KBO 감독 모드: 스카우팅 (후보 풀 사전 공개 · 스카우트 고용 · 주간 관찰 · 추정 범위 · 리포트 · 빅보드)
  * 원칙: 선수의 진짜 능력(숨은 정점 peak, 현재 능력치)과 성장 규칙은 바꾸지 않는다. 스카우팅은 '내가 아는 추정치'의 오차만 줄인다.
- *   - 기본 추정(관찰 없음) = 기존 `p.scout`(능력 σ=3, 성장 상한 σ=16) 그대로 → 스카우팅을 쓰지 않으면 기존과 같다. AI 구단의 지명 기준도 그대로.
+ *   - 기본 추정(관찰 없음) = 공개 기본 평가 `p.scout`. 내 추정의 출발점으로만 쓰고(현재 능력 σ=8 · 성장 상한 σ=16로 넓게 본다) 화면에는 숫자를 보이지 않는다(미관찰 = 언론 예상 순위만). AI 구단의 지명 기준은 그대로.
+ *   - 현재 능력 관찰 1건 = 진짜 OVR + 스카우트×선수 고정 편향 N(0,2.5²) + 관찰 잡음 N(0,6²) → 범위가 관찰 1회 ±5, 3회 ±3.8, 6회 ±3.2(한 명), 여러 명이면 더 좁아진다(⚠ 크기는 가정).
+ *   - 추정 범위는 추정치 ± 오차(약 3번 중 2번은 실제 값이 범위 안). 실제 성장은 훈련·출장·부상·각성/벽으로 정점이 바뀌므로 추정과 달라질 수 있다.
  *   - 관찰 1건 = 스카우트 한 명의 측정값: 성장 상한 측정 = peak + (스카우트×선수 고정 편향 N(0,7²)) + 관찰 잡음 N(0,σe²), σe = 16 − 0.17×(능력−40), 7~16.
  *     같은 스카우트가 여러 번 봐도 편향은 줄지 않으므로 추정 오차에 바닥이 있다(스카우트 1명 ≈ 6~7, 3명 ≈ 4). 여러 스카우트가 보면 편향이 평균화된다.
  *   - 추정치 = 기본 추정과 스카우트별 측정 평균을 정밀도(1/분산)로 가중 평균한 값. 모든 난수는 시드·연도·선수·스카우트·주차로 고정(같은 입력 → 같은 결과).
@@ -19,7 +21,7 @@
   const idn = id => parseInt(String(id).replace(/\D/g, '')) || 0;
   const gauss = (r, m, s) => { let u = 0, v = 0; while (u === 0) u = r.random(); while (v === 0) v = r.random(); return m + s * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
   const HID_AI = 0.3;   // 원석·거품은 AI 구단 스카우트도 잘 못 본다(진짜 값 쪽 이동 폭 × 0.3, ⚠ 게임 설정)
-  const SD0_C = 16, SD0_O = 3, BIAS_C = 7, BIAS_O = 1.5, SE_O = 2.5, SCOUT_MAX = 3, POOL_N = 120, WATCH_MAX = 24;
+  const SD0_C = 16, SD0_O = 8, BIAS_C = 7, BIAS_O = 2.5, SE_O = 6, SCOUT_MAX = 3, POOL_N = 120, WATCH_MAX = 24;
   const HS = ['경남고', '광주제일고', '대구상원고', '부산고', '성남고', '북일고', '장충고', '덕수고', '휘문고', '유신고', '세광고', '충암고', '인천고', '청주고', '마산용마고', '전주고', '대전고', '배재고', '충훈고', '경기고'];
   const UNIV = ['고려대', '연세대', '한양대', '동국대', '성균관대', '건국대', '동의대', '경성대', '경희대', '단국대'];
   const SUR = ['김', '이', '박', '최', '정', '강', '조', '윤', '장', '임', '한', '오', '서', '신', '권', '황', '안', '송', '류', '전'], GIV = ['동수', '성호', '재훈', '병철', '상민', '태영', '영철', '기석', '준호', '승환', '대환', '철민', '용식', '정훈', '현수', '무성'];
@@ -115,8 +117,8 @@
     for (const id of Object.keys(by)) { const b = by[id]; if (!b.n) continue; n += b.n;
       const se2 = b.v2 !== undefined ? b.v2 / b.n : b.se * b.se, vc = BIAS_C * BIAS_C + se2 / b.n, vo = BIAS_O * BIAS_O + (b.vo2 !== undefined ? b.vo2 / b.n : SE_O * SE_O) / b.n; pc += 1 / vc; nc += (b.mc / b.n) / vc; po += 1 / vo; no += (b.mo / b.n) / vo; }
     const ceil = clamp(nc / pc, 25, 85), ceilSd = Math.sqrt(1 / pc), o = no / po, oSd = Math.sqrt(1 / po);
-    const conf = ceilSd >= 12 ? '낮음' : ceilSd >= 8 ? '보통' : '높음';
-    return { o: r1(o), oSd: r1(oSd), ceil: r1(ceil), ceilSd: r1(ceilSd), n, conf, lo: tier(ceil - ceilSd), hi: tier(ceil + ceilSd), grade: tier(ceil), score: 0.35 * o + 0.65 * ceil };
+    const conf = ceilSd >= 12 ? '낮음' : ceilSd >= 8 ? '보통' : '높음', rr = v => Math.round(v);
+    return { o: r1(o), oSd: r1(oSd), ceil: r1(ceil), ceilSd: r1(ceilSd), n, seen: n > 0, oLo: rr(Math.max(0, o - oSd)), oHi: rr(o + oSd), cLo: rr(clamp(ceil - ceilSd, 20, 85)), cHi: rr(clamp(ceil + ceilSd, 20, 85)), conf, lo: tier(ceil - ceilSd), hi: tier(ceil + ceilSd), grade: tier(ceil), score: 0.35 * o + 0.65 * ceil };
   };
   proto.userScore = function (p) { if (!p.sc || !p.sc.by || !Object.keys(p.sc.by).length) return this.scoutScore(p); return this.scoutEst(p).score; };   // 관찰이 없으면 기존 점수 그대로
 
@@ -330,8 +332,8 @@
 
   /* 평가 항목별 확신도(리포트): 현재 능력(툴) · 성장 상한 · 성격. 항목마다 오차 크기에 따라 확신도를 따로 보여 준다 */
   proto.scoutItems = function (p) {
-    const e = this.scoutEst(p); if (!e) return null; const tv = this.scoutTraitView(p), oc = sd => sd >= 2.6 ? '낮음' : sd >= 1.7 ? '보통' : '높음';
-    return [{ k: 'tool', label: '현재 능력', text: `${Math.round(e.o)} ± ${e.oSd}`, conf: oc(e.oSd) }, { k: 'proj', label: '성장 상한', text: `${e.grade}급 (${e.ceil} ± ${e.ceilSd})`, conf: e.conf }, { k: 'char', label: '성격', text: tv.known ? tv.label : '미조사', conf: tv.known ? tv.conf : '미조사' }];
+    const e = this.scoutEst(p); if (!e) return null; const tv = this.scoutTraitView(p), oc = sd => sd >= 5 ? '낮음' : sd >= 3.5 ? '보통' : '높음';
+    return [{ k: 'tool', label: '현재 능력', text: e.seen ? `${e.oLo}~${e.oHi}` : '미관찰', conf: e.seen ? oc(e.oSd) : '미관찰' }, { k: 'proj', label: '성장 상한', text: e.seen ? `${e.lo === e.hi ? e.lo : e.hi + '~' + e.lo}급 (${e.cLo}~${e.cHi})` : '미관찰', conf: e.seen ? e.conf : '미관찰' }, { k: 'char', label: '성격', text: tv.known ? tv.label : '미조사', conf: tv.known ? tv.conf : '미조사' }];
   };
   /* ---------------- 드래프트 연동 ---------------- */
   proto._scoutCarry = function (p) {   // 내가 지명한 선수는 스카우팅으로 얻은 추정치를 이후 평가의 출발점으로 삼는다
