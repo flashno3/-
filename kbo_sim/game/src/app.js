@@ -435,6 +435,11 @@
     if (!g.length) return ''; const when = n => n.year === S.year && n.day !== undefined && S.phase !== 'offseason' ? L.dateStr(Math.min(n.day, 143)) : String(n.year);
     return `<div class="card">${foldGroup('nw_games', '우리 경기 결과', `최근 ${g.length}경기 · ${esc(g[0].text.slice(0, 30))}`, g.map(n => `<div class="stl"><span class="d">${esc(when(n))}</span><span>${esc(n.text)}</span></div>`).join('') + '<div class="row" style="justify-content:flex-end;margin-top:6px"><button class="sm" data-act="go" data-a="schedule">일정·결과 ›</button></div>', false)}</div>`;
   }
+  function newsGrouped(list) {
+    const out = []; let cur = null;   /* 연달아 나오는 같은 분류의 다른 구단 기사(중요도 3 미만)는 첫 건만 펼치고 나머지는 접는다 */
+    for (const x of list) { const key = x.teams && x.teams.includes(U()) || x.imp >= 3 ? null : x.cat; if (key && cur && cur.key === key) { cur.more.push(x); continue; } cur = { key, x, more: [] }; out.push(cur); }
+    return out.map(g => newsItem(g.x) + (g.more.length ? `<details class="nmore"><summary class="small">다른 구단 ${esc(g.x.cat)} 소식 ${g.more.length}건 더</summary>${g.more.map(y => newsItem(y)).join('')}</details>` : '')).join('');
+  }
   function screenNews() {
     if (!L.lgNewsList) return ''; const cat = ui.newsCat || '', mine = !!ui.newsMine, all = L.lgNewsList({ cat, mine }), n = ui.newsN || 30;
     const chips = [['', '전체']].concat(NEWS_CAT.map(c => [c, c])).map(([k, t]) => `<button class="sm" aria-pressed="${cat === k}" data-act="newsCat" data-a="${k}">${t}</button>`).join('') + `<button class="sm" aria-pressed="${mine}" data-act="newsMine">우리 구단 관련</button>`;
@@ -443,7 +448,7 @@
     const rest = all.filter(x => x !== lead).slice(0, n);
     return `<div class="card"><div class="row"><h2 style="margin:0">리그 뉴스</h2><span class="sp"></span><span class="small muted">게임 속 기록으로 만든 가상 기사입니다</span></div><div class="chips" style="margin-top:8px">${chips}</div></div>
       ${lead ? frontPage(lead, subs) : ''}${!cat && !mine ? frontsCard() + gameNewsCard() : ''}
-      <div class="card">${rest.length ? rest.map(x => newsItem(x)).join('') : mascot(48, '아직 이 분류의 기사가 없습니다. 시즌이 진행되면 순위 변화·기록·트레이드·부상 소식이 쌓입니다.')}${all.length - (lead ? 1 : 0) > n ? '<div class="row" style="justify-content:center;margin-top:8px"><button class="sm" data-act="newsMore">기사 더 보기</button></div>' : ''}</div>`;
+      <div class="card">${rest.length ? newsGrouped(rest) : mascot(48, '아직 이 분류의 기사가 없습니다. 시즌이 진행되면 순위 변화·기록·트레이드·부상 소식이 쌓입니다.')}${all.length - (lead ? 1 : 0) > n ? '<div class="row" style="justify-content:center;margin-top:8px"><button class="sm" data-act="newsMore">기사 더 보기</button></div>' : ''}</div>`;
   }
   /* 소식(화면 정리): 이야기 중·언론·팬 반응·보고서·구단 소식·최근 처리한 소식을 한 카드에 접어 둔다 */
   function newsCard(news) {
@@ -2489,13 +2494,28 @@
     ui.lastStop = '신인 드래프트'; ui.screen = 'draft'; toast(`오늘은 ${L.S.year + 1} 신인 드래프트 날입니다. 지명을 마치면 경기가 이어집니다.`); if (before) openResultSheet(before); autosave(); render(); A.draftRun();
   }
   League.prototype.draftUI = true;   // 화면 진행: 드래프트 날에 멈춘다(테스트·일괄 시뮬레이션은 자동 지명)
+  function resultCardHtml() {
+    const S = L.S, t = U(), mine = S.results.filter(r => r.home === t || r.away === t), g = mine[mine.length - 1]; if (!g) return '';
+    const opp = g.home === t ? g.away : g.home, us = r => r.home === t ? r.rh : r.ra, th = r => r.home === t ? r.ra : r.rh;
+    let k = mine.length - 1; while (k > 0) { const p = mine[k - 1], o = p.home === t ? p.away : p.home; if (o !== opp || mine[k].day - p.day > 2) break; k--; }
+    const ser = mine.slice(k), sw = ser.filter(r => us(r) > th(r)).length, sl = ser.filter(r => us(r) < th(r)).length, sd = ser.length - sw - sl;
+    let left = 0; for (let j = g.day + 1; j < (S.schedule || []).length && j <= g.day + 3; j++) { const x = (S.schedule[j] || []).find(z => z[0] === t || z[1] === t); if (!x) continue; if ((x[0] === t ? x[1] : x[0]) !== opp) break; left++; }
+    const a = L.lgNewsList ? L.lgNewsList({ cat: '경기' }).find(x => x.y === S.year && x.d === g.day && x.sc && x.sc[0] === g.away && x.sc[2] === g.home) : null, fx = a && a.fx;
+    const pl = (lab, o) => o && P(o.id) ? `<div class="row small"><span class="muted" style="min-width:56px">${lab}</span><button class="lnk" data-act="player" data-a="${o.id}">${esc(P(o.id).ko)}</button> <span class="muted">${teamTag(P(o.id).team)}</span><span class="sp"></span><span>${esc(o.ln)}</span></div>` : '';
+    const nx = L._myNext ? L._myNext(1)[0] : null, nsp = nx && L._rotProject ? L._rotProject(t, [nx.d])[nx.d] : null;
+    const res = us(g) > th(g) ? '<span class="pos">승</span>' : us(g) < th(g) ? '<span class="neg">패</span>' : '무';
+    return `<div class="rescard"><div class="row" style="gap:8px">${logo(g.away, 28)}<b class="rsc">${g.ra} : ${g.rh}</b>${logo(g.home, 28)}<span class="small muted">${KO[g.away]} @ ${KO[g.home]}</span><span class="sp"></span><b>${res}</b></div>
+      <div class="small" style="margin:6px 0">${KO[opp]}와 ${ser.length + left}연전 중 ${ser.length}차전 · <b>${sw}승 ${sl}패${sd ? ' ' + sd + '무' : ''}</b>${left ? ` · 남은 ${left}경기` : ' · 시리즈 종료'}</div>
+      ${fx ? pl('수훈', fx.hero) + pl('승리 투수', fx.wp) + pl('패전 투수', fx.lp) + pl('세이브', fx.sv) : ''}
+      ${nx ? `<div class="row small" style="margin-top:6px;border-top:1px solid var(--line);padding-top:6px"><span class="muted">다음 경기</span><b>${L.dateStr(nx.d)} ${nx.home === t ? 'vs' : '@'} ${KO[nx.opp]}</b>${nsp ? ` <span class="muted">· 예상 선발 ${esc(P(nsp).ko)}</span>` : ''}<span class="sp"></span><button class="sm" data-act="go" data-a="opp">전력분석 ›</button></div>` : ''}</div>`;
+  }
   function openResultSheet(before) {
     const S = L.S, st = L.standings().find(x => x.team === U()), games = S.results.filter(r => r.day >= before.day && (r.home === U() || r.away === U()));
     if (!games.length) return;
     const W = games.filter(g => (g.home === U() ? g.rh > g.ra : g.ra > g.rh)).length, D = games.filter(g => g.rh === g.ra).length, Ls = games.length - W - D;
     const title = games.length === 1 ? `${L.dateStr(games[0].day)} 경기 결과` : `${L.dateStr(games[0].day)} ~ ${L.dateStr(games[games.length - 1].day)} (${games.length}경기)`;
     const arrow = st.rank < before.rank ? 'pos' : st.rank > before.rank ? 'neg' : '';
-    ui.sheet = { title, html: `<div class="kpis"><div class="kpi"><div class="l">이 기간 성적</div><div class="v">${W}승 ${Ls}패${D ? ' ' + D + '무' : ''}</div></div><div class="kpi"><div class="l">순위</div><div class="v ${arrow}">${before.rank}위 → ${st.rank}위</div></div><div class="kpi"><div class="l">시즌 성적</div><div class="v">${st.w}승 ${st.l}패</div></div></div>${ui.lastStop ? `<div class="small" style="margin:6px 0"><b>멈춘 이유</b> · ${esc(ui.lastStop)}</div>` : ''}${(S.recap || []).slice(0, 3).map(r => `<div class="small" style="margin:4px 0">📰 ${esc(r.text)}</div>`).join('')}<details ${games.length <= 3 ? 'open' : ''}><summary class="small">경기 결과 ${games.length}경기 (최근 8경기)</summary><div>${games.slice(-8).reverse().map(resRow).join('')}</div>${games.length > 8 ? '<p class="small muted" style="margin:0">전체는 [일정·결과]에서 볼 수 있습니다.</p>' : ''}</details>${reelHtml(before.day, S.day)}` };
+    ui.sheet = { title, html: `<div class="kpis"><div class="kpi"><div class="l">이 기간 성적</div><div class="v">${W}승 ${Ls}패${D ? ' ' + D + '무' : ''}</div></div><div class="kpi"><div class="l">순위</div><div class="v ${arrow}">${before.rank}위 → ${st.rank}위</div></div><div class="kpi"><div class="l">시즌 성적</div><div class="v">${st.w}승 ${st.l}패</div></div></div>${games.length >= 1 && S.phase === 'regular' ? resultCardHtml() : ''}${ui.lastStop ? `<div class="small" style="margin:6px 0"><b>멈춘 이유</b> · ${esc(ui.lastStop)}</div>` : ''}${(S.recap || []).slice(0, 3).map(r => `<div class="small" style="margin:4px 0">📰 ${esc(r.text)}</div>`).join('')}<details ${games.length <= 3 ? 'open' : ''}><summary class="small">경기 결과 ${games.length}경기 (최근 8경기)</summary><div>${games.slice(-8).reverse().map(resRow).join('')}</div>${games.length > 8 ? '<p class="small muted" style="margin:0">전체는 [일정·결과]에서 볼 수 있습니다.</p>' : ''}</details>${reelHtml(before.day, S.day)}` };
   }
   /* 하루(기간) 하이라이트 릴: 그 기간의 경기 기사·기록 기사 중 중요도 순 최대 5개를 옆으로 넘겨 본다(스크롤 스냅) */
   function reelHtml(d0, d1) {

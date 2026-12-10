@@ -1387,3 +1387,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 
 /* D7 홈 뉴스 카드: 새 1면 알림 */
 .fmfront { display: block; width: 100%; text-align: left; background: var(--surface2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 0 0 6px; color: inherit; font-size: 13px; }
+
+/* U12 경기 결과 카드 · U13 뉴스 묶음 */
+.rescard { border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 10px; padding: 10px 12px; margin: 8px 0; background: var(--surface2); }
+.rescard .rsc { font-size: 22px; font-variant-numeric: tabular-nums; }
+.nmore { margin: 2px 0 8px; } .nmore > summary { cursor: pointer; color: var(--accent); padding: 4px 0; }
