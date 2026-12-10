@@ -33,4 +33,21 @@ for(const [seed,team,days] of [[5,'Lions',40],[11,'Tigers',75]]){
  // 우리 투수 등판 기록이 쌓이는지(연투 표)
  L.advance(3,false);const R=S.recentO;ok(R&&L.players(t).some(p=>p.type==='P'&&(R.p[p.id]||[]).some(a=>a[0]>=S.day-3)),'우리 투수 최근 등판 기록 수집');
 }
+/* 3단계: 순위 요약(남은 맞대결) · 재정 2열 · 예상 선발 = 실제 선발 · 다음 등판 거르기 */
+for(const [seed,team,days] of [[7,'Bears',30],[13,'Giants',60]]){
+ const L=League.create(base,team,seed);L.faAdvance(75);L.closeFA();L.advance(days,false);const S=L.S,t=S.userTeam;const snap=JSON.stringify(S);
+ const hr=L.h2hRemain(t),me=L.standings().find(x=>x.team===t),hv=Object.values(hr),sum=k=>hv.reduce((a,x)=>a+x[k],0);
+ ok(sum('left')+me.w+me.l+me.d===144,'남은 맞대결 합 + 치른 경기 = 144');
+ ok(sum('w')===me.w&&sum('l')===me.l&&sum('d')===me.d,'상대 전적 합 = 순위표 승·패·무');
+ ok(hv.every(x=>x.w+x.l+x.d+x.left===16),'팀당 맞대결 16경기');
+ const v=L.finPreview(t),inc=v.gate+v.par+v.bc+v.other+v.ev,exp=v.pay+v.opex+v.evc+v.cbt;ok(Math.abs(inc-exp-v.op)<1e-6,'재정 2열: 수입 − 지출 = 예상 영업이익');
+ ok(Math.abs(inc-v.rev)<1e-6,'재정 2열: 수입 합 = 매출');
+ const ns=L.rotNextStarts(14);ok(Object.values(ns).every(d=>d>=S.day),'다음 등판일은 오늘 이후');
+ ok(JSON.stringify(S)===snap,'순위·재정·예상 계산은 상태를 바꾸지 않음');
+ let hit=0,tot=0;for(let k=0;k<6;k++){const nx=L._myNext(1)[0];if(!nx)break;const pred=L._rotProject(t,[nx.d])[nx.d];if(!pred)continue;L.advance(nx.d-S.day+1,false);tot++;if(S.players[pred].lastStart===nx.d)hit++;}
+ ok(tot>=5&&hit===tot,`예상 선발 = 실제 선발(${hit}/${tot})`);
+ let sk=0;for(let k=0;k<4;k++){const nx=L._myNext(1)[0];if(!nx)break;const before=L._rotProject(t,[nx.d])[nx.d],r=L.skipStart();if(!r.ok){L.advance(1,false);continue;}
+  ok(r.skipped===before&&r.next!==before&&r.d===nx.d,'거르기: 예정 선발을 건너뜀');L.advance(nx.d-S.day+1,false);ok(S.players[r.next].lastStart===nx.d&&S.players[before].lastStart!==nx.d,'거른 뒤 실제 선발 = 안내한 투수');sk++;}
+ ok(sk>=1,'거르기 실제로 시험');
+}
 console.log('consist tests ok '+n);

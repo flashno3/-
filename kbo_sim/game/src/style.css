@@ -1352,3 +1352,32 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 .nxchip { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 /* DS7 재정 요약을 맨 위 큰 숫자로 */
 .finsum .kpi .v { font-size: 24px; }
+
+/* U5 수신함: 날짜 묶음·미리보기·편지 머리·아래 행동 줄 */
+.ibgrp { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--muted); padding: 10px 4px 4px; border-bottom: 1px solid var(--line); text-transform: none; }
+.ibpv { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.ibmeta { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; color: var(--fg); }
+.ibmeta i { font-style: normal; color: var(--muted); margin-right: 6px; }
+.iblet { margin: 6px 0; line-height: 1.6; }
+.ibfoot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+@media (max-width: 767px) { .ibfoot { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); background: var(--surface); margin: 12px -12px 0; padding: 10px 12px; } }
+
+/* U6 선발 카드 */
+.spcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.spc { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; background: var(--surface2); }
+.spc.on { border-color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
+
+/* U7 재정 */
+.finflow { width: 100%; max-width: 480px; height: auto; display: block; margin: 4px 0; }
+.finflow .z { stroke: var(--line); stroke-width: 1; } .finflow .s { fill: none; stroke: var(--accent); stroke-width: 2; }
+.finflow .d { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 4; } .finflow .p { fill: var(--accent); } .finflow .n { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
+.finflow text { font-size: 9px; fill: var(--muted); } .finflow .ax { font-size: 8px; } .finflow .nv { fill: var(--fg); font-weight: 700; font-size: 10px; }
+.fcols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; } @media (max-width: 520px) { .fcols { grid-template-columns: 1fr; } }
+.fnb { position: relative; display: flex; justify-content: space-between; padding: 3px 6px; margin-top: 3px; border-radius: 4px; overflow: hidden; background: var(--surface2); }
+.fnb > span { position: relative; z-index: 1; } .fnb > i { position: absolute; left: 0; top: 0; bottom: 0; opacity: .22; }
+.fnb > i.pos, .bbar > i.pos { background: var(--pos); } .fnb > i.neg, .bbar > i.neg { background: var(--neg); }
+.bbar { height: 8px; border-radius: 4px; background: var(--surface2); overflow: hidden; margin-top: 8px; } .bbar > i { display: block; height: 100%; }
+
+/* U8 순위 */
+.stand tr.cut td { border-bottom: 2px dashed var(--accent); }
+.stsum .h2hr td, .stsum .h2hr th { padding: 4px 6px; }

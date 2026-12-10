@@ -48,13 +48,29 @@
     for (let j = S.day; j <= end; j++) {
       const g = (S.schedule[j] || []).find(x => x[0] === t || x[1] === t); if (!g) continue;
       let ri = idx, pick = -1; for (let k = 0; k < n; k++, ri = (ri + 1) % n) if (j - last[rot[ri]] >= 4) { pick = ri; break; }
-      if (pick < 0) { pick = 0; for (let k = 1; k < n; k++) if (last[rot[k]] < last[rot[pick]]) pick = k; }
+      if (pick < 0) { if (t === S.userTeam) pick = idx; else { pick = 0; for (let k = 1; k < n; k++) if (last[rot[k]] < last[rot[pick]]) pick = k; } }   /* 내 팀 = prepareUserGame, 상대 = _aiRotPick 과 같은 규칙 */
       if (want.has(j)) out[j] = rot[pick];
       last[rot[pick]] = j; idx = (pick + 1) % n;
     }
     return out;
   };
   proto.oppScopeN = function () { const lv = this.investLv ? this.investLv('scout') : 0; return lv >= 3 ? 3 : lv >= 1 ? 2 : 1; };
+  /* 다음 등판 거르기: 다음 경기 선발로 예정된 투수의 차례를 건너뛴다(순번만 한 칸 넘김 — 휴식 4일 규칙은 그대로) */
+  proto.skipStart = function () {
+    const S = this.S, t = S.userTeam, set = S.teams[t].set, n = (set.rotation || []).length, nx = this._myNext(1)[0];
+    if (!nx || n < 2 || !['regular', 'post'].includes(S.phase)) return { ok: false, why: '다음 경기가 없습니다.' };
+    const before = this._rotProject(t, [nx.d])[nx.d]; if (!before) return { ok: false, why: '로테이션에 등판할 수 없는 투수가 있어 먼저 정리해야 합니다.' };
+    const save = set.rotIdx; set.rotIdx = (set.rotation.indexOf(before) + 1) % n;
+    const after = this._rotProject(t, [nx.d])[nx.d];
+    if (!after || after === before) { set.rotIdx = save; return { ok: false, why: '4일 이상 쉰 다른 선발이 없어 거를 수 없습니다.' }; }
+    return { ok: true, skipped: before, next: after, d: nx.d };
+  };
+  /* 로테이션 투수별 다음 등판일(앞으로 days 일 안) */
+  proto.rotNextStarts = function (days) {
+    const S = this.S, t = S.userTeam, ds = [], sch = S.schedule || [];
+    for (let j = S.day; j < sch.length && j < S.day + (days || 14); j++) if ((sch[j] || []).some(x => x[0] === t || x[1] === t)) ds.push(j);
+    const pr = ds.length ? this._rotProject(t, ds) : {}, out = {}; for (const d of ds) { const id = pr[d]; if (id && out[id] === undefined) out[id] = d; } return out;
+  };
   proto._myNext = function (k) { const S = this.S, U = S.userTeam, out = []; for (let j = S.day; j < (S.schedule || []).length && out.length < k; j++) { const g = (S.schedule[j] || []).find(x => x[0] === U || x[1] === U); if (g) out.push({ d: j, home: g[0], away: g[1], opp: g[0] === U ? g[1] : g[0] }); } return out; };
   /* 처음 예상한 선발을 저장(분석 범위에 들어온 날) → 경기 뒤 실제와 비교 */
   proto._oppPred = function () { const S = this.S; if (!S.oppPred || S.oppPred.y !== S.year) S.oppPred = { y: S.year, m: {}, hist: [] }; return S.oppPred; };

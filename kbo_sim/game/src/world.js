@@ -374,6 +374,15 @@
     return { todo, deadlines, inj, tired, faElig, farm, fin, foreign: { gen: gen.length, aq: aq.length, swap: this.fSwapInfo ? this.fSwapInfo() : null, room: this.foreignRoom ? this.foreignRoom(t) : null }, scouts: (S.scouts || []).length, watch: this.scoutWatchList ? this.scoutWatchList().length : 0 };
   };
 
+  /* 순위 화면 요약(U8): 팀별 상대 전적과 남은 맞대결 — 일정(오늘 이후)에서 이미 치른 경기를 빼고 센다(상태를 바꾸지 않음) */
+  proto.h2hRemain = function (t) {
+    const S = this.S, done = new Set((S.results || []).map(r => r.day + '|' + r.home + '|' + r.away)), out = {};
+    for (const o of Object.keys(S.teams)) if (o !== t) out[o] = { w: 0, l: 0, d: 0, left: 0 };
+    for (const r of S.results || []) { const o = r.home === t ? r.away : r.away === t ? r.home : null; if (!o || !out[o]) continue; const us = r.home === t ? r.rh : r.ra, th = r.home === t ? r.ra : r.rh; out[o][us > th ? 'w' : us < th ? 'l' : 'd']++; }
+    for (let j = S.day; j < (S.schedule || []).length; j++) for (const g of S.schedule[j] || []) { const o = g[0] === t ? g[1] : g[1] === t ? g[0] : null; if (o && out[o] && !done.has(j + '|' + g[0] + '|' + g[1])) out[o].left++; }
+    return out;
+  };
+
   /* ================= 연말 성장 공개 · 유망주 성장 서사 (읽기 전용: 이미 일어난 일을 보여 줄 뿐 결과를 바꾸지 않는다) ================= */
   const gTag = d => (d >= 5 ? '급성장' : d >= 2 ? '성장' : d >= -1 ? '유지' : d >= -4 ? '하락' : '급락');
   const ageBand = a => (a <= 22 ? '성장기 초반' : a <= 26 ? '성장기' : a <= 30 ? '전성기' : a <= 33 ? '노화 시작' : '노화 구간');
