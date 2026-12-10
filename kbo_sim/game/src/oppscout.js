@@ -26,6 +26,14 @@
       const r = this.restInfo(p); return { p, role: role(p.id), days3, streak, fat: Math.round(Math.min(100, p.fat || 0)), r };
     }).sort((a, b) => b.fat - a.fat || (a.p.id < b.p.id ? -1 : 1));
   };
+  /* 불펜 과부하 경고(표시 전용): 최근 7일 구원 피로 누적 ÷ 같은 기간 회복량. 기준(가용 1명 이하 또는 110% 이상)은 AI 구단 하루 상태의 하위 약 10%에 해당(측정값). 등판 규칙·자동 운용은 바꾸지 않는다 */
+  proto.penWarn = function () {
+    const S = this.S, t = S.userTeam, pen = this.myPenUse(), rec = this._recO().p, n = pen.length, avail = pen.filter(x => x.r.days === 0).length;
+    let add = 0, cap = 0; for (const x of pen) { for (const a of rec[x.p.id] || []) if (a[0] >= S.day - 7 && a[0] < S.day && a[1] > 0) add += 5 + 5 * a[1]; cap += 7 * 8 * (this._trainRec ? this._trainRec(x.p) : 1); }
+    const ai = Object.keys(S.teams).filter(o => o !== t).map(o => { const r = new Set(S.teams[o].set.rotation || []); return this.players(o).filter(p => p.type === 'P' && p.active && !r.has(p.id) && !this.isInj(p)).length; }), aiAvg = ai.length ? ai.reduce((a, b) => a + b, 0) / ai.length : 0;
+    const load = cap ? add / cap : 0, on = S.phase === 'regular' && n > 0 && (avail <= 1 || load >= 1.1);
+    return { on, n, avail, load: Math.round(load * 100) / 100, aiAvg: Math.round(aiAvg * 10) / 10, why: avail <= 1 ? `오늘 등판 가능한 구원 ${avail}명` : `최근 7일 구원 피로 누적이 회복량의 ${Math.round(load * 100)}%` };
+  };
   proto._recO = function () { const S = this.S; if (!S.recentO || S.recentO.y !== S.year) S.recentO = { y: S.year, b: {}, p: {} }; return S.recentO; };
   const _merge = proto.mergeTracking;
   proto.mergeTracking = function (dest) {

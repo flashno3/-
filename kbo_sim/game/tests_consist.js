@@ -50,4 +50,12 @@ for(const [seed,team,days] of [[7,'Bears',30],[13,'Giants',60]]){
   ok(r.skipped===before&&r.next!==before&&r.d===nx.d,'거르기: 예정 선발을 건너뜀');L.advance(nx.d-S.day+1,false);ok(S.players[r.next].lastStart===nx.d&&S.players[before].lastStart!==nx.d,'거른 뒤 실제 선발 = 안내한 투수');sk++;}
  ok(sk>=1,'거르기 실제로 시험');
 }
+/* 불펜 과부하 경고: 표시 전용 · 같은 판정을 프런트 할 일과 공유 */
+{const L=League.create(base,'Bears',21);L.faAdvance(75);L.closeFA();let seen=0;
+ for(let d=0;d<50;d++){L.advance(1,false);const S=L.S,snap=JSON.stringify(S),w=L.penWarn(),pen=L.myPenUse();
+  ok(w.n===pen.length&&w.avail===pen.filter(x=>x.r.days===0).length,'경고 집계 = 불펜 가용 표');
+  ok(w.on===(w.n>0&&(w.avail<=1||w.load>=1.1)),'경고 조건');
+  ok(L.deskInfo().todo.some(x=>/불펜 과부하/.test(x.text))===w.on,'프런트 할 일과 같은 판정');
+  ok(JSON.stringify(S)===snap,'경고 계산은 상태를 바꾸지 않음');if(w.on)seen++;}
+ ok(seen>0,`과부하 경고 실제 발생(${seen}일)`);}
 console.log('consist tests ok '+n);

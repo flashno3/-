@@ -369,6 +369,7 @@
     const fin = this.finReady() ? { room: this.faRoom(t), pay: this.finPay(t) } : null;
     const gen = this.foreignOf(t).filter(p => !p.aq && !p.sub), aq = this.foreignOf(t).filter(p => p.aq);
     if (inj.length) todo.push({ sev: 1, text: `부상자 ${inj.length}명 (가장 긴 복귀: ${inj[0].p.ko} ${inj[0].left}일)`, act: 'go', a: 'roster' });
+    const pw = this.penWarn ? this.penWarn() : null; if (pw && pw.on) todo.push({ sev: 1, text: `불펜 과부하: ${pw.why} — 구원 1명 더 등록 권장(1군 구원 ${pw.n}명 · 다른 구단 평균 ${pw.aiAvg}명)`, act: 'go', a: 'farm' });
     if (tired.length) todo.push({ sev: 1, text: `피로가 높은 투수 ${tired.length}명: ${tired.slice(0, 3).map(x => x.p.ko).join(', ')}`, act: 'go', a: 'pitching' });
     todo.sort((a, b) => b.sev - a.sev);
     return { todo, deadlines, inj, tired, faElig, farm, fin, foreign: { gen: gen.length, aq: aq.length, swap: this.fSwapInfo ? this.fSwapInfo() : null, room: this.foreignRoom ? this.foreignRoom(t) : null }, scouts: (S.scouts || []).length, watch: this.scoutWatchList ? this.scoutWatchList().length : 0 };

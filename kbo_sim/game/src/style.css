@@ -1381,3 +1381,6 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 /* U8 순위 */
 .stand tr.cut td { border-bottom: 2px dashed var(--accent); }
 .stsum .h2hr td, .stsum .h2hr th { padding: 4px 6px; }
+
+/* 불펜 과부하 경고 */
+.pwarn { border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); border-radius: 8px; padding: 8px 10px; margin: 0 0 8px; font-size: 13px; line-height: 1.5; }
