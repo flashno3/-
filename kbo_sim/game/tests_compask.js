@@ -2,7 +2,7 @@
 const fs=require('fs'),assert=require('assert');
 const {League}=require(__dirname+'/src/league.js');require(__dirname+'/src/offseason.js');
 const base=JSON.parse(fs.readFileSync(__dirname+'/src/gamedata.json'));let n=0;const ok=(c,m)=>{n++;if(!c)throw new assert.AssertionError({message:m})};
-const L=League.create(base,'Lions',9),S=L.S,U=S.userTeam;
+const L=League.create(base,'Twins',9),S=L.S,U=S.userTeam;   /* LG: 홍창기 KIA 이적 보상은 실제 결정 전 → 감독이 직접 선택(삼성 구자욱 보상은 실제 지명 박시후로 확정) */
 let ev=null;for(let d=1;d<=75&&!ev;d++){L.faAdvance(1);ev=L.compOpen()[0]}
 ok(ev&&ev.type==='comp'&&ev.status==='open','내 선수가 FA로 떠나면 보상 선택 이벤트가 열린다');ok(ev.exp>1e8,'만료 없음');ok(ev.choices.some(c=>c.k==='money')&&ev.choices.some(c=>c.k.startsWith('p:')),'보상선수·보상금 선택지');
 ok((S.compLog||[]).some(c=>c.pending&&c.from===U),'정산 대기 기록');

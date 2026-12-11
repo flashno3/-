@@ -16,7 +16,7 @@ const base=JSON.parse(fs.readFileSync(__dirname+'/src/gamedata.json'));let n=0;c
  if(lg.pid){const pl=S.players[lg.pid];ok(pl.team===old&&!aProt.has(pl.id)&&S.teams[old].ids.includes(pl.id)&&!S.teams[t].ids.includes(pl.id),'보상선수는 비보호 선수 → 원소속 이동');}
  for(const tm of Object.keys(S.teams))for(const id of S.teams[tm].ids)ok(S.players[id].team===tm,'소속 일관 '+id);}
 // 2) 내 선수가 떠남: 결정 카드(선수 또는 보상금), 선택 즉시 반영
-{let seen=0;for(const seed of [1,2,3,4,5,6]){const L=League.create(base,'Lions',seed),S=L.S;L.faAdvance(75);L.closeFA();
+{let seen=0;for(const seed of [1,2,3,4,5,6]){const L=League.create(base,'Twins',seed)   /* 삼성은 구자욱 보상이 실제 결정(박시후)으로 처리돼 선택 이벤트 없음 → 홍창기 KIA 이적(보상 미결정)의 LG로 시험 */,S=L.S;L.faAdvance(75);L.closeFA();
   const ev=L.eventsOpen().filter(e=>e.type==='comp');for(const e of ev){seen++;ok(e.choices.length>=2&&e.choices[e.choices.length-1].k==='money','선택지 후보+보상금');
    const D=e.data,fa=S.players[D.fa],signer=S.teams[D.signer];const pick=e.choices[0].k.startsWith('p:')?e.choices[0].k:'money';const before=S.compLog.filter(c=>c.pending&&c.id===D.fa).length;ok(before===1,'대기 기록');
    const r=L.resolveEvent(e.id,pick);ok(r.ok,'처리');ok(!S.compLog.some(c=>c.pending&&c.id===D.fa),'대기 기록 정리');
@@ -28,7 +28,7 @@ const base=JSON.parse(fs.readFileSync(__dirname+'/src/gamedata.json'));let n=0;c
   for(const tm of Object.keys(S.teams)){ok(S.teams[tm].ids.length>=44,tm+' 최소 인원');for(const id of S.teams[tm].ids){ok(!seen.has(id)&&S.players[id].team===tm,'중복·소속 '+id);seen.add(id)}}
   ok((S.compLog||[]).length>0,'보상 기록 존재')}}
 // 4) 내 선수가 떠남: 후보 = 보호선수 밖 전원(상위 몇 명으로 자르지 않음), 이미 떠난 선수는 지명할 수 없음
-{let seen=0,maxC=0;for(const seed of [1,2,3,4,5,6]){const L=League.create(base,'Lions',seed),S=L.S;L.faAdvance(75);L.closeFA();
+{let seen=0,maxC=0;for(const seed of [1,2,3,4,5,6]){const L=League.create(base,'Twins',seed)   /* 위 2)와 같은 이유로 LG */,S=L.S;L.faAdvance(75);L.closeFA();
   for(const e of L.eventsOpen().filter(e=>e.type==='comp')){seen++;const D=e.data,ids=e.choices.filter(c=>c.k.startsWith('p:')).map(c=>c.k.slice(2));maxC=Math.max(maxC,ids.length);
    ok(ids.length===D.cands.length&&new Set(ids).size===ids.length,'선택지 = 후보 전원');
    ok(ids.every(id=>{const q=S.players[id];return q&&!q.foreign&&q.rookie!==S.year&&q.compHold}),'외국인·신인 제외, 결정 전 보호');

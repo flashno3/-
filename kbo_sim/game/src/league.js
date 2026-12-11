@@ -84,6 +84,7 @@
       S.schoolHome = base.schoolHome || {};   // 고교 → 연고 구단(구단 충성도의 연고 출신 판정)
       L._f27 = base.foreign2027 || [];
       L._faclass = base.faclass2027 || [];
+      L._facomp = base.facomp2027 || [];   // 2027 FA 이적의 실제 보상 결정(보상선수·보상금)
       if (L._initFARules) L._initFARules();   // FA 자격 연수·등급 기준 연봉·외국인 슬롯 초기화
       if (L._applyFAClass) L._applyFAClass(L._faclass);   // 2027 FA 승인 선수: 미계약 20명은 시장에서 시작
       if (L._addDraftClass) L._addDraftClass(base.draft2027);   // 2027 신인 드래프트 지명 결과(실제 지명·가상 능력치)

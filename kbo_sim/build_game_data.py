@@ -884,6 +884,15 @@ def load_faclass():
         out.append(dict(team=TMC[r['팀']],name=r['선수명'],type='P' if r['포지션']=='투수' else 'B',pos=r['포지션'],signed=r['상태']=='계약',note=r['계약'],to=to if to and to!=TMC[r['팀']] else None))
     return out
 FACLASS=load_faclass()
+# 2027 FA 이적의 실제 보상 결정(fa_comp_2027.csv): 원소속 구단이 지명한 보상선수·보상금 → 게임 시작 때 게임 규칙 대신 실제 결정을 적용
+def load_facomp():
+    import csv
+    f=D+'game/data/fa_comp_2027.csv'
+    if not os.path.exists(f): return []
+    TMC={'한화':'Eagles','LG':'Twins','SSG':'Landers','두산':'Bears','키움':'Heroes','KT':'Wiz','NC':'Dinos','롯데':'Giants','삼성':'Lions','KIA':'Tigers'}
+    TY=lambda pos:'P' if pos=='투수' else 'B'
+    return [dict(fa=r['FA선수'],faType=TY(r['FA포지션']),frm=TMC[r['원소속']],to=TMC[r['영입구단']],pick=r['보상선수'] or None,pickType=TY(r['보상선수_포지션']) if r['보상선수'] else None,amt=float(r['보상금_억']),date=r['발표일'],src=r['근거']) for r in csv.DictReader(open(f,encoding='utf-8-sig'))]
+FACOMP=load_facomp()
 # 2025 구단 재무(감사보고서·언론 보도 종합, finance_2025.csv) + 2026 평균 관중·구장 수용인원 → 입장 수입 모델의 입력
 def load_finance():
     import csv
@@ -1051,7 +1060,7 @@ def load_stadium():   # 구장 소유·사용권·분담·대관 수익권·일�
     assert len(out)==10
     return out
 STADIUM26=load_stadium()
-out={'stadium2026':STADIUM26,'alltime':ALLTIME,'awards':AWARDS,'schoolHome':SCHOOLHOME,'coaches':COACHES,'finance':FINANCE,'faclass2027':FACLASS,'foreign2027':FOREIGN27,'draft2027':DRAFT,'teams':TEAMS,'players':players,'league_bat':R['league_bat'],'team_def':R['team_def'],'pf':PK['pf_by_team'],
+out={'stadium2026':STADIUM26,'alltime':ALLTIME,'awards':AWARDS,'schoolHome':SCHOOLHOME,'coaches':COACHES,'finance':FINANCE,'faclass2027':FACLASS,'facomp2027':FACOMP,'foreign2027':FOREIGN27,'draft2027':DRAFT,'teams':TEAMS,'players':players,'league_bat':R['league_bat'],'team_def':R['team_def'],'pf':PK['pf_by_team'],
  'fielding':{'lg':F['lg'],'team_avg_range':F['team_avg_range']},
  'scale':{'B':scale(regB,['k','bb','hr','babip','xbh','sba'],lambda r:r['PA']),'P':scale(regP,['k','bb','hr','babip'],lambda r:r['TBF'])}}
 os.makedirs(D+'game/src',exist_ok=True)
@@ -1101,4 +1110,5 @@ print('FA 이력 반영',FAH['ok'],'행 | 미매칭(은퇴·자료 없음)',FAH[
 
 print('2027 외국인 확정 계약',len(FOREIGN27),'건')
 
+print('2027 FA 실제 보상 결정',[(x['fa'],x['pick'],x['amt']) for x in FACOMP])
 print('2027 FA 승인 선수',len(FACLASS),'명 (계약 확정 %d)'%sum(1 for x in FACLASS if x['signed']))

@@ -98,8 +98,21 @@
   proto._processPendComp = function () {
     const S = this.S, list = S.pendComp || []; S.pendComp = [];
     for (const x of list) { const p = S.players[x.id]; if (!p || p.team !== x.to) continue; this._faCount(x.to, 1);
+      const rc = (this._facomp || []).find(c => c.fa === p.ko && c.faType === p.type && c.frm === x.from && c.to === x.to);
+      if (rc && this._compReal(x, p, rc)) continue;   /* 실제 보상 결정이 있으면 그대로(원소속이 감독 구단이어도 이미 결정된 일이므로 선택 이벤트 없음) */
       news(this, `FA 이적(실제 계약): ${p.ko} ${KO0[x.from]}→${KO0[x.to]} — 보상(${x.grade}등급 기준)은 실제 결정 전이라 게임 규칙으로 진행합니다.`);
       try { this._compensate(x.to, p, { grade: x.grade, prev: x.prev, from: x.from }); } catch (e) { /* 진행 우선 */ } }
+  };
+  /* 실제 보상 결정 적용: 보상선수를 영입 구단에서 원소속 구단으로 옮기고 실제 보상금을 정산. 보상선수를 찾지 못하면 false(게임 규칙으로) */
+  proto._compReal = function (x, p, rc) {
+    const S = this.S; let pl = null;
+    if (rc.pick) { const m = Object.values(S.players).filter(q => !q.foreign && q.ko === rc.pick && q.type === rc.pickType && q.team === x.to); if (m.length !== 1) return false; pl = m[0]; }
+    if (pl) { S.teams[x.to].ids = S.teams[x.to].ids.filter(i => i !== pl.id); pl.team = x.from; pl.active = false; S.teams[x.from].ids.push(pl.id); pl.tnTeam = x.from; pl.tn = 0; pl.compFrom = x.to; }
+    this._compPay(x.to, x.from, rc.amt, `FA 보상금(${p.ko})`);
+    const msg = `${pl ? '보상선수 ' + pl.ko + ' + ' : ''}보상금 ${rc.amt.toFixed(1)}억`;
+    (S.compLog = S.compLog || []).push({ year: S.year, from: x.from, to: x.to, id: p.id, grade: x.grade, text: msg, pid: pl ? pl.id : null, real: rc.date });
+    news(this, `FA 이적(실제 계약): ${p.ko} ${KO0[x.from]}→${KO0[x.to]} — 보상: ${msg}(${rc.date} ${KO0[x.from]} 실제 지명·발표)`);
+    this.refreshTeam(x.from); this.refreshTeam(x.to); this.invalidate(); return true;
   };
   { const oc = LG.OFFC.League.create; LG.OFFC.League.create = function () { const L = oc.apply(this, arguments); try { L._processPendComp(); } catch (e) { /* 진행 우선 */ } return L; }; }
   /* 외국인 슬롯: 팀당 일반 3명(같은 포지션 3명 불가) + 아시아쿼터 1명. 넘치는 선수는 시장(자유계약)으로 */
