@@ -5230,8 +5230,10 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     }
     if (this.injAuto() === 'full') for (const q of back) {
       if (q.team !== user || q.active || this.isInj(q) || this.lockLeft(q)) continue;
-      const w = this.players(user).filter(x => x.active && x.type === q.type).sort((a, b) => val(a) - val(b))[0];
-      if (w && val(q) > val(w) + 0.5 && !this.swapActive(q.id, w.id)) swapped.push(`${q.ko} ↔ ${w.ko}`);
+      for (const w of this.players(user).filter(x => x.active && x.type === q.type).sort((a, b) => val(a) - val(b))) {   /* 최저 가치 선수부터: 교체가 규칙(포수 최소 인원 등)에 걸리면 다음 후보(대표팀 복귀 처리와 같은 방식) */
+        if (!(val(q) > val(w) + 0.5)) break;
+        if (!this.swapActive(q.id, w.id)) { swapped.push(`${q.ko} ↔ ${w.ko}`); break; }
+      }
     }
     if (filled.length) news(this, `자동 대체: 부상 공백을 2군에서 채웠습니다 — ${filled.join(', ')}`);
     if (swapped.length) news(this, `자동 복귀 등록: ${swapped.map(x => x.replace(' ↔ ', ' 복귀(1군) / 2군행 ')).join(', ')}`);
