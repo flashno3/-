@@ -21,7 +21,7 @@ const nm=k=>Object.values(S.players).find(p=>p.ko===k&&p.team in S.teams);
 {const q=Object.values(S.players).find(p=>p.ko==='최지훈');ok(q.team==='Landers'&&q.contract.years===4&&q.contract.total===67&&q.contract.end===2030&&Math.abs(q.contract.cbt-16.75)<0.01&&Math.abs(q.contract.salary-16.75)<0.01&&!q.contract.bonus,'최지훈 SSG 4년 67억 AAV(연봉·경쟁균형세 16.75)');}
 // 2) FA 시장가: 실제 FA 분포(1위권 25~30억, 하위 2~3억). 미계약 FA 13명(2026-12 원태인·전병우·김태군·박상원 잔류 계약 반영)
 const g=L.faList().filter(p=>p.faInfo&&p.faInfo.grade&&!p.foreign).sort((a,b)=>L.faMV(b)-L.faMV(a));
-ok(g.length>=14&&g[0].faInfo.mv>=25&&g[0].faInfo.mv<=30&&g[g.length-1].faInfo.mv>=2.4&&g[g.length-1].faInfo.mv<=4,'시장가 범위 '+g[0].faInfo.mv+'~'+g[g.length-1].faInfo.mv);
+ok(g.length>=13&&g[0].faInfo.mv>=25&&g[0].faInfo.mv<=30&&g[g.length-1].faInfo.mv>=2.4&&g[g.length-1].faInfo.mv<=4,'시장가 범위 '+g[0].faInfo.mv+'~'+g[g.length-1].faInfo.mv);
 ok(g.every(p=>p.faInfo.mvFinal),'2027 FA 풀 시장가 확정');
 const med=g[Math.floor(g.length/2)].faInfo.mv;ok(med>=7&&med<=13,'중간값 '+med);
 ok(g.slice(0,6).every((p,i)=>i===0||p.faInfo.mv<=g[i-1].faInfo.mv),'가치 순위 순 시장가');

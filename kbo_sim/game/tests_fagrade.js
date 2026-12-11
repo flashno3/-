@@ -2,7 +2,13 @@
 const fs=require('fs'),assert=require('assert');
 const {League}=require(__dirname+'/src/league.js');require(__dirname+'/src/offseason.js');
 const base=JSON.parse(fs.readFileSync(__dirname+'/src/gamedata.json'));let n=0;const ok=(c,m)=>{n++;if(!c)throw new assert.AssertionError({message:m})};
-const L=League.create(base,'Lions',9),S=L.S;L.faAdvance(75);L.closeFA();
+const SEEDS=[9,10,11,12],arg=process.argv[2];   /* 신규 FA 등급 비율은 시드마다 크게 흔들린다(시드 8개: 1/6~10/17) → 시드 4개를 병렬로 돌려 합산(박상원 잔류 계약 반영 뒤 seed 9 단독 1/6으로 실패, 합계 비율은 반영 전 0.44·후 0.43으로 차이 없음) */
+if(!arg){const {spawn}=require('child_process');let done=0,AB=0,TOT=0,N=0,err=null;
+ for(const sd of SEEDS){const c=spawn(process.execPath,[__filename,String(sd)]);let out='';c.stdout.on('data',d=>out+=d);c.stderr.on('data',d=>out+=d);
+  c.on('close',code=>{const m=out.match(/fagrade seed \d+ (\d+) (\d+)\/(\d+)/);if(code||!m)err=err||('seed '+sd+': '+out.slice(-400));else{N+=+m[1];AB+=+m[2];TOT+=+m[3]}
+   if(++done===SEEDS.length){if(err)throw new assert.AssertionError({message:err});ok(TOT>=30&&AB/TOT>=0.3,'2년차 이후 신규 FA 중 A·B 비율(시드 '+SEEDS.join('·')+' 합산) '+AB+'/'+TOT);console.log('fagrade tests ok',N+n,'A·B',AB+'/'+TOT)}})}
+ return;}
+const L=League.create(base,'Lions',+arg),S=L.S;L.faAdvance(75);L.closeFA();
 // 모집단 정의
 {const rk=L._salRanks();for(const t of ['Bears','Lions'])for(const p of L.players(t)){const out=p.contract&&(p.contract.fa||p.contract.years>1);ok((rk.team[p.id]===undefined)===!!out,`${p.ko} 모집단 ${out}`)}
  const L0=League.create(base,'Lions',11);ok(!Object.values(L0.S.players).some(p=>p.contract&&p.contract.fa),'시작 시점의 실제 FA 계약은 표시하지 않음(실제 공시와 일치하는 기존 모집단 유지)');
@@ -15,5 +21,4 @@ for(let y=0;y<3;y++){L.advance(300,false);const P=L.startPostseason();let g=0;wh
  // 신규 FA 계약은 FA 계약 표시가 붙는다
  const cand=fa.find(p=>!p.foreign&&p.faInfo.from!=='Lions');if(cand){const e=L.signFA(cand.id,2);if(!e)ok(cand.contract.fa===true,'FA 계약 표시')}
  L.buildDraft();L.draftAutoRest();L.finishDraft();L.faAdvance(75);L.closeFA&&L.closeFA();L.startNewSeason();}
-ok(tot>=8&&ab/tot>=0.3,'2년차 이후 신규 FA 중 A·B 비율 '+ab+'/'+tot);
-console.log('fagrade tests ok',n,'A·B',ab+'/'+tot);
+console.log('fagrade seed '+arg+' '+n+' '+ab+'/'+tot);
