@@ -3688,7 +3688,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     // 2) 은퇴
     for (const id in S.players) {
       const p = S.players[id]; if (p.retired || p.team === 'DRAFT') continue;
-      if (rngFor(S.seed, S.year, 33, parseInt(id.slice(1))).random() < this.retireChance(p)) {
+      const under = p.team in S.teams && p.contract && p.contract.years > 1;   /* 계약 기간이 남은 소속 선수(이번 시즌 뒤에도 계약 연도가 남음): 실제 KBO에서 보장 계약 중 은퇴는 드묾 → 확률 10%로(⚠ 가정). 이전에는 나이·능력치만 봐서 다년 계약 1년 차 37~39세(양의지·문승원·김태군 등)가 한 오프시즌에 10명 안팎 은퇴했다 */
+      if (rngFor(S.seed, S.year, 33, parseInt(id.slice(1))).random() < this.retireChance(p) * (under ? 0.1 : 1)) {
         p.retired = true; if (p.team !== 'FA') this.removeFromTeam(p.team, id); else S.fa = (S.fa || []).filter(x => x !== id);
         if (p.team === user) { rep.retired.push(id); news(this, `${p.ko}(${p.age}세) 은퇴`); if (this._hofCheck) this._hofCheck(p); if (this._retireCeremony) this._retireCeremony(p); } p.legClub = p.team; p.team = 'RET'; p.active = false;
       }
