@@ -1408,3 +1408,9 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 .keyhint { width: min(760px, 100%); text-align: center; margin-top: 2px; font-size: 12px; } .keyhint kbd, .keytab kbd { font: 600 11px var(--font-body); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--surface2); }
 .keytab { width: 100%; border-collapse: collapse; } .keytab td { padding: 7px 6px; border-bottom: 1px solid var(--line); } .keytab td:first-child { width: 80px; white-space: nowrap; }
 @media (max-width: 1099px), (pointer: coarse) { .keyhint { display: none; } }
+/* 중계 다시 보기 버튼(경기장 오른쪽 위) · 저장된 중계 기록 */
+.kwrap > .kreplay { position: absolute; top: 6px; right: 6px; z-index: 3; padding: 3px 9px; font-size: 12px; border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; border: 1px solid rgba(255,255,255,.35); min-height: 0; }
+.kwrap > .kreplay:hover { background: rgba(0,0,0,.75); }
+.pbpd { margin-top: 8px; }
+.feed.pbp { max-height: 55vh; overflow-y: auto; }
+.pbpw.open .feed.pbp { max-height: 70vh; }
