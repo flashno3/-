@@ -82,6 +82,7 @@
     // AI 구단은 트레이드로 상한을 넘기지 않는다
     const aiCap = this._capTrade(aiTeam, gp, tp);   // 정산과 같은 계산(현재 연봉 근사는 계약금이 큰 선수에서 어긋남)
     if (aiCap.over) return { ok: false, why: `${aiTeam} 구단이 연봉 상한(${this.cbtCap()}억)을 넘게 되어 수락하지 않습니다.` };
+    if (aiCap.under) return { ok: false, why: `${aiTeam} 구단이 연봉 하한(${aiCap.fl.toFixed(1)}억) 아래로 내려가게 되어 수락하지 않습니다.` };
     // AI가 핵심 선수를 내줄 때는 더 큰 대가를 요구
     const star = tp.some(p => this.ovr(p) >= 65) ? 1.25 : 1.0, need = vGet * 1.12 * star + 0.1;   // 가치는 묶음 가치 기준
     return { ok: vGive >= need, vGive: Math.round(vGive * 10) / 10, vGet: Math.round(vGet * 10) / 10, need: Math.round(need * 10) / 10, why: vGive >= need ? null : `상대 구단이 받는 가치(${Math.round(vGive * 10) / 10})가 요구 수준(${Math.round(need * 10) / 10})에 못 미칩니다.` };

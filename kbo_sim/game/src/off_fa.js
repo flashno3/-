@@ -236,7 +236,8 @@
     const S = this.S, next = S.phase === 'offseason', y = S.year + (next ? 1 : 0), cap = this.cbtCap(y), exc = this.cbtExc(t), eid = exc ? exc.id : null, k = S.calib.cbtK || 1, out = new Set(outgoing.map(p => p.id));
     const base = this.players(t).filter(q => q.rookie !== y && !q.foreign).map(q => ({ id: q.id, v: this.cbtVal(q) * (q.id === eid ? 0.5 : 1) })), top = a => Math.round(a.slice().sort((x, z) => z - x).slice(0, 40).reduce((u, v) => u + v, 0) * k * 10) / 10;
     const before = top(base.map(x => x.v)), after = top(base.filter(x => !out.has(x.id)).map(x => x.v).concat(incoming.filter(q => q.rookie !== y && !q.foreign).map(q => this.cbtVal(q))));
-    return { before, after, cap, over: after > cap + 1e-9 && after > before + 1e-9 };
+    const fl = this.cbtFloor ? this.cbtFloor(y) : null;   /* 하한(2027~): 트레이드로 하한 아래로 내려가는 방향이면 under — AI 구단은 하지 않는다(시즌 중 AI 트레이드로 키움이 막 영입한 FA를 내보내 하한 미달이 되던 문제) */
+    return { before, after, cap, fl, over: after > cap + 1e-9 && after > before + 1e-9, under: fl !== null && after < fl - 1e-9 && after < before - 1e-9 };
   };
   proto.capBlockTrade = function (t, incoming, outgoing) {   // 트레이드로 받는 선수(보수 합 증가)가 상위 40명 합계를 상한 위로 올리면 막는다(FA 영입과 같은 규칙·같은 허용 토글)
     const S = this.S; if (S.cbt && S.cbt.allowOver) return null; const { before, after, cap, over } = this._capTrade(t, incoming, outgoing);

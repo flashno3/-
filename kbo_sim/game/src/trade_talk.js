@@ -105,6 +105,7 @@
     if (aiN > MX || myN > MX) return `보유 선수 ${MX}명 제한을 넘습니다.`; if (aiN < MN || myN < MN) return `보유 선수 최소 ${MN}명이 필요합니다.`;
     { const cb = this.capBlockTrade(me, tp, gp); if (cb) return cb; }
     if (this._capTrade(ai, gp, tp).over) return `${ai} 구단이 연봉 상한(${this.cbtCap()}억)을 넘게 되어 수락하지 않습니다.`;
+    { const cu = this._capTrade(ai, gp, tp); if (cu.under) return `${ai} 구단이 연봉 하한(${cu.fl.toFixed(1)}억) 아래로 내려가게 되어 수락하지 않습니다.`; }
     return null;
   };
 

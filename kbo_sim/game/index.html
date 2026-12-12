@@ -4111,7 +4111,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const S = this.S, next = S.phase === 'offseason', y = S.year + (next ? 1 : 0), cap = this.cbtCap(y), exc = this.cbtExc(t), eid = exc ? exc.id : null, k = S.calib.cbtK || 1, out = new Set(outgoing.map(p => p.id));
     const base = this.players(t).filter(q => q.rookie !== y && !q.foreign).map(q => ({ id: q.id, v: this.cbtVal(q) * (q.id === eid ? 0.5 : 1) })), top = a => Math.round(a.slice().sort((x, z) => z - x).slice(0, 40).reduce((u, v) => u + v, 0) * k * 10) / 10;
     const before = top(base.map(x => x.v)), after = top(base.filter(x => !out.has(x.id)).map(x => x.v).concat(incoming.filter(q => q.rookie !== y && !q.foreign).map(q => this.cbtVal(q))));
-    return { before, after, cap, over: after > cap + 1e-9 && after > before + 1e-9 };
+    const fl = this.cbtFloor ? this.cbtFloor(y) : null;   /* 하한(2027~): 트레이드로 하한 아래로 내려가는 방향이면 under — AI 구단은 하지 않는다(시즌 중 AI 트레이드로 키움이 막 영입한 FA를 내보내 하한 미달이 되던 문제) */
+    return { before, after, cap, fl, over: after > cap + 1e-9 && after > before + 1e-9, under: fl !== null && after < fl - 1e-9 && after < before - 1e-9 };
   };
   proto.capBlockTrade = function (t, incoming, outgoing) {   // 트레이드로 받는 선수(보수 합 증가)가 상위 40명 합계를 상한 위로 올리면 막는다(FA 영입과 같은 규칙·같은 허용 토글)
     const S = this.S; if (S.cbt && S.cbt.allowOver) return null; const { before, after, cap, over } = this._capTrade(t, incoming, outgoing);
@@ -5060,6 +5061,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     // AI 구단은 트레이드로 상한을 넘기지 않는다
     const aiCap = this._capTrade(aiTeam, gp, tp);   // 정산과 같은 계산(현재 연봉 근사는 계약금이 큰 선수에서 어긋남)
     if (aiCap.over) return { ok: false, why: `${aiTeam} 구단이 연봉 상한(${this.cbtCap()}억)을 넘게 되어 수락하지 않습니다.` };
+    if (aiCap.under) return { ok: false, why: `${aiTeam} 구단이 연봉 하한(${aiCap.fl.toFixed(1)}억) 아래로 내려가게 되어 수락하지 않습니다.` };
     // AI가 핵심 선수를 내줄 때는 더 큰 대가를 요구
     const star = tp.some(p => this.ovr(p) >= 65) ? 1.25 : 1.0, need = vGet * 1.12 * star + 0.1;   // 가치는 묶음 가치 기준
     return { ok: vGive >= need, vGive: Math.round(vGive * 10) / 10, vGet: Math.round(vGet * 10) / 10, need: Math.round(need * 10) / 10, why: vGive >= need ? null : `상대 구단이 받는 가치(${Math.round(vGive * 10) / 10})가 요구 수준(${Math.round(need * 10) / 10})에 못 미칩니다.` };
@@ -6614,7 +6616,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       if (pa.type !== pb.type) continue; if (pa.type === 'P' ? (pa.role === 'SP') !== (pb.role === 'SP') : (pa.pos === 'C') !== (pb.pos === 'C')) continue;
       const va = this.marketValue(pa), vbv = this.marketValue(pb), ratio = va / vbv; if (ratio < 0.85 || ratio > 1.15) continue;
       if (this.war(pb) < this.war(pa) + 0.3) continue;   // A는 당장의 전력이 나아져야 한다
-      if (this._capTrade(A, [pb], [pa]).over || this._capTrade(B, [pa], [pb]).over) continue;   // 상한을 넘기는 방향의 교환은 하지 않는다(정산과 같은 계산 — 현재 연봉 근사는 계약금이 큰 선수에서 어긋났다: 2029 두산 원태인 트레이드로 초과)
+      { const ca = this._capTrade(A, [pb], [pa]), cb = this._capTrade(B, [pa], [pb]); if (ca.over || cb.over || ca.under || cb.under) continue; }   /* 하한 아래로 내려가는 교환도 하지 않는다 */   // 상한을 넘기는 방향의 교환은 하지 않는다(정산과 같은 계산 — 현재 연봉 근사는 계약금이 큰 선수에서 어긋났다: 2029 두산 원태인 트레이드로 초과)
       pairs.push({ pa, pb, s: Math.abs(1 - ratio) - 0.05 * (this.war(pb) - this.war(pa)) });
     }
     if (!pairs.length) return null; pairs.sort((x, y) => x.s - y.s); const pick = pairs[Math.min(pairs.length - 1, Math.floor(r.random() * Math.min(3, pairs.length)))];
@@ -12560,6 +12562,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     if (aiN > MX || myN > MX) return `보유 선수 ${MX}명 제한을 넘습니다.`; if (aiN < MN || myN < MN) return `보유 선수 최소 ${MN}명이 필요합니다.`;
     { const cb = this.capBlockTrade(me, tp, gp); if (cb) return cb; }
     if (this._capTrade(ai, gp, tp).over) return `${ai} 구단이 연봉 상한(${this.cbtCap()}억)을 넘게 되어 수락하지 않습니다.`;
+    { const cu = this._capTrade(ai, gp, tp); if (cu.under) return `${ai} 구단이 연봉 하한(${cu.fl.toFixed(1)}억) 아래로 내려가게 되어 수락하지 않습니다.`; }
     return null;
   };
 
