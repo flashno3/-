@@ -1414,3 +1414,41 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 .pbpd { margin-top: 8px; }
 .feed.pbp { max-height: 55vh; overflow-y: auto; }
 .pbpw.open .feed.pbp { max-height: 70vh; }
+
+/* 선수 상세 2단(왼쪽 능력치·오른쪽 기록/세이버 백분위) — 2026-12-15 */
+.modal.wide { width: min(1000px, 100%); }
+.psum { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 14px; align-items: start; }
+.psl, .psr { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pstc { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+.pstc h3 { font-size: 14px; margin: 0 0 6px; }
+.pseg { flex-wrap: nowrap; gap: 4px; } .pseg button { min-height: 30px; padding: 3px 12px; font-size: 12.5px; }
+.pbas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-top: 4px; }
+.pbas > div { background: var(--surface); padding: 5px 4px 6px; text-align: center; display: flex; flex-direction: column; gap: 1px; }
+.pbas span { font-size: 11px; color: var(--muted); } .pbas b { font-size: 16.5px; line-height: 1.15; }
+.psec { font-size: 12px; font-weight: 700; color: var(--muted); margin: 10px 0 2px; letter-spacing: .02em; }
+.pctl { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); column-gap: 18px; }
+.pcr { display: grid; grid-template-columns: 70px 54px 1fr; gap: 8px; align-items: center; font-size: 13px; min-height: 28px; }
+.pcr > b { font-size: 15.5px; text-align: right; }
+.ptrk { position: relative; height: 8px; border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb, #2F66C8 22%, var(--surface2)), var(--surface2) 50%, color-mix(in srgb, #D0453A 22%, var(--surface2))); margin: 0 10px; }
+.ptrk b { position: absolute; top: 50%; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 10.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; transform: translate(-50%, -50%); border: 2px solid var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.25); font-variant-numeric: tabular-nums; }
+.ptrk b.hi { background: #D0453A; } .ptrk b.lo { background: #2F66C8; } .ptrk b.mid { background: #8A93A0; }
+.pnote { margin-top: 6px; line-height: 1.45; }
+@media (max-width: 760px) { .psum { grid-template-columns: 1fr; } .pctl { grid-template-columns: 1fr; } }
+
+/* 라이트 테마: 왼쪽 메뉴도 밝게(2026-12-15 사용자 요청 — '검은 화면이 너무 어둡다') */
+:root[data-theme="light"] .fmnav { background: color-mix(in srgb, var(--tp) 6%, #FFFFFF); color: #3A424D; border-right: 1px solid var(--line); }
+:root[data-theme="light"] .fmnav .club { color: #14181F; }
+:root[data-theme="light"] .fmnav .nh { color: #7A828E; }
+:root[data-theme="light"] .fmnav button:hover { background: color-mix(in srgb, var(--tp) 8%, #F0F2F5); }
+:root[data-theme="light"] .fmnav button[aria-current=true] { background: color-mix(in srgb, var(--tp) 14%, #FFFFFF); color: #14181F; }
+:root[data-theme="light"] .fmnav .nfoot { border-top-color: var(--line); }
+:root[data-theme="light"] .fmnav .nsec { border-top-color: var(--line); }
+@media (prefers-color-scheme: light) {
+  :root[data-theme="auto"] .fmnav { background: color-mix(in srgb, var(--tp) 6%, #FFFFFF); color: #3A424D; border-right: 1px solid var(--line); }
+  :root[data-theme="auto"] .fmnav .club { color: #14181F; }
+  :root[data-theme="auto"] .fmnav .nh { color: #7A828E; }
+  :root[data-theme="auto"] .fmnav button:hover { background: color-mix(in srgb, var(--tp) 8%, #F0F2F5); }
+  :root[data-theme="auto"] .fmnav button[aria-current=true] { background: color-mix(in srgb, var(--tp) 14%, #FFFFFF); color: #14181F; }
+  :root[data-theme="auto"] .fmnav .nfoot { border-top-color: var(--line); }
+  :root[data-theme="auto"] .fmnav .nsec { border-top-color: var(--line); }
+}

@@ -264,17 +264,29 @@
     const track = (b, e) => { const c = PLAYER[b.id] || (PLAYER[b.id] = { PA: 0, K: 0, BB: 0, HBP: 0, HR: 0, '1B': 0, '2B': 0, '3B': 0, ROE: 0, OUT: 0, SF: 0, RBI: 0, SB: 0, CS: 0 }); c.PA++; c[e]++; return c; };
     const trackRun = (b, k) => { const c = PLAYER[b.id] || (PLAYER[b.id] = { PA: 0, K: 0, BB: 0, HBP: 0, HR: 0, '1B': 0, '2B': 0, '3B': 0, ROE: 0, OUT: 0, SF: 0, RBI: 0, SB: 0, CS: 0 }); c[k]++; };
     const trackP = (p, e, outs, runs, ss, h) => {
-      const c = PITCH[p.id] || (PITCH[p.id] = { BF: 0, K: 0, BB: 0, HBP: 0, H: 0, HR: 0, outs: 0, R: 0 });
+      const c = PITCH[p.id] || (PITCH[p.id] = { BF: 0, K: 0, BB: 0, HBP: 0, H: 0, HR: 0, outs: 0, R: 0, ER: 0 });
       if (e) { c.BF++; if (e === 'K') c.K++; else if (e === 'BB') c.BB++; else if (e === 'HBP') c.HBP++; else if (e === 'HR') { c.H++; c.HR++; } else if (e === '1B' || e === '2B' || e === '3B') c.H++; }
-      c.outs += outs; c.R += runs;
+      c.outs += outs; c.R += runs; c.ER = (c.ER || 0) + erOf(e, outs, runs, h);
       if (ss && h) noteDec(ss, h, p, outs, runs);
     };
+    /* 자책점(난수와 무관 — 경기 결과는 바뀌지 않는다). 반 이닝 상태 h 에 실책 출루 주자(h.ue)·실책 없었다면의 아웃 수(h.xo)·포일/진루 실책 득점(h.urP)을 기록해
+       이번 사건의 득점 중 비자책을 뺀다. 비자책 = ① 실책 출루(ROE) 주자의 득점 ② 포일·진루 실책으로 들어온 득점 ③ 실책 출루 타석에서 난 득점 ④ 실책이 없었다면 이닝이 끝났을 상황(아웃+ROE ≥ 3) 뒤의 모든 득점.
+       ⚠ 단순화: 실책 출루 타석의 득점은 전부 비자책(실제로는 실책이 없어도 들어왔을 주자는 자책), 견제 악송구 진루·승계 주자 책임(실점은 마운드 투수에게)은 반영하지 않음 */
+    const ueDel = (h, r) => { if (h && h.ue) h.ue.delete(r); };
+    function erOf(e, outs, runs, h) {
+      if (!h) return runs;
+      const xo0 = h.xo || 0, ue = h.ue; let u = h.urP || 0; h.urP = 0;
+      if (ue && ue.size) for (const r of Array.from(ue)) if (r !== h.bases[0] && r !== h.bases[1] && r !== h.bases[2]) { ue.delete(r); u++; }
+      h.xo = xo0 + outs + (e === 'ROE' ? 1 : 0);
+      if (!runs || xo0 >= 3 || e === 'ROE') return 0;
+      return Math.max(0, runs - u);
+    }
     /* 승·패·세이브·홀드(난수와 무관 — 경기 결과는 바뀌지 않는다). 등판 순서·등판 때 점수 차·잡은 아웃·리드가 바뀐 순간을 기록하고 경기 끝에 정한다.
        ⚠ 단순화: 실점은 (기존과 같이) 그 순간 마운드의 투수에게 매기므로 패전·홀드 판정도 이를 따른다(승계 주자 책임 미반영). 세이브 = 이긴 팀 마지막 투수(승리 투수 아님)가
        3점 차 이내 리드에서 나와 1이닝 이상 또는 리드 상태로 3이닝 이상. 홀드 = 3점 차 이내 리드에서 나와 아웃 1개 이상 잡고 리드를 지킨 채 내려간 구원(마무리·승리 투수 제외).
        선발승은 5이닝(15아웃) 이상, 못 채우면 이긴 팀 구원 중 가장 많은 아웃을 잡은 투수 */
     /* 경기별 박스(기사·하이라이트용): 누적 기록의 경기 전후 차이 — 난수와 무관 */
-    const BK = ['PA', 'HR', '1B', '2B', '3B', 'BB', 'HBP', 'K', 'RBI', 'SB', 'SF'], PK = ['outs', 'R', 'K', 'BB', 'H', 'HR'];
+    const BK = ['PA', 'HR', '1B', '2B', '3B', 'BB', 'HBP', 'K', 'RBI', 'SB', 'SF'], PK = ['outs', 'R', 'K', 'BB', 'H', 'HR', 'ER'];
     const snapBox = (bats, pits) => ({ b: Object.fromEntries(bats.map(x => [x.id, BK.map(k => (PLAYER[x.id] || {})[k] || 0)])), p: Object.fromEntries(pits.map(x => [x.id, PK.map(k => (PITCH[x.id] || {})[k] || 0)])) });
     const diffBox = sn => { const bat = {}, pit = {};
       for (const id in sn.b) { const c = PLAYER[id]; if (!c) continue; const d = {}; let any = false; BK.forEach((k, i) => { const v = (c[k] || 0) - sn.b[id][i]; if (v) { d[k] = v; any = true; } }); if (any) bat[id] = d; }
@@ -292,7 +304,7 @@
     }
     function decideGame(SH, SA, rh, ra) {
       const out = { W: null, L: null, SV: null, HLD: [] };
-      for (const ss of [SH, SA]) { const D = decOf(ss); D.apps.forEach((a, i) => { const c = PITCH[a.id] || (PITCH[a.id] = { BF: 0, K: 0, BB: 0, HBP: 0, H: 0, HR: 0, outs: 0, R: 0 }); c.G = (c.G || 0) + 1; if (i === 0) c.GS = (c.GS || 0) + 1; }); }
+      for (const ss of [SH, SA]) { const D = decOf(ss); D.apps.forEach((a, i) => { const c = PITCH[a.id] || (PITCH[a.id] = { BF: 0, K: 0, BB: 0, HBP: 0, H: 0, HR: 0, outs: 0, R: 0, ER: 0 }); c.G = (c.G || 0) + 1; if (i === 0) c.GS = (c.GS || 0) + 1; }); }
       if (rh === ra) return out;
       const win = rh > ra ? SH : SA, lose = win === SH ? SA : SH, DW = decOf(win), DL = decOf(lose), A = DW.apps;
       if (!A.length) return out;
@@ -316,12 +328,12 @@
         if (h.har && bases[0] && h.outs < 3) {   // 히트앤드런 중 삼진: 스타트한 주자는 도루 시도와 같은 결과
           const runner = bases[0];
           if (rng.random() < comb(runner.p.sbp - (h.holdPen || 0), 1 - h.dm[2], 1 - CSLG)) { bases[1] = runner; bases[0] = null; }
-          else { bases[0] = null; h.outs++; stats.CS++; trackRun(runner, 'CS'); }
+          else { ueDel(h, runner); bases[0] = null; h.outs++; stats.CS++; trackRun(runner, 'CS'); }
         }
       }
       else if (e === 'OUT') {
         if (bases[0] && h.outs < 2 && rng.random() < ENV.gdp * (h.har ? 0.55 : 1)) {
-          bases[0] = null; h.outs += 2; stats.GDP++;
+          ueDel(h, bases[0]); bases[0] = null; h.outs += 2; stats.GDP++;
           if (h.outs >= 3) return 'END';
           if (bases[2]) { h.runs++; bases[2] = null; }
           if (bases[1]) { bases[2] = bases[1]; bases[1] = null; }
@@ -358,7 +370,7 @@
       if (!h.har && bases[0] && !bases[1] && h.outs < 2 && rng.random() < bases[0].p.sba * ENV.sb_mult * (h.holdMult || 1)) {
         const runner = bases[0];
         if (rng.random() < comb(runner.p.sbp - (h.holdPen || 0), 1 - dm[2], 1 - CSLG)) { bases[1] = runner; bases[0] = null; stats.SB++; trackRun(runner, 'SB'); if (h.log) h.log.push({ k: 'SB', b: runner }); }
-        else { bases[0] = null; h.outs++; stats.CS++; trackRun(runner, 'CS'); if (h.log) h.log.push({ k: 'CS', b: runner }); }
+        else { ueDel(h, runner); bases[0] = null; h.outs++; stats.CS++; trackRun(runner, 'CS'); if (h.log) h.log.push({ k: 'CS', b: runner }); }
         if (h.outs >= 3) { h.idx--; trackP(p, null, h.outs - o0, h.runs - r0, ss, h); return true; }
       }
       if (bases[0] || bases[1] || bases[2]) {
@@ -366,7 +378,7 @@
         const k = x < c1 ? 'WP' : x < c2 ? 'PB' : x < c3 ? 'BK' : x < c4 ? 'EA' : null;
         if (k) {
           stats[k] = (stats[k] || 0) + 1;
-          if (bases[2]) h.runs++;
+          if (bases[2]) { h.runs++; if (k === 'PB' || k === 'EA') { h.urP = (h.urP || 0) + 1; ueDel(h, bases[2]); } }   // 포일·진루 실책 득점은 비자책
           bases[2] = bases[1]; bases[1] = bases[0]; bases[0] = null;
           if (h.log) h.log.push({ k });
         }
@@ -376,6 +388,7 @@
       const e = pa(b, p, rng, dm, mod); stats.PA++; stats[e]++;
       const tc = track(b, e), rb = h.runs, oa = h.outs;
       const sig = applyEvent(h, e, b, rng, stats, tc);
+      if (e === 'ROE') (h.ue || (h.ue = new Set())).add(b);   // 실책 출루 주자(자책점 계산용)
       if (e !== 'ROE' && sig !== 'CONT') tc.RBI += h.runs - rb;
       trackP(p, e, h.outs - o0, h.runs - r0, ss, h);
       if (h.log) h.log.push({ k: 'PA', b, p, e, runs: h.runs - rb, outs: h.outs, dout: h.outs - oa });
@@ -510,7 +523,7 @@
       _finishTactic() { return this._after(false); }
       pinchRun(side, base, nb) {   // 주자 교체(대주자): 타순과 수비 위치를 이어받는다
         const old = this.h.bases[base]; if (side !== this.batSide || !old) return [];
-        const slot = this.L[side].indexOf(old); this.L[side][slot] = nb; this.h.bases[base] = nb; const as = this.assign[side].find(x => x[0] === old); if (as) as[0] = nb;
+        const slot = this.L[side].indexOf(old); this.L[side][slot] = nb; this.h.bases[base] = nb; if (this.h.ue && this.h.ue.delete(old)) this.h.ue.add(nb); const as = this.assign[side].find(x => x[0] === old); if (as) as[0] = nb;
         this.subs[side].push({ out: old, in: nb, slot }); this._dm(); const e = { k: 'PR', side, out: old, in: nb }; this.log.push(e); return [e];
       }
       swapPos(side, a, b) {   // 두 선수의 수비 위치 맞교환(지명타자 포함)
@@ -540,7 +553,7 @@
           if (h.runs > rb0) trackP(pit, null, 0, h.runs - rb0, this.staff[this.fldSide], h);   // 보크 득점도 마운드 투수 실점
           h.log.push({ k: 'PO', b: runner, balk: true }); return this._after(h.limit !== null && h.runs > h.limit); }
         const speed = Math.min(1, runner.p.sba / 0.15), pOut = (0.03 + 0.08 * (1 - speed)) * Math.pow(0.6, h.pk - 1), x = this.rng.random();
-        if (x < pOut) { bs[b] = null; h.outs++; this.stats.CS++; trackRun(runner, 'CS'); trackP(this.staff[this.fldSide].cur, null, 1, 0, this.staff[this.fldSide], h); h.log.push({ k: 'PO', b: runner, out: true }); }
+        if (x < pOut) { ueDel(h, runner); bs[b] = null; h.outs++; this.stats.CS++; trackRun(runner, 'CS'); trackP(this.staff[this.fldSide].cur, null, 1, 0, this.staff[this.fldSide], h); h.log.push({ k: 'PO', b: runner, out: true }); }
         else if (x > 0.985 && b < 2 && !bs[b + 1]) { bs[b + 1] = runner; bs[b] = null; h.log.push({ k: 'PO', b: runner, err: true }); }
         else h.log.push({ k: 'PO', b: runner });
         return this._after(false);
@@ -558,7 +571,7 @@
         const runner = bs[from], pen = from === 1 ? 0.12 : 0;
         const ok = this.rng.random() < Math.max(0.05, comb(runner.p.sbp - (this.tact[this.fldSide].hold ? 0.10 : 0), 1 - dm[2], 1 - CSLG) - pen);
         if (ok) { bs[from + 1] = runner; bs[from] = null; this.stats.SB++; trackRun(runner, 'SB'); h.log.push({ k: 'SB', b: runner }); }
-        else { bs[from] = null; h.outs++; this.stats.CS++; trackRun(runner, 'CS'); trackP(ss.cur, null, 1, 0, ss, h); h.log.push({ k: 'CS', b: runner }); }
+        else { ueDel(h, runner); bs[from] = null; h.outs++; this.stats.CS++; trackRun(runner, 'CS'); trackP(ss.cur, null, 1, 0, ss, h); h.log.push({ k: 'CS', b: runner }); }
         return this._after(false);
       }
       bunt() {    // 희생번트(주자 있고 2사 미만)
@@ -569,7 +582,7 @@
         if (x < 0.66) {   // 성공: 타자 아웃, 주자 한 베이스씩
           res = 'SH'; h.outs++; if (bs[2]) { h.runs++; bs[2] = null; } if (bs[1]) { bs[2] = bs[1]; bs[1] = null; } if (bs[0]) { bs[1] = bs[0]; bs[0] = null; }
         } else if (x < 0.82) { res = 'OUT'; h.outs++; }                                   // 실패: 타자만 아웃
-        else if (x < 0.92) { res = 'FC'; const lead = bs[2] ? 2 : (bs[1] ? 1 : 0); bs[lead] = null; h.outs++; if (bs[0]) { if (bs[1]) { if (bs[2]) h.runs++; bs[2] = bs[1]; } bs[1] = bs[0]; } bs[0] = b; } // 야수선택: 선두 주자 아웃, 타자는 1루 — 1루 주자는 타자에게 밀려(강제) 진루하고 뒤 주자도 연쇄로 밀린다(주자가 사라지지 않게)
+        else if (x < 0.92) { res = 'FC'; const lead = bs[2] ? 2 : (bs[1] ? 1 : 0); ueDel(h, bs[lead]); bs[lead] = null; h.outs++; if (bs[0]) { if (bs[1]) { if (bs[2]) h.runs++; bs[2] = bs[1]; } bs[1] = bs[0]; } bs[0] = b; } // 야수선택: 선두 주자 아웃, 타자는 1루 — 1루 주자는 타자에게 밀려(강제) 진루하고 뒤 주자도 연쇄로 밀린다(주자가 사라지지 않게)
         else { res = '1B'; const e = '1B'; this.stats['1B']++; const tc = track(b, e); applyEvent(h, e, b, this.rng, this.stats, tc); tc.RBI += h.runs - r0; }
         if (res !== '1B') { const c = PLAYER[b.id] || (PLAYER[b.id] = { PA: 0, K: 0, BB: 0, HBP: 0, HR: 0, '1B': 0, '2B': 0, '3B': 0, ROE: 0, OUT: 0, SF: 0, RBI: 0, SB: 0, CS: 0 }); c.PA++; if (res === 'SH') c.SF++; else c.OUT++; }
         trackP(ss.cur, res === '1B' ? '1B' : null, h.outs - o0, h.runs - r0, ss, h);
