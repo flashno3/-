@@ -177,7 +177,7 @@
     }
     if (p.type === 'B') {
       const L0 = set.lineup; if (!L0.some(x => x.id === p.id)) {
-        const can = pos => pos === 'DH' || p.pos === pos || (p.gs && p.gs[pos] >= 20);
+        const can = pos => pos === 'DH' || p.pos === pos || this.posExp(p, pos) >= 20;
         const c = L0.map((x, i) => ({ i, x, loss: this.posScore(S.players[x.id], x.pos) - this.posScore(p, x.pos) })).filter(o => can(o.x.pos)).sort((a, b) => a.loss - b.loss)[0];
         if (!c) return { ok: done.length > 0, what: done.join(' · ') + ' · 맡을 수 있는 수비 자리가 없어 벤치 대기', why: '맡을 수 있는 자리가 없어' };
         done.push(`선발 라인업 ${c.i + 1}번 ${c.x.pos} 기용(${nm(c.x.id)} 대신)`); L0[c.i] = { id: p.id, pos: c.x.pos };

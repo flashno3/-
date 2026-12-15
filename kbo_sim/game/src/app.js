@@ -619,12 +619,24 @@
     const note = `백분위: ${farm ? '2군' : '1군'} ${isB ? pool.min + '타석' : Math.floor(pool.min / 3) + '이닝'} 이상 ${pool.n}명 기준, 100 = 최고(낮을수록 좋은 지표는 뒤집어 표시)${few ? ' · <b>표본 적음</b>(기준 미달 — 참고용)' : ''}${farm ? '' : ` · 구장 보정 ${m.pf.toFixed(3)}`}${erNote}`;
     return `<div class="pstc">${head}${basic}<div class="psec">세이버 지표</div><div class="pctl">${rows}</div><div class="small muted pnote">${note}</div></div>`;
   }
+  /* 선수 상세: 수비 숙련(위치별 경험) + 포지션 변경 훈련 */
+  function posBlock(p, mine) {
+    const I = L.posTrainInfo(), cur = mine ? L.posTrainOf(p.id) : null;
+    const chips = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'].map(ps => { const l = L.fitLevel(p, ps), e = Math.round(L.posExp(p, ps) * 10) / 10, px = (p.px && p.px[ps]) || 0; return `<span class="chip ${l === 2 ? 'ks' : l === 1 ? 'in' : ''}" title="실전 경험 ${(p.gs && p.gs[ps]) || 0}${px ? ' + 훈련 ' + Math.round(px * 10) / 10 : ''}">${posName[ps]}${l === 2 ? ' ●' : l === 1 ? ' ○' : ''}${l < 2 && e > 0 ? ' <span class="muted">' + e + '</span>' : ''}</span>`; }).join(' ');
+    let tr = '';
+    if (mine) {
+      const can = I.targets.filter(q => q !== p.pos && !L.posTrainCan(p, q)), full = !cur && L.posTrainList().length >= L.posTrainLimit();
+      const mains = I.targets.filter(q => L.posTrainState(p, q).canMain);
+      const now = cur ? (() => { const st = L.posTrainState(p, cur.to); return `<div class="small" style="margin-top:4px">포지션 훈련 중: <b>${posName[cur.to]}</b> — 경험 ${st.exp}/${I.FAM} · 하루 +${st.rate}${st.lv >= 1 ? ' · <span class="pos">소화 가능</span>' : st.fitDays !== null ? ` · 약 ${st.fitDays}일 뒤 소화 가능` : ' · 훈련만으로는 부족(실전 필요)'} <button class="sm" data-act="posTrainStopA" data-a="${p.id}">중단</button></div>`; })() : '';
+      tr = `<div class="small" style="margin-top:6px"><b>포지션 변경 훈련</b> <span class="muted">${L.posTrainList().length}/${L.posTrainLimit()}명</span></div>${now}${can.length ? `<div class="chips wrap" style="margin-top:4px">${can.map(q => { const st = L.posTrainState(p, q); return `<button class="sm ${cur && cur.to === q ? 'primary' : ''}" data-act="posTrainA" data-a="${p.id}|${q}" ${full ? 'disabled' : ''} title="하루 +${st.rate}${st.lv >= 1 ? ' · 이미 소화 가능(주 포지션 전환용 경험)' : st.fitDays !== null ? ' · 약 ' + st.fitDays + '일 뒤 소화 가능' : ''}">${posName[q]}${st.lv >= 1 ? ' ○' : st.fitDays !== null ? ' ' + st.fitDays + '일' : ''}</button>`; }).join('')}</div>` : ''}${full ? '<div class="small muted">동시 훈련 인원이 찼습니다(훈련 센터에서 정리).</div>' : ''}${mains.length ? `<div class="chips wrap" style="margin-top:4px">${mains.map(q => `<button class="sm primary" data-act="posMainA" data-a="${p.id}|${q}">주 포지션을 ${posName[q]}로 전환</button>`).join('')}</div>` : ''}`;
+    }
+    return `<div class="small">수비 숙련: ${chips}</div><div class="small muted">● 주포지션 ○ 소화 가능(경험 ${I.FAM} 이상). 숫자 = 경험(실전 선발 경기 — 지난 시즌은 해마다 0.8배로 줄여 환산 — + 포지션 훈련). 경험이 적을수록 수비가 크게 떨어집니다.</div>${tr}`;
+  }
   function modalPlayer(id) {
     const p0 = P(id); if (L.hiddenForeign(p0)) { const e = L.fEst(p0); return `<div class="modal-bg" data-act="closeModal"><div class="modal" data-stop="1" role="dialog" aria-label="선수 상세"><div class="mhead"><div class="row" style="flex-wrap:nowrap"><h2 style="flex:1;margin:0">${esc(p0.ko)}</h2><button class="sm primary" data-act="closeModal" aria-label="닫기">✕</button></div></div><div class="mbody"><div class="small">${pos(p0)} · ${p0.age}세 · ${foreignOvr(p0)} <span class="muted">(추정, 조사 ${e.n}회)</span></div><div class="small muted">KBO 기록이 없는 외국인이라 능력은 스카우트 조사로만 정확해집니다. 영입하면 진짜 능력을 알 수 있습니다.</div></div></div></div>`; }
     const p = p0, mine = p.team === U(), s = L.sub(p);
     const bars = Object.entries(s).map(([k, v]) => `<span>${k}</span><div class="bar"><i style="width:${(v - 20) / 60 * 100}%"></i></div><b class="num">${v}</b>`).join('');
-    const gsl = p.type === 'B' ? Object.entries(p.gs).filter(([k, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${posName[k]} ${v}경기`).join(' · ') : '';
-    const fits = p.type === 'B' ? `<div class="small">수비 숙련: ${['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'].map(ps => { const l = L.fitLevel(p, ps); return `<span class="chip ${l === 2 ? 'ks' : l === 1 ? 'in' : ''}">${posName[ps]}${l === 2 ? ' ●' : l === 1 ? ' ○' : ''}</span>`; }).join(' ')}</div><div class="small muted">● 주포지션 ○ 소화 가능(선발 15경기 이상). 선발로 나서면 경기 수가 쌓여 새 포지션에 적응합니다.${gsl ? ' 선발 기록: ' + gsl : ''}</div>` : '';
+    const fits = p.type === 'B' ? posBlock(p, mine) : '';
     const pot = p.peak !== undefined && p.scout ? `<span class="chip" title="스카우트 추정 성장 상한입니다. 실제 정점은 달라질 수 있고, 시즌을 거치며 평가가 정확해집니다.">잠재력 ${L.potLetter(p)} · ${L.tierLabel(Math.max(L.ovr(p), p.scout.ceil))}</span>` : (p.age <= 25 ? `<span class="chip" title="예상 정점 기준: A 슈퍼스타급(68+) · B 확실한 주전급(57+) · C 준주전급(48+) · D 후보급(38+) · E 육성급. 스카우트 추정이며 시즌을 거치며 정확해집니다.">잠재력 ${L.potLetter(p)}</span>` : '');
     const dhChip = p.dh ? `<span class="chip" title="${esc(p.dh.school)} · ${p.dh.kind}${p.dh.pick ? ' ' + p.dh.pick + '순위' : ''}${p.dh.deb ? ' · 1군 데뷔 ' + p.dh.deb + ' · KBO ' + p.dh.ss + '시즌 출전' : ' · 1군 미데뷔'}">${p.dh.y}년 입단 · ${p.dh.univ ? '대졸' : '고졸'}${p.dh.round ? ' ' + p.dh.round + 'R' : p.dh.kind === '1차' ? ' 1차' : ''}</span>` : '';
     const draftChip = p.draft ? `<span class="chip" title="2027 신인 드래프트 ${p.draft.round}라운드 · ${esc(p.draft.school)}">드래프트 ${p.draft.round}R${p.bonus ? ' · 계약금 ' + p.bonus + '억' : ''}${p.twoWay ? ' · 투타겸업' : ''}</span>` : '';
@@ -2308,6 +2320,15 @@
       <div class="small muted" style="margin:4px 0">세부 능력을 같은 유형 리그 평균과 비교해 가장 뒤처진 항목을 찾고, 그 능력치를 키우는 개별 훈련을 시작합니다(효과는 개별 훈련 규칙과 같음). 30세 이하일수록 효과가 큽니다. 약점이 곧 단점은 아닙니다 — 컨택형 타자의 장타처럼 역할에 맞지 않는 항목은 건너뛰세요.</div>
       ${list.length ? list.map(x => { const ws = L.trainWeakness(x.p).filter(w => w.gap >= 4).slice(0, 3); return `<div class="slotrow"><div class="row" style="flex-wrap:nowrap"><div style="flex:1;min-width:0"><button class="linkbtn" data-act="player" data-a="${x.p.id}"><b>${esc(x.p.ko)}</b></button> <span class="muted small">${pos(x.p)} · ${x.p.age}세</span> ${ovrChip(L.ovr(x.p))}</div></div><div class="chips wrap">${ws.map(w => `<button class="sm ${w === x.w ? 'primary' : ''}" data-act="slotAddWeakDo" data-a="${x.p.id}:${w.focus}" ${used >= lim ? 'disabled' : ''} title="${esc(w.stat)} ${w.val} (평균 ${w.avg}) → ${esc(info(w.focus).n)} 훈련">${esc(w.stat)} ${w.val}<span class="muted"> /${w.avg}</span> 보완</button>`).join('')}</div></div>`; }).join('') : '<div class="small muted">뚜렷한 약점이 있는 선수가 없거나 개별 훈련 중입니다.</div>'}</div>`;
   }
+  function posTrainCard() {
+    const I = L.posTrainInfo(), list = L.posTrainList(), mp = L.multiPosList(), bar = (v, m) => `<div class="bar" style="flex:1;min-width:60px"><i style="width:${Math.min(100, v / m * 100)}%"></i></div>`;
+    const rows = list.map(x => { const p = P(x.id), st = L.posTrainState(p, x.to); return `<div class="row small" style="flex-wrap:nowrap;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)"><button class="linkbtn" data-act="player" data-a="${p.id}"><b>${esc(p.ko)}</b></button><span class="muted" style="white-space:nowrap">${posName[p.pos]}→${posName[x.to]}</span>${bar(st.exp, I.FAM)}<span style="white-space:nowrap">${st.exp}/${I.FAM}${st.lv >= 1 ? ' <span class="pos">가능</span>' : st.fitDays !== null ? ' · ' + st.fitDays + '일' : ''}</span><button class="sm" data-act="posTrainStopA" data-a="${p.id}">중단</button></div>`; }).join('');
+    const mrows = mp.map(x => `<span class="chip" style="cursor:pointer" data-act="player" data-a="${x.p.id}">${esc(x.p.ko)} ${posName[x.p.pos]} ● ${x.alt.map(q => posName[q]).join('·')} ○</span>`).join(' ');
+    return `<div class="card"><div class="row"><h2 style="margin:0">포지션 변경 훈련</h2><span class="sp"></span><span class="small muted">${list.length}/${L.posTrainLimit()}명 · 수비 코치 ${esc(L.trainCoach('B', 'def').who)}</span></div>
+      <div class="small muted" style="margin-top:4px">선수 상세 화면에서 새 수비 위치를 골라 훈련을 시작합니다. 훈련 경험이 실전 경험과 합쳐 ${I.FAM} 이상이 되면 그 위치를 소화할 수 있습니다(훈련으로는 위치당 ${I.PX_CAP}까지). 경험 ${I.MAIN} 이상 + 실전 선발 ${I.MAIN_GS}경기 이상이면 주 포지션을 바꿀 수 있습니다. 쉬운 위치(1루·코너 외야)일수록, 젊을수록, 수비 코치가 좋을수록 빠르고 2군 선수는 1.25배 빠릅니다. 새 시즌 캠프 때 30일치가 더해지고 부상 중에는 멈춥니다. 포수 전환은 대상이 아닙니다.</div>
+      ${rows || '<div class="small muted" style="margin-top:6px">훈련 중인 선수가 없습니다.</div>'}
+      <div class="small" style="margin-top:8px"><b>멀티 포지션 선수</b> <span class="muted">${mp.length}명 · ● 주포지션 ○ 소화 가능</span></div><div class="chips wrap" style="margin-top:4px">${mrows || '<span class="small muted">주 포지션 외에 소화 가능한 위치가 있는 선수가 없습니다.</span>'}</div></div>`;
+  }
   function screenTrain() {
     const S = L.S; ui.trainPv = L.trainPreview();
     const pr = L.trainPresets(), presets = pr.map(x => `<span class="presetchip"><button class="sm" data-act="trainPreset" data-a="${x.id}" title="${esc(x.tip || '내가 저장한 설정')}">${esc(x.name)}</button>${x.builtin ? '' : `<button class="sm" data-act="trainPresetDel" data-a="${x.id}" aria-label="삭제">✕</button>`}</span>`).join('');
@@ -2321,6 +2342,7 @@
       <div class="row" style="margin-top:6px"><input id="presetName" type="text" maxlength="12" placeholder="현재 설정을 저장할 이름" style="flex:1;min-width:0"><button class="sm" data-act="trainPresetSave">저장</button></div></div>
       ${trainSideCard('B')}${trainSideCard('P')}
       ${coachBoardCard()}
+      ${posTrainCard()}
       ${foldGroup('tr_adv', '고급 설정', `역할별 ${Object.keys(L.trainCfg().groups || {}).length}개 따로 · 개인 지도 ${slots.length}명 · 기술 프로젝트 ${L.skillProjects().length}/${L.skillLimit()}개`, `      ${trainGroupCard()}
       ${weakCard()}
       ${skillCard()}
@@ -3892,6 +3914,9 @@
     slotAddDo(a) { const e = L.slotAdd(a); if (e) toast(e); else { toast('개별 훈련을 시작했습니다.'); autosave(); } render(); },
     slotAddPick() { const id = ui.slotPick; if (!id) return toast('추가할 선수를 선택하세요.'); const e = L.slotAdd(id); if (e) toast(e); else { ui.slotPick = ''; autosave(); } render(); },
     slotSetA(a) { const [id, k, v] = a.split(':'), e = L.slotSet(id, k, v); if (e) toast(e); else autosave(); render(); },
+    posTrainA(a) { const [id, q] = a.split('|'), e = L.posTrainStart(id, q); if (e) toast(e); else { toast(`${P(id).ko}: ${posName[q]} 포지션 훈련을 시작했습니다.`); autosave(); } render(); },
+    posTrainStopA(a) { const e = L.posTrainStop(a); if (e) toast(e); else autosave(); render(); },
+    posMainA(a) { const [id, q] = a.split('|'), e = L.posMainChange(id, q); if (e) toast(e); else { toast(`${P(id).ko}의 주 포지션을 ${posName[q]}로 바꿨습니다.`); autosave(); } render(); },
     slotRemoveA(a) { const e = L.slotRemove(a); if (e) toast(e); else autosave(); render(); },
     campSet(a) { const [s, f, lv] = a.split(':'), e = L.setCamp(s, f, +lv); if (e) toast(e); else autosave(); render(); },
     team(a) { ui.viewTeam = a; ui.screen = 'teams'; ui.modal = null; render(); window.scrollTo(0, 0); },
@@ -4003,7 +4028,7 @@
     }
   };
   const UNDO_LABEL = { toggleActive: '1군/2군 이동', autoLineup: '라인업 자동 설정', autoPitch: '투수진 자동 설정', lmove: '타순 변경', plan: '경기 계획', train: '훈련 방침', policy: '운영 방침', captain: '주장 변경', quickAct: '빠른 메뉴 변경' };
-  Object.assign(UNDO_LABEL, { slotAddWeakDo: '약점 보완 훈련', trainSide: '훈련 설정', trainPreset: '훈련 프리셋', slotAddDo: '개별 훈련 추가', planApply: '개인 지도 계획', planEnd: '개인 지도 종료', planAutoA: '코치에게 맡기기', slotAddPick: '개별 훈련 추가', slotSetA: '개별 훈련 변경', slotRemoveA: '개별 훈련 종료', campSet: '비시즌 캠프' });
+  Object.assign(UNDO_LABEL, { slotAddWeakDo: '약점 보완 훈련', trainSide: '훈련 설정', trainPreset: '훈련 프리셋', slotAddDo: '개별 훈련 추가', planApply: '개인 지도 계획', planEnd: '개인 지도 종료', planAutoA: '코치에게 맡기기', slotAddPick: '개별 훈련 추가', slotSetA: '개별 훈련 변경', slotRemoveA: '개별 훈련 종료', posTrainA: '포지션 훈련', posTrainStopA: '포지션 훈련 중단', posMainA: '주 포지션 전환', campSet: '비시즌 캠프' });
   Object.keys(UNDO_LABEL).forEach(k => { const f = A[k]; if (f) A[k] = function (...args) { if (L) L.pushUndo(UNDO_LABEL[k]); return f.apply(this, args); }; });
   /* 길게 누르기(0.45초): 선수 행에서 빠른 메뉴 */
   let lpT = null, lpX = 0, lpY = 0, lpFired = false;

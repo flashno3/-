@@ -277,16 +277,18 @@
     }
     payroll(t) { return Math.round(this.S.teams[t].ids.reduce((a, id) => a + this.S.players[id].contract.salary, 0) * 10) / 10; }
     /* 포지션 숙련도: 2=주포지션, 1=소화 가능(해당 포지션 선발 15경기 이상), 0=부적합 */
+    /* 포지션 경험 = 실전 선발 경기 수(gs) + 포지션 훈련 경험(px, 경기 환산) */
+    posExp(p, pos) { return ((p.gs && p.gs[pos]) || 0) + ((p.px && p.px[pos]) || 0); }
     fitLevel(p, pos) {
       if (pos === 'DH') return 2; if (p.pos === pos) return 2;
-      if ((p.gs[pos] || 0) >= FAM) return 1;
+      if (this.posExp(p, pos) >= FAM) return 1;
       return 0;
     }
     fit(p, pos) { return this.fitLevel(p, pos) >= 1 ? 'ok' : 'bad'; }
     /* 경험이 적은 포지션(선발 1~14경기)은 경험 비례로 페널티가 줄어든다. 전혀 없으면 최대 */
     fitPenalty(p, pos) {
       const l = this.fitLevel(p, pos); if (l === 2) return 0; if (l === 1) return 3;
-      const g = (p.gs && p.gs[pos]) || 0; return g > 0 ? Math.round(POSPEN[pos] * (1 - (0.3 + 0.5 * g / FAM)) * 10) / 10 : POSPEN[pos];
+      const g = this.posExp(p, pos); return g > 0 ? Math.round(POSPEN[pos] * (1 - (0.3 + 0.5 * g / FAM)) * 10) / 10 : POSPEN[pos];
     }
     posScore(p, pos) { return pos === 'DH' ? this._runsB(p, true) : this._runsB(p, true) + this.defRuns(p, pos) - this.fitPenalty(p, pos) + (p.pos === pos ? 1.5 : 0) + (pos === 'C' && p.cs ? 40 * (p.cs - this.S.calib.fielding.lg.cs) : 0); }   // 포수는 어깨(도루저지)도 반영
     /* 주어진 9명에게 수비 위치를 최적 배정(타순은 그대로). 반환 {선수id: 포지션} */
@@ -305,7 +307,7 @@
     /* 선발로 나선 경기를 쌓으면 그 포지션에 익숙해진다(15경기 → 가능) */
     learnPosition(p, pos) {
       if (pos === 'DH' || p.type !== 'B') return; p.gs[pos] = (p.gs[pos] || 0) + 1;
-      if (p.gs[pos] >= FAM && !p.fr[pos]) { p.fr[pos] = { range: 44, err_reg: this.S.calib.fielding.lg.err[pos] * 1.25 }; this.invalidate(); }
+      if (this.posExp(p, pos) >= FAM && !p.fr[pos]) { p.fr[pos] = { range: 44, err_reg: this.S.calib.fielding.lg.err[pos] * 1.25 }; this.invalidate(); }
     }
 
     /* ------------------------------------------------------------ 투타 정보 */
@@ -408,7 +410,7 @@
       const okL = set.lineup.length === 9 && set.lineup.every(x => S.players[x.id] && S.players[x.id].type === 'B') && new Set(set.lineup.map(x => x.id)).size === 9;
       if (user && okL && set.lineup.some(x => !act(x.id))) {
         const inL = new Set(set.lineup.map(x => x.id)), bench = this.hitters(t, true).filter(p => !inL.has(p.id) && !this.isInj(p)), fixed = []; let noCand = false;
-        for (const x of set.lineup) { if (act(x.id)) continue; const val = q => this._runsB(q, true) + ((q.gs && q.gs[x.pos]) >= 40 ? 6 : 0) + (q.pos === x.pos ? 3 : 0), el = bench.filter(q => x.pos === 'DH' || (q.gs && q.gs[x.pos] >= 20) || q.pos === x.pos), c = (el.length ? el : bench).sort((a, b) => val(b) - val(a))[0] || null;   // 해당 위치 소화 가능 선수 우선, 없으면 가장 가치 높은 벤치 타자
+        for (const x of set.lineup) { if (act(x.id)) continue; const val = q => this._runsB(q, true) + (this.posExp(q, x.pos) >= 40 ? 6 : 0) + (q.pos === x.pos ? 3 : 0), el = bench.filter(q => x.pos === 'DH' || this.posExp(q, x.pos) >= 20 || q.pos === x.pos), c = (el.length ? el : bench).sort((a, b) => val(b) - val(a))[0] || null;   // 해당 위치 소화 가능 선수 우선, 없으면 가장 가치 높은 벤치 타자
           if (!c) { noCand = true; break; } bench.splice(bench.indexOf(c), 1); fixed.push([x, c]); }
         if (!noCand) { for (const [x, c] of fixed) { say(`라인업 자동 보정: ${nm(x.id)}(${x.pos}) 자리 → ${c.ko}`); x.id = c.id; } } else { set.lineup = this.bestLineup(this.hitters(t, true)); say('라인업을 대체할 선수가 없어 전체를 자동 편성했습니다.'); }
       } else if (!okL || (!user && set.lineup.some(x => !act(x.id)))) set.lineup = this.bestLineup(this.hitters(t, true));
@@ -587,8 +589,8 @@
           if (p.type === 'B') {
             batters.push({ id, key: id, name: p.name, team: t, age: p.age, PA: u.PA, G: u.G, p: farm ? p.p : this._modRates(p), hand: p.bats || null, pls: p.pls || 1 });
             const gsE = farm ? u.aiGs : ((t !== S.userTeam && p.aiGs) || p.gs), d = {}; for (const k in gsE) d[k] = [0, gsE[k]]; defense[id] = d; const fr = {};
-            for (const k in (p.fr || {})) if ((p.gs[k] || 0) >= FAM || k === p.pos) fr[k] = p.fr[k];
-            for (const k in p.gs) { const g = p.gs[k]; if (g > 0 && g < FAM && k !== p.pos && PEN_R[k]) { const tt = 0.8 * g / FAM; fr[k] = { range: PEN_R[k] + (50 - PEN_R[k]) * tt, err_reg: C.fielding.lg.err[k] * (PEN_E[k] - (PEN_E[k] - 1) * tt) }; } }   // 경험이 조금 있는 포지션은 페널티를 경험만큼 줄인다
+            for (const k in (p.fr || {})) if (this.posExp(p, k) >= FAM || k === p.pos) fr[k] = p.fr[k];
+            for (const k of new Set(Object.keys(p.gs).concat(Object.keys(p.px || {})))) { const g = this.posExp(p, k); if (g > 0 && g < FAM && k !== p.pos && PEN_R[k]) { const tt = 0.8 * g / FAM; fr[k] = { range: PEN_R[k] + (50 - PEN_R[k]) * tt, err_reg: C.fielding.lg.err[k] * (PEN_E[k] - (PEN_E[k] - 1) * tt) }; } }   // 경험이 조금 있는 포지션은 페널티를 경험만큼 줄인다
             fplayers[id] = fr;
             if (p.cs !== undefined && p.cs !== null) catchers[id] = { cs_reg: p.cs };
           } else pitchers.push({ id, name: p.name, team: t, age: p.age, GS: u.GS, G: u.G, IP: u.IP, ip_per_start: !farm && t === S.userTeam && u.ipgs ? u.ipgs * ({ save: 0.9, normal: 1, push: 1.1 }[this.policy().pitch]) : u.ipgs, p: farm ? p.p : this._modRates(p), stamina: p.stamina, hand: p.throws || null, pls: p.pls || 1 });
@@ -857,7 +859,7 @@
       const days = inRot ? Math.max(0, 4 - (S.day - (p.lastStart === undefined ? -99 : p.lastStart))) : (fat < 35 ? 0 : Math.ceil((fat - 34) / 8));
       return { left, days, label: days === 0 ? '오늘 가능' : `${days}일 뒤 가능`, level: fat >= 35 ? 'low' : fat >= 25 ? 'mid' : 'good', inRot };
     }
-    fitTag(p, pos) { return pos === 'DH' ? 'ok' : p.pos === pos ? 'main' : (p.gs && (p.gs[pos] || 0) >= 20) ? 'ok' : 'bad'; }
+    fitTag(p, pos) { return pos === 'DH' ? 'ok' : p.pos === pos ? 'main' : this.posExp(p, pos) >= 20 ? 'ok' : 'bad'; }
     /* 콜업(교체) 후보: 같은 유형의 1군 선수. 약한 선수·부진/피로한 선수 순으로 추천하고 라인업·로테이션 소속은 표시 */
     downCandidates(upId) {
       const S = this.S, t = S.userTeam, up = S.players[upId], set = S.teams[t].set, lin = new Set(set.lineup.map(x => x.id)), rot = new Set(set.rotation), bp = set.bullpen;

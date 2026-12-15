@@ -492,6 +492,35 @@ def load_defense(players):
     return st
 RD=load_defense(players)
 
+# 1군 선수의 과거 수비 경험(2020~2025 KBO 1군 수비 기록): 시작 데이터의 gs는 2026 한 시즌 선발 경기 수뿐이라 예전에 뛰던 포지션(예: 김지찬 2·유격)이 빠져 있다.
+#  주 포지션이 아닌 위치에 한해 gs = max(2026 선발, 2026 선발 + Σ 연도별 선발 × 0.8^(2026−연도))로 올린다(오래된 경험일수록 덜 반영 ⚠ 0.8은 퓨처스 주 포지션 추정과 같은 가정).
+#  주 포지션·2026 기록은 그대로. 이 경험으로 15경기 이상이 된 위치에 수비 범위 기록이 없으면 실전 적응과 같은 값(범위 44·실책률 리그×1.25)을 준다.
+def load_def_history(players):
+    import csv
+    f=D+'game/data/kbo_defense_2020_2026.csv'
+    if not os.path.exists(f): return {}
+    by={}
+    for r in csv.DictReader(l for l in open(f,encoding='utf-8-sig') if not l.startswith('#')):
+        q=DEFPOS.get(r['포지션']); y=int(r['연도'])
+        if q and y<2026: by.setdefault(r['KBO_playerId'],{}).setdefault(q,0.0); by[r['KBO_playerId']][q]+=int(r['GS'])*0.8**(2026-y)
+    st={'players':0,'raised':0,'newfit':0}
+    for p in players:
+        if p['type']!='B' or p.get('posSrc') or p.get('src')=='F': continue
+        h=by.get(str(p.get('kid')))
+        if not h: continue
+        hit=False
+        for q,v in h.items():
+            if q==p['pos']: continue
+            cur=p['gs'].get(q,0); nv=cur+int(round(v))
+            if nv<=cur: continue
+            p['gs'][q]=nv; st['raised']+=1; hit=True
+            if cur<15<=nv: st['newfit']+=1
+            if nv>=15 and q not in p['fr']: p['fr'][q]={'range':44,'err_reg':F['lg']['err'][q]*1.25}
+        if hit: st['players']+=1
+    return st
+RH=load_def_history(players)
+print('과거 수비 경험 반영:',RH)
+
 # KBO 선수 상세 '상황별' 좌우 기록(2024~2026 정규시즌): 선수별 좌우 상성 크기(pls, 리그 평균 1)와 표시용 기록(spl)
 #  타자: 좌투수 vs 우투수(언더 포함), 투수: 좌타자 vs 우타자. 지표 = 선형 가중 출루(wOBA 근사: 0.69BB+0.72HBP+0.89·1루타+1.27·2루타+1.62·3루타+2.10·홈런, 타석 = 타수+볼넷+사구)
 #  상성 차 = (반대 손 상대 wOBA − 같은 손 상대 wOBA), 리그 평균 차(손별)로 축소 추정: ĝ = ḡ + (g − ḡ)·n/(n+K), n = 1/(1/타석_좌 + 1/타석_우)
