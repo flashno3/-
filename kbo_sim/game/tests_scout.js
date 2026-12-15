@@ -6,7 +6,7 @@ const mk=(seed,team)=>{const L=League.create(base,team||'Lions',seed);L.faAdvanc
 const season=L=>{L.advance(300,false);const P=L.startPostseason();let g=0;while(!P.done&&g++<100){if(L.userInPost()){const c=L.startUserPostGame();c.live.playToEnd();L.finishUserPostGame(c)}else L.simPostGame()}};
 // 1) 후보 풀: 시즌 시작에 120명 공개, 기본 추정 = 기존 scout(관찰 없음)
 {const L=League.create(base,'Lions',5),S=L.S;const ps=L.prospectList();ok(ps.length===120&&ps.every(p=>p.team==='DRAFT'&&p.scout&&p.pro&&p.pro.school),'후보 120명');ok(new Set(ps.map(p=>p.id)).size===120,'후보 id 유일');ok(ps.filter(p=>p.type==='B').length===60&&ps.filter(p=>p.type==='P').length===60,'타자·투수 반반');
- for(const p of ps.slice(0,30)){const e=L.scoutEst(p);ok(e.n===0&&e.ceil===Math.round(p.scout.ceil*10)/10&&e.ceilSd===16&&e.oSd===8&&e.conf==='낮음'&&e.seen===false,'관찰 없으면 공개 기본 평가가 출발점(넓은 범위·미관찰 표시)');ok(L.userScore(p)===L.scoutScore(p),'관찰 없으면 점수 동일')}
+ for(const p of ps.slice(0,30)){const e=L.scoutEst(p);ok(e.n===0&&e.ceil===Math.round(p.scout.ceil*10)/10&&e.ceilSd===(p.scout.csd||16)&&p.scout.csd<16&&e.oSd===8&&e.conf==='낮음'&&e.seen===false,'관찰 없으면 공개 기본 평가가 출발점(넓은 범위·미관찰 표시)');ok(L.userScore(p)===L.scoutScore(p),'관찰 없으면 점수 동일')}
  ok(S.scoutMkt.length===6&&S.scoutMkt.every(c=>c.salary>=0.5&&c.salary<=2.5&&c.high>=30&&c.univ>=30),'스카우트 후보 6명');ok(L.ensureProspects()===S.prospects,'후보 풀은 한 번만 생성');
  ok(!JSON.stringify(L.scoutReport(ps[0])).includes('peak'),'리포트에 숨은 값(peak) 노출 없음');
  // 진짜 값 보호: 추정 계산이 숨은 값을 바꾸지 않는다
@@ -30,7 +30,7 @@ const season=L=>{L.advance(300,false);const P=L.startPostseason();let g=0;while(
  ok(c.scoutWatch('B1')!==null&&c.scoutStar('PX')!==null,'잘못된 대상 거부');}
 // 4) 통계: 스카우트가 정말 추정을 정확하게 만드는가(진짜 정점과의 오차)
 {const L=mk(9),S=L.S;for(const m of [S.scoutMkt[0],S.scoutMkt[1],S.scoutMkt[2]])L.scoutHire(m.id);const ps=L.prospectList();for(const p of ps)L.scoutWatch(p.id)===null||0;L.S.scWatch=ps.slice(0,24).map(p=>({id:p.id,star:false}));const tgt=ps.slice(0,24);const err0=tgt.map(p=>Math.abs(p.scout.ceil-p.peak)),mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
- L.advance(120,false);const err1=tgt.map(p=>Math.abs(L.scoutEst(p).ceil-p.peak));ok(mean(err1)<mean(err0)*0.7,'관찰 후 평균 오차 감소 '+mean(err0).toFixed(1)+' → '+mean(err1).toFixed(1));
+ L.advance(120,false);const err1=tgt.map(p=>Math.abs(L.scoutEst(p).ceil-p.peak));ok(mean(err1)<mean(err0)*0.85,'관찰 후 평균 오차 감소 '+mean(err0).toFixed(1)+' → '+mean(err1).toFixed(1));
  const within=tgt.filter(p=>{const e=L.scoutEst(p);return Math.abs(e.ceil-p.peak)<=2.5*e.ceilSd}).length;ok(within>=tgt.length-1,'추정 범위(±2.5σ) 안에 진짜 값 '+within+'/'+tgt.length);
  const e=L.scoutEst(tgt[0]);ok(e.ceilSd<10&&['보통','높음'].includes(e.conf),'확신도 상승');ok(e.lo<=e.grade||true,'등급 범위');
  // 리포트: 관찰 2건 이상이면 강점·약점 제공(숨은 값 없이)

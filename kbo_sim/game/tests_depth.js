@@ -23,7 +23,7 @@ for(const [team,seed] of [['Lions',5],['Bears',11]]){
  const nd=L.draftNeeds();ok(Object.keys(nd).join()==='C,IF,OF,SP,RP','필요도 그룹');for(const g in nd){const x=nd[g];ok(x.need>=0&&x.need<=1&&x.need>=Math.round(Math.max(0,x.target-x.have)/x.target*100)/100-1e-9,'필요도 ≥ 인원 기준 '+g);ok(x.need>=x.depth-1e-9,'필요도 ≥ 뎁스 '+g)}
  // 6) 추천: 자리 일치, 관찰한 후보 먼저, 결과 문구
  for(const s of L.depthSlots()){const r=L.depthRecs(s,pl,5);ok(r.every(x=>L.depthSlotOf(x.p)===s&&x.p.team==='DRAFT'&&x.f.txt),'추천 자리 '+s);for(let i=1;i<r.length;i++)ok(r[i-1].obs>=r[i].obs,'관찰 먼저 '+s)}
- let fits=0;for(const p of L.prospectAll()){const f=L.depthFit(p,pl);if(f){fits++;ok(['start','backup','long'].includes(f.kind)&&f.Y>=S.year+1,'후보 입단 해 이후 '+f.Y)}}ok(fits>10,'뎁스에 맞는 후보 '+fits);
+ let fits=0;for(const p of L.prospectAll()){const f=L.depthFit(p,pl);if(f){fits++;ok(['start','backup','long'].includes(f.kind)&&f.Y>=S.year+1,'후보 입단 해 이후 '+f.Y)}}ok(fits>=8,'뎁스에 맞는 후보 '+fits);   /* 2026-12-15 신인 공개 평가 보정 뒤 후보 평가가 낮아져 10명 안팎 */
  // 7) 로스터가 바뀌면 다시 계산
  const top=pl.years[0].d.SS.st;if(top){L.removeFromTeam(team,top.p.id);top.p.team='FA';const q=L.depthPlan();ok(q!==pl&&(!q.years[0].d.SS.st||q.years[0].d.SS.st.p.id!==top.p.id),'로스터 변경 반영')}
  ok(typeof L.depthWhy(pl.order[0],pl)==='string','공백 설명');

@@ -7,7 +7,8 @@
   const { proto, clamp, gauss, TEAMS, KO0, TRAITS } = LG.OFFC;
   /* ---------------- 선수 성장 / 노화 ---------------- */
   const AGING_SCALE = 0.7;
-  const TRAIN_PEAK = 3;   // 훈련 보정(배율−1) 1당 정점 +3 OVR/년(⚠ 가정)
+  const TRAIN_PEAK = 3;
+  const PK_RHO = 0.6;   // 정점 작은 변동의 평균회귀 계수(⚠ 가정)   // 훈련 보정(배율−1) 1당 정점 +3 OVR/년(⚠ 가정)
   const BCURVE = { 18: .32, 19: .30, 20: .28, 21: .26, 22: .22, 23: .18, 24: .13, 25: .08, 26: .04, 27: .01, 28: -.02, 29: -.04, 30: -.06, 31: -.08, 32: -.11, 33: -.14, 34: -.18, 35: -.22 };
   const PCURVE = { 18: .30, 19: .28, 20: .26, 21: .22, 22: .18, 23: .14, 24: .10, 25: .06, 26: .03, 27: .0, 28: -.02, 29: -.04, 30: -.06, 31: -.09, 32: -.12, 33: -.16, 34: -.2, 35: -.25 };
   /* 올 시즌 출전 비율(0~1): 1군 기록 + 0.8×2군 기록을 풀타임 기준(타자 450타석, 선발 550·불펜 200타자)과 비교 */
@@ -22,7 +23,7 @@
    *  각성: 정점 +2~4 / 벽: 정점 −2~4. 스카우트 추정치도 같은 만큼 움직인다(눈에 보이는 변화). 내 구단은 이벤트로 대응을 고른다. ⚠ 확률·크기는 가정 */
   const GR = { from: 30, to: 110, up: 0.0011, down: 0.0011, gap: 6 };
   const grr = (S, p, d, salt) => LG.OFFC.rngFor(S.seed, S.year, d, 7300 + salt + (parseInt(String(p.id).slice(1)) || 0) % 991).random();
-  proto._peakAdj = function (p, v) { p.peak = clamp(Math.round((p.peak + v) * 10) / 10, 25, 85); if (p.scout) p.scout.ceil = clamp(Math.round((p.scout.ceil + v) * 10) / 10, 25, 85); };
+  proto._peakAdj = function (p, v) { p.peak = clamp(Math.round((p.peak + v) * 10) / 10, 25, 85); if (p.scout) { p.scout.ceil = clamp(Math.round((p.scout.ceil + v) * 10) / 10, 25, 85); if (p.scout.cr !== undefined) p.scout.cr = clamp(Math.round((p.scout.cr + v) * 10) / 10, 25, 85); } };
   proto._growDay = function (d) {
     const S = this.S; if (S.phase !== 'regular' || d < GR.from || d > GR.to) return;
     const rd = LG.OFFC.rngFor(S.seed, S.year, d, 7300);   // 하루 난수 하나를 구단·선수 순서대로 쓴다
@@ -71,13 +72,14 @@
     if (a <= 26 && gain > 0 && p.peak === undefined) gain *= pf;
     if (p.peak !== undefined) {
       if (a <= 27) {   // 드래프트 신인: 정점을 향해 해마다 격차를 좁힌다(해마다 정점 자체도 흔들림: 대성장·정체 가능)
-        const jmp = r.random() < 0.05 ? (r.random() < 0.5 ? 5 : -5) : 0; p.peak = clamp(p.peak + gauss(r, 0, 1.8) + jmp, 25, 85);   // (난수 소비 순서는 기존과 같다)
+        /* 해마다 정점 흔들림: 작은 변동(σ1.8)은 평균회귀(전년 변동의 60%만 남김 — 누적 표준편차 약 2.3, 이전 순수 누적은 27세까지 최대 약 5.4로 스타 꼬리를 부풀림), 5% 도약·정체(±5)는 영구. (난수 소비 순서는 기존과 같다) */
+        const jmp = r.random() < 0.05 ? (r.random() < 0.5 ? 5 : -5) : 0, n0 = p.pkN || 0, n1 = PK_RHO * n0 + gauss(r, 0, 1.8); p.pkN = Math.round(n1 * 100) / 100; p.peak = clamp(p.peak + (n1 - n0) + jmp, 25, 85);
         if (jmp && p.team === this.S.userTeam && this.S.players[p.id] === p && this.story) {   // 예측용 복제본(devForecast)에는 기록하지 않는다
           this.story('train', jmp > 0 ? `겨울 사이 ${p.ko}(${a}세)이(가) 한 단계 올라섰다는 스카우트 보고(성장 상한 ↑)` : `${p.ko}(${a}세)이(가) 겨울 동안 정체됐다는 스카우트 보고(성장 상한 ↓)`, 2); (p.devLog = p.devLog || []).push({ y: this.S.year, v: jmp, why: jmp > 0 ? '겨울 사이 도약' : '겨울 사이 정체' }); if (p.devLog.length > 8) p.devLog.shift(); }
         const yrs = Math.max(1, 28 - a), g0 = clamp(((p.peak - old) / yrs) / 14 * (1 + gauss(r, 0, 0.3)) + gauss(r, 0, 0.04), -0.15, 0.7);
         gain = g0 > 0 ? g0 * pf : g0;
         p.scout.ceil = clamp(0.6 * p.scout.ceil + 0.4 * (p.peak + gauss(r, 0, 3)), 25, 85);   // 스카우트 평가가 시간이 지나며 정확해진다
-      } else { delete p.peak; delete p.pot; }
+      } else { delete p.peak; delete p.pot; delete p.pkN; }
     } else if (a <= 26 && p.pot > 0) { const g2 = Math.min(p.pot, 0.4) * (0.6 + 0.8 * r.random()) * pf; gain = Math.max(gain, g2); p.pot = Math.max(0, p.pot - Math.max(0, g2)); }
     const dv = a <= 28 && this.S.coach ? this._devEffects(p) : null;   // 육성 방향·코치진 효과(28세 이하)
     if (dv && gain > 0) gain *= dv.mul;

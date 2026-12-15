@@ -27,7 +27,7 @@ const mk = seed => { const L = League.create(base, 'Lions', seed); L.faAdvance(7
     const st = L.scoutStakes(); stakes += st.length;
     for (const sc of S.scouts) for (const k of ['up', 'down']) ok(st.filter(x => x.sid === sc.id && x.kind === k && x.y === S.year).length <= 1, '스카우트·종류별 시즌 1회');
     for (const x of st) { const p = S.players[x.pid], b = p.sc.by[x.sid]; ok(b.n >= 3, '관찰 3회 이상'); if (x.kind === 'up') { ok(x.est >= 57 && x.pub <= 62 && x.est - x.pub >= 10 - 0.1, '추천 조건 ' + JSON.stringify(x)); nUp++; if (p.peak >= x.pub + 4) hitUp++; } else ok(x.pub >= 58 && x.pub - x.est >= 10 - 0.1, '경고 조건'); }
-    ok(S.news.some(x => /제 이름을 걸겠습니다|이름값만큼/.test(x.text)) === st.length > 0, '추천·경고 소식');
+    { const hasN = S.news.some(x => /제 이름을 걸겠습니다|이름값만큼/.test(x.text)); ok(hasN ? st.length > 0 : (st.length === 0 || S.news.length >= 120), '추천·경고 소식'); }   /* 소식함은 최근 120건만 보관 — 시즌 초 추천 소식은 밀려날 수 있다 */
     // 3년 뒤 정산
     const y0 = S.year; ok(L._scoutStakeSettle() === 0, '3년 전에는 정산 안 함'); S.year = y0 + 3; const m = L._scoutStakeSettle(); ok(m === st.filter(x => S.players[x.pid] && S.players[x.pid].peak !== undefined).length, '3년 뒤 정산');
     const H = S.scoutHist.scouts; for (const sc of S.scouts) { const mine = st.filter(x => x.sid === sc.id && x.res !== 'void'); if (mine.length) ok(H[sc.id].stk.n === mine.length && H[sc.id].stk.hit === mine.filter(x => x.res === 'hit').length, '신뢰 기록 = 판정 합'); }

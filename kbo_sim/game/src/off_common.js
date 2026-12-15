@@ -27,12 +27,20 @@
     const und = dh ? (dh.deb == null || dh.deb > 2026) : p.src === 'F'; if (!und) return null;
     const g = dh ? (dh.univ ? 'col' : 'hs') : 'all'; return (UNDEB_LR[g] && UNDEB_LR[g][p.age]) || null;
   };
+  /* OVR 척도 보정(2026-12-15): 위 등급은 '통산 타석·이닝'(경력 길이) 기준이라, 그대로 정점 OVR 68+/57+에 대응시키면 리그 OVR 분포보다 훨씬 많은 스타가 나온다
+   * (게임 시작 국내 선수 952명 중 OVR 68+ 3명·57+ 25명·48+ 84명인데, 보정 전 가상 드래프트 한 해에 정점 68+ 약 3.5명·57+ 약 17명).
+   * 등급별 배율을 곱한 뒤 다시 합 1로 맞춘다. 배율 = 목표 풀 분포 ÷ 실제 지명 평균 분포 — 한 해 후보 132명 기준 정점 68+ 약 1명·57+ 약 4.6명·48+ 약 15명이 되도록
+   * (나이대별 리그 재고: 24~29세 6개 연령에 57+ 14명·68+ 3명 → 연령당 57+ 2~3명이 동시에 전성기). ⚠ 목표치는 게임 시작 리그 분포에서 역산한 가정 */
+  const OVR_CAL = [0.357, 0.444, 0.785, 0.968, 1.118];
+  const calTier = pr => { const w = pr.map((v, i) => v * OVR_CAL[i]), t = w.reduce((a, b) => a + b, 0); return w.map(v => v / t); };
+  /* 가상 드래프트 후보 풀(매년 약 132명: 지명 110명 + 미지명 22명)의 정점 등급 분포 = 실제 지명 슬롯 분포(1R 상위3·1R·2R…, 5R 이하 70명 + 미지명 22명은 5R 분포) 평균에 OVR 척도 보정 */
+  const POOL_PRIOR = [0.0075, 0.0275, 0.08, 0.17, 0.715];
   const slotPrior = dh => {
     let k = 'R5'; if (dh) { if (dh.kind === '1차') k = '1차'; else if (dh.kind === '육성선수') k = '육성'; else if (dh.kind === '해외') k = 'R1'; else if (dh.round) k = dh.round === 1 ? (dh.pick && dh.pick <= 3 ? 'R1top3' : 'R1') : 'R' + Math.min(dh.round, 5); }
-    return SLOT_PRIOR[k].map((v, i) => 0.85 * v + 0.15 * TIERS[i][1]);
+    return calTier(SLOT_PRIOR[k].map((v, i) => 0.85 * v + 0.15 * TIERS[i][1]));
   };
   const BONUS_SHARE = 0.35;   // 실제 FA 계약 26건의 계약금 비중 평균 36%(12~73%)
   const FA_END = 75, FA_REG_DAYS = 145, EXT_LIMIT = 3, FOREIGN_NEW = { gen: 14, aq: 2.8 }, FOREIGN_RAISE = { gen: 7, aq: 1.4 };
   const TRAITS = { clutch: '승부사', model: '모범생', free: '자유분방', leader: '리더형', shy: '소심형' };
-  LG.OFFC = { League, ORDER, ACTIVE_MAX, ROSTER_MAX, ROSTER_MIN, rngFor, clamp, TEAMS, SURN, GIV, POSW, gauss, KO0, LIM_DEADLINE, proto, news, TIERS, SLOT_PRIOR, slotPrior, undebLR, BONUS_SHARE, FA_END, FA_REG_DAYS, EXT_LIMIT, FOREIGN_NEW, FOREIGN_RAISE, TRAITS };
+  LG.OFFC = { League, ORDER, ACTIVE_MAX, ROSTER_MAX, ROSTER_MIN, rngFor, clamp, TEAMS, SURN, GIV, POSW, gauss, KO0, LIM_DEADLINE, proto, news, TIERS, SLOT_PRIOR, slotPrior, calTier, POOL_PRIOR, OVR_CAL, undebLR, BONUS_SHARE, FA_END, FA_REG_DAYS, EXT_LIMIT, FOREIGN_NEW, FOREIGN_RAISE, TRAITS };
 });

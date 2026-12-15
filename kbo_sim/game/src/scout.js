@@ -113,11 +113,12 @@
   proto.scoutTier = tier;
   proto.scoutEst = function (p) {
     if (!p || !p.scout) return null; const sc = p.sc, by = sc ? sc.by : {};
-    let pc = 1 / (SD0_C * SD0_C), nc = p.scout.ceil * pc, po = 1 / (SD0_O * SD0_O), no = p.scout.o * po, n = 0;
+    const sd0 = p.scout.csd || SD0_C;   /* 공개 평가가 사후 추정이면 그 불확실성을 사전 분산으로(구 저장 파일 후보는 기존 σ16) */
+    let pc = 1 / (sd0 * sd0), nc = p.scout.ceil * pc, po = 1 / (SD0_O * SD0_O), no = p.scout.o * po, n = 0;
     for (const id of Object.keys(by)) { const b = by[id]; if (!b.n) continue; n += b.n;
       const se2 = b.v2 !== undefined ? b.v2 / b.n : b.se * b.se, vc = BIAS_C * BIAS_C + se2 / b.n, vo = BIAS_O * BIAS_O + (b.vo2 !== undefined ? b.vo2 / b.n : SE_O * SE_O) / b.n; pc += 1 / vc; nc += (b.mc / b.n) / vc; po += 1 / vo; no += (b.mo / b.n) / vo; }
     const ceil = clamp(nc / pc, 25, 85), ceilSd = Math.sqrt(1 / pc), o = no / po, oSd = Math.sqrt(1 / po);
-    const conf = ceilSd >= 12 ? '낮음' : ceilSd >= 8 ? '보통' : '높음', rr = v => Math.round(v);
+    const conf = n === 0 || ceilSd >= 12 ? '낮음' : ceilSd >= 8 ? '보통' : '높음',   /* 확신도는 우리 관찰 기준(관찰 전에는 항상 낮음) */ rr = v => Math.round(v);
     return { o: r1(o), oSd: r1(oSd), ceil: r1(ceil), ceilSd: r1(ceilSd), n, seen: n > 0, oLo: rr(Math.max(0, o - oSd)), oHi: rr(o + oSd), cLo: rr(clamp(ceil - ceilSd, 20, 85)), cHi: rr(clamp(ceil + ceilSd, 20, 85)), conf, lo: tier(ceil - ceilSd), hi: tier(ceil + ceilSd), grade: tier(ceil), score: 0.35 * o + 0.65 * ceil };
   };
   proto.userScore = function (p) { if (!p.sc || !p.sc.by || !Object.keys(p.sc.by).length) return this.scoutScore(p); return this.scoutEst(p).score; };   // 관찰이 없으면 기존 점수 그대로
@@ -394,7 +395,7 @@
     const T = Engine.TEAMS, key = x => this.finReady && this.finReady() ? this.finBudget(x) : this.cbtPay(x), sorted = T.slice().sort((a, b) => key(a) - key(b)), rank = sorted.indexOf(t);
     return Math.round((0.05 + 0.30 * Math.max(0, rank) / (T.length - 1)) * 1000) / 1000;
   };
-  proto.aiScoutScore = function (t, p) { const q = this.aiScoutQ(t) * (p.hid ? HID_AI : 1), ceil = p.scout.ceil + q * (p.peak - p.scout.ceil), o = p.scout.o + q * (this.ovr(p) - p.scout.o); return 0.35 * o + 0.65 * ceil; };
+  proto.aiScoutScore = function (t, p) { const q = this.aiScoutQ(t) * (p.hid ? HID_AI : 1), c0 = p.scout.cr !== undefined ? p.scout.cr : p.scout.ceil, ceil = c0 + q * (p.peak - c0), o = p.scout.o + q * (this.ovr(p) - p.scout.o); return 0.35 * o + 0.65 * ceil; };
   proto.scoutRanking = function () { const S = this.S; return Engine.TEAMS.map(t => ({ t, q: t === S.userTeam ? null : this.aiScoutQ(t) })).sort((a, b) => a.q === null ? -1 : b.q === null ? 1 : b.q - a.q); };
 
   /* ---------------- 해외 후보군(외국인·아시아쿼터) ----------------
@@ -573,7 +574,7 @@
   };
   const vpick = (arr, h) => arr[Math.abs(h) % arr.length], KO1 = LG.KO || {};
   proto._consCeil = function (p) {   // 비교 기준 = 공개 기본 평가 상한. 예전에는 AI 구단 평균(진짜 정점이 일부 섞임)을 써서 의견 분류·추천에 정답이 새어 나갔다 → 공개 값만 쓴다
-    return p.scout.ceil;
+    return p.scout.cr !== undefined ? p.scout.cr : p.scout.ceil;   /* 스카우트 관찰값(보정 전 척도)과 같은 척도인 보정 전 공개 평가와 비교 */
   };
   proto.scoutVoices = function (p) {   // 이 후보를 본 현직 스카우트들의 의견(관찰 2회 이상)
     const S = this.S; if (!p || !p.sc || !p.sc.by) return [];

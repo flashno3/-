@@ -3318,14 +3318,22 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const und = dh ? (dh.deb == null || dh.deb > 2026) : p.src === 'F'; if (!und) return null;
     const g = dh ? (dh.univ ? 'col' : 'hs') : 'all'; return (UNDEB_LR[g] && UNDEB_LR[g][p.age]) || null;
   };
+  /* OVR 척도 보정(2026-12-15): 위 등급은 '통산 타석·이닝'(경력 길이) 기준이라, 그대로 정점 OVR 68+/57+에 대응시키면 리그 OVR 분포보다 훨씬 많은 스타가 나온다
+   * (게임 시작 국내 선수 952명 중 OVR 68+ 3명·57+ 25명·48+ 84명인데, 보정 전 가상 드래프트 한 해에 정점 68+ 약 3.5명·57+ 약 17명).
+   * 등급별 배율을 곱한 뒤 다시 합 1로 맞춘다. 배율 = 목표 풀 분포 ÷ 실제 지명 평균 분포 — 한 해 후보 132명 기준 정점 68+ 약 1명·57+ 약 4.6명·48+ 약 15명이 되도록
+   * (나이대별 리그 재고: 24~29세 6개 연령에 57+ 14명·68+ 3명 → 연령당 57+ 2~3명이 동시에 전성기). ⚠ 목표치는 게임 시작 리그 분포에서 역산한 가정 */
+  const OVR_CAL = [0.357, 0.444, 0.785, 0.968, 1.118];
+  const calTier = pr => { const w = pr.map((v, i) => v * OVR_CAL[i]), t = w.reduce((a, b) => a + b, 0); return w.map(v => v / t); };
+  /* 가상 드래프트 후보 풀(매년 약 132명: 지명 110명 + 미지명 22명)의 정점 등급 분포 = 실제 지명 슬롯 분포(1R 상위3·1R·2R…, 5R 이하 70명 + 미지명 22명은 5R 분포) 평균에 OVR 척도 보정 */
+  const POOL_PRIOR = [0.0075, 0.0275, 0.08, 0.17, 0.715];
   const slotPrior = dh => {
     let k = 'R5'; if (dh) { if (dh.kind === '1차') k = '1차'; else if (dh.kind === '육성선수') k = '육성'; else if (dh.kind === '해외') k = 'R1'; else if (dh.round) k = dh.round === 1 ? (dh.pick && dh.pick <= 3 ? 'R1top3' : 'R1') : 'R' + Math.min(dh.round, 5); }
-    return SLOT_PRIOR[k].map((v, i) => 0.85 * v + 0.15 * TIERS[i][1]);
+    return calTier(SLOT_PRIOR[k].map((v, i) => 0.85 * v + 0.15 * TIERS[i][1]));
   };
   const BONUS_SHARE = 0.35;   // 실제 FA 계약 26건의 계약금 비중 평균 36%(12~73%)
   const FA_END = 75, FA_REG_DAYS = 145, EXT_LIMIT = 3, FOREIGN_NEW = { gen: 14, aq: 2.8 }, FOREIGN_RAISE = { gen: 7, aq: 1.4 };
   const TRAITS = { clutch: '승부사', model: '모범생', free: '자유분방', leader: '리더형', shy: '소심형' };
-  LG.OFFC = { League, ORDER, ACTIVE_MAX, ROSTER_MAX, ROSTER_MIN, rngFor, clamp, TEAMS, SURN, GIV, POSW, gauss, KO0, LIM_DEADLINE, proto, news, TIERS, SLOT_PRIOR, slotPrior, undebLR, BONUS_SHARE, FA_END, FA_REG_DAYS, EXT_LIMIT, FOREIGN_NEW, FOREIGN_RAISE, TRAITS };
+  LG.OFFC = { League, ORDER, ACTIVE_MAX, ROSTER_MAX, ROSTER_MIN, rngFor, clamp, TEAMS, SURN, GIV, POSW, gauss, KO0, LIM_DEADLINE, proto, news, TIERS, SLOT_PRIOR, slotPrior, calTier, POOL_PRIOR, OVR_CAL, undebLR, BONUS_SHARE, FA_END, FA_REG_DAYS, EXT_LIMIT, FOREIGN_NEW, FOREIGN_RAISE, TRAITS };
 });
 
 (function (root, factory) {
@@ -3337,7 +3345,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   const { proto, clamp, gauss, TEAMS, KO0, TRAITS } = LG.OFFC;
   /* ---------------- 선수 성장 / 노화 ---------------- */
   const AGING_SCALE = 0.7;
-  const TRAIN_PEAK = 3;   // 훈련 보정(배율−1) 1당 정점 +3 OVR/년(⚠ 가정)
+  const TRAIN_PEAK = 3;
+  const PK_RHO = 0.6;   // 정점 작은 변동의 평균회귀 계수(⚠ 가정)   // 훈련 보정(배율−1) 1당 정점 +3 OVR/년(⚠ 가정)
   const BCURVE = { 18: .32, 19: .30, 20: .28, 21: .26, 22: .22, 23: .18, 24: .13, 25: .08, 26: .04, 27: .01, 28: -.02, 29: -.04, 30: -.06, 31: -.08, 32: -.11, 33: -.14, 34: -.18, 35: -.22 };
   const PCURVE = { 18: .30, 19: .28, 20: .26, 21: .22, 22: .18, 23: .14, 24: .10, 25: .06, 26: .03, 27: .0, 28: -.02, 29: -.04, 30: -.06, 31: -.09, 32: -.12, 33: -.16, 34: -.2, 35: -.25 };
   /* 올 시즌 출전 비율(0~1): 1군 기록 + 0.8×2군 기록을 풀타임 기준(타자 450타석, 선발 550·불펜 200타자)과 비교 */
@@ -3352,7 +3361,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
    *  각성: 정점 +2~4 / 벽: 정점 −2~4. 스카우트 추정치도 같은 만큼 움직인다(눈에 보이는 변화). 내 구단은 이벤트로 대응을 고른다. ⚠ 확률·크기는 가정 */
   const GR = { from: 30, to: 110, up: 0.0011, down: 0.0011, gap: 6 };
   const grr = (S, p, d, salt) => LG.OFFC.rngFor(S.seed, S.year, d, 7300 + salt + (parseInt(String(p.id).slice(1)) || 0) % 991).random();
-  proto._peakAdj = function (p, v) { p.peak = clamp(Math.round((p.peak + v) * 10) / 10, 25, 85); if (p.scout) p.scout.ceil = clamp(Math.round((p.scout.ceil + v) * 10) / 10, 25, 85); };
+  proto._peakAdj = function (p, v) { p.peak = clamp(Math.round((p.peak + v) * 10) / 10, 25, 85); if (p.scout) { p.scout.ceil = clamp(Math.round((p.scout.ceil + v) * 10) / 10, 25, 85); if (p.scout.cr !== undefined) p.scout.cr = clamp(Math.round((p.scout.cr + v) * 10) / 10, 25, 85); } };
   proto._growDay = function (d) {
     const S = this.S; if (S.phase !== 'regular' || d < GR.from || d > GR.to) return;
     const rd = LG.OFFC.rngFor(S.seed, S.year, d, 7300);   // 하루 난수 하나를 구단·선수 순서대로 쓴다
@@ -3401,13 +3410,14 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     if (a <= 26 && gain > 0 && p.peak === undefined) gain *= pf;
     if (p.peak !== undefined) {
       if (a <= 27) {   // 드래프트 신인: 정점을 향해 해마다 격차를 좁힌다(해마다 정점 자체도 흔들림: 대성장·정체 가능)
-        const jmp = r.random() < 0.05 ? (r.random() < 0.5 ? 5 : -5) : 0; p.peak = clamp(p.peak + gauss(r, 0, 1.8) + jmp, 25, 85);   // (난수 소비 순서는 기존과 같다)
+        /* 해마다 정점 흔들림: 작은 변동(σ1.8)은 평균회귀(전년 변동의 60%만 남김 — 누적 표준편차 약 2.3, 이전 순수 누적은 27세까지 최대 약 5.4로 스타 꼬리를 부풀림), 5% 도약·정체(±5)는 영구. (난수 소비 순서는 기존과 같다) */
+        const jmp = r.random() < 0.05 ? (r.random() < 0.5 ? 5 : -5) : 0, n0 = p.pkN || 0, n1 = PK_RHO * n0 + gauss(r, 0, 1.8); p.pkN = Math.round(n1 * 100) / 100; p.peak = clamp(p.peak + (n1 - n0) + jmp, 25, 85);
         if (jmp && p.team === this.S.userTeam && this.S.players[p.id] === p && this.story) {   // 예측용 복제본(devForecast)에는 기록하지 않는다
           this.story('train', jmp > 0 ? `겨울 사이 ${p.ko}(${a}세)이(가) 한 단계 올라섰다는 스카우트 보고(성장 상한 ↑)` : `${p.ko}(${a}세)이(가) 겨울 동안 정체됐다는 스카우트 보고(성장 상한 ↓)`, 2); (p.devLog = p.devLog || []).push({ y: this.S.year, v: jmp, why: jmp > 0 ? '겨울 사이 도약' : '겨울 사이 정체' }); if (p.devLog.length > 8) p.devLog.shift(); }
         const yrs = Math.max(1, 28 - a), g0 = clamp(((p.peak - old) / yrs) / 14 * (1 + gauss(r, 0, 0.3)) + gauss(r, 0, 0.04), -0.15, 0.7);
         gain = g0 > 0 ? g0 * pf : g0;
         p.scout.ceil = clamp(0.6 * p.scout.ceil + 0.4 * (p.peak + gauss(r, 0, 3)), 25, 85);   // 스카우트 평가가 시간이 지나며 정확해진다
-      } else { delete p.peak; delete p.pot; }
+      } else { delete p.peak; delete p.pot; delete p.pkN; }
     } else if (a <= 26 && p.pot > 0) { const g2 = Math.min(p.pot, 0.4) * (0.6 + 0.8 * r.random()) * pf; gain = Math.max(gain, g2); p.pot = Math.max(0, p.pot - Math.max(0, g2)); }
     const dv = a <= 28 && this.S.coach ? this._devEffects(p) : null;   // 육성 방향·코치진 효과(28세 이하)
     if (dv && gain > 0) gain *= dv.mul;
@@ -3450,14 +3460,15 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 })(typeof self !== 'undefined' ? self : this, function (LG, Engine) {
   'use strict';
   /* [오프시즌 분할] 신인 생성·잠재력·드래프트 지명 결과 — 원본 offseason.js 순서 그대로. 공용 심볼은 off_common.js(LG.OFFC). */
-  const { proto, TIERS, clamp, gauss, rngFor, slotPrior, SURN, GIV, POSW } = LG.OFFC;
+  const { proto, TIERS, clamp, gauss, rngFor, slotPrior, POOL_PRIOR, SURN, GIV, POSW } = LG.OFFC;
   /* ---------------- 신인 생성 ---------------- */
   /* ---------------- 신인 잠재력(최종 도달 능력치, 확률 분포) ----------------
-   * 드래프트 순번과 무관하게 선수마다 숨은 '정점 OVR'(peak)을 확률로 뽑는다. 스카우트 평가(scout.ceil)는 정점 + 오차(σ=16)라서
+   * 드래프트 순번과 무관하게 선수마다 숨은 '정점 OVR'(peak)을 확률로 뽑는다. 스카우트 평가(scout.ceil)는 정점 + 오차(σ=10)를 사전 분포로 보정한 값이라서
    * 높은 순번일수록 정점이 높을 가능성은 크지만 확정은 아니다(1라운드 실패·하위 지명 대박 모두 가능). */
   /* tilt: 지명 순위·계약금 등 사전 평가에 따른 기울기(0=무관). 등급 확률 ∝ 기본확률 × exp(tilt × [2,1,0,-1,-2]) — 확률만 바뀌고 결과는 열려 있다 */
-  proto.rollPeak = function (r, tilt, prior) {   // prior: 슬롯별 실제 등급 분포(5개 확률), 없으면 기본 확률
-    const q = [2, 1, 0, -1, -2], w = TIERS.map((t, i) => (prior ? prior[i] : t[1]) * Math.exp((tilt || 0) * q[i])), tot = w.reduce((a, b) => a + b, 0);
+  const tierW = (tilt, prior) => { const q = [2, 1, 0, -1, -2]; return TIERS.map((t, i) => (prior ? prior[i] : POOL_PRIOR[i]) * Math.exp((tilt || 0) * q[i])); };
+  proto.rollPeak = function (r, tilt, prior) {   // prior: 슬롯별 실제 등급 분포(5개 확률, OVR 척도 보정), 없으면 가상 후보 풀 분포(POOL_PRIOR)
+    const w = tierW(tilt, prior), tot = w.reduce((a, b) => a + b, 0);
     let x = r.random() * tot; for (let i = 0; i < TIERS.length; i++) { if ((x -= w[i]) < 0) return TIERS[i][2] + (TIERS[i][3] - TIERS[i][2]) * r.random(); }
     return 36;
   };
@@ -3471,6 +3482,13 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     if (!(tot > 0)) return clamp(ov + g, 25, 85);
     let x = r.random() * tot; for (let i = 0; i < w.length; i++) { if ((x -= w[i]) < 0) return 28 + i + r.random() * 0.99; }
     return clamp(ov + g, 25, 85);
+  };
+  /* 공개 평가(스카우트 기본 평가)의 사후 추정: 원래 평가 c = 정점 + 오차(σ) 를 그 선수의 사전 분포(등급 확률 × 기울기, 등급 안 균등)로 보정한 평균·표준편차.
+   * 오차가 큰 평가를 그대로 등급으로 보이면 평범한 후보가 대거 'A'로 보이던 문제(후보 132명 중 A 표시 14~20명, 실제 정점 68+ 1~3명)를 막는다 */
+  proto._ceilPost = function (c, tilt, prior, sd) {
+    const w = tierW(tilt, prior), s = sd || 16; let W = 0, M = 0, M2 = 0;
+    for (let i = 0; i < TIERS.length; i++) { const lo = TIERS[i][2], hi = TIERS[i][3] + 0.1, n = Math.max(1, Math.round((hi - lo) * 2)); for (let k = 0; k < n; k++) { const pk = lo + (hi - lo) * (k + 0.5) / n, z = (c - pk) / s, v = w[i] / n * Math.exp(-0.5 * z * z); W += v; M += v * pk; M2 += v * pk * pk; } }
+    if (!(W > 0)) return { m: c, sd: s }; const m = M / W; return { m, sd: Math.sqrt(Math.max(1, M2 / W - m * m)) };
   };
   /* 잠재력 등급(절대 정점 기준): A 슈퍼스타급(68+) · B 확실한 주전급(57+) · C 준주전급(48+) · D 후보급(38+) · E 육성급. 현재 OVR보다 낮게 표시되지 않는다 */
   proto.potLetter = function (p) {
@@ -3506,8 +3524,9 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     this.invalidate();
   };
 
-  proto.scoutScore = function (p) { return 0.35 * p.scout.o + 0.65 * p.scout.ceil; };
-  const HID = { gemP: 0.11, bustP: 0.06, gemHint: 0.5, bustHint: 0.5, falseHint: 0.07, falseDone: 0.05 };   // 원석·거품 비율과 단서 확률(⚠ 게임 설정)
+  const CEIL_SD = 10;   /* 공개 평가 오차(이전 16 — 등급 분포 보정 뒤 16이면 공개 평가가 거의 정보가 없어 A·B 표시가 0명). ⚠ 게임 설정 */
+  proto.scoutScore = function (p) { return 0.35 * p.scout.o + 0.65 * (p.scout.cr !== undefined ? p.scout.cr : p.scout.ceil); };   /* AI 지명 순서는 보정 전 평가 그대로(지명 결과 분포 유지) */
+  const HID = { gemP: 0.2, bustP: 0.06, gemHint: 0.5, bustHint: 0.5, falseHint: 0.07, falseDone: 0.05 };   // 원석·거품 비율과 단서 확률(⚠ 게임 설정)
   proto.hiddenCfg = function () { return Object.assign({}, HID); };
   proto.makeRookie = function (r, type, forcePos, opts) {
     opts = opts || {};
@@ -3537,12 +3556,12 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     S.players[id] = p;
     p.peak = this.rollPeak(r, opts.tilt, opts.prior);   // 숨은 정점 OVR
     /* 원석·거품(스카우팅 S1, 가상 후보 학년만): 진짜 정점(p.peak)은 기존 분포 그대로 두고 '겉으로 보이는 정점(ap)'만 다르게 둔다 → 리그 전체 재능 총량은 바뀌지 않는다.
-     *  원석 = 늦게 피는 선수: 진짜 정점 47 이상 중 일부의 현재 능력·기본 평가를 정점 − 9~18 수준으로. 거품 = 완성형: 진짜 정점 36~56 중 일부를 정점 + 7~15 수준으로 보이게.
+     *  원석 = 늦게 피는 선수: 진짜 정점 44 이상 중 20%(등급 분포 보정 뒤 학년당 약 4~5명 — 이전 47 이상 11%)의 현재 능력·기본 평가를 정점 − 9~18 수준으로. 거품 = 완성형: 진짜 정점 36~56 중 일부를 정점 + 7~15 수준으로 보이게.
      *  별도 난수열(opts.hidR)에서 항상 3개를 뽑아 기존 생성 난수열은 그대로다. ⚠ 비율·크기·단서 확률은 게임 설정 */
     let ap = p.peak;
     if (opts.hidR) {
       const h = opts.hidR, u = h.random(), m = h.random(), tg = h.random(), pk = p.peak;
-      if (pk >= 47 && u < HID.gemP) { ap = clamp(pk - 9 - 9 * m, 25, 85); p.hid = { k: 'gem', ap: Math.round(ap * 10) / 10 }; }
+      if (pk >= 44 && u < HID.gemP) { ap = clamp(pk - 9 - 9 * m, 25, 85); p.hid = { k: 'gem', ap: Math.round(ap * 10) / 10 }; }
       else if (pk >= 36 && pk <= 56 && u > 1 - HID.bustP) { ap = clamp(pk + 7 + 8 * m, 25, 85); p.hid = { k: 'bust', ap: Math.round(ap * 10) / 10 }; }
       const k = p.hid ? p.hid.k : null, opts2 = type === 'P' ? ['late', 'conv', 'grow'] : ['late', 'grow'];
       const pickH = () => { const o2 = opts2.filter(x => x !== 'grow' || p.age <= 19); return o2[Math.floor(m * 997) % o2.length]; };
@@ -3552,7 +3571,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const target = Math.min(clamp(ap - (27 - p.age) * 2.0 - 4 + gauss(r, 0, 7), 20, ap), 38 + (p.age - 18) * 4, p.peak);   // 어린 신인이 곧바로 주전급이 되지 않도록 현재 능력치 상한   // 현재 능력치를 정점에 맞춰 정렬(어릴수록 격차 큼)
     for (let k = 0; k < 5; k++) { const g = (target - this.ovr(p)) / 14; if (Math.abs(g) < 0.08) break; this._gain(p, g, r, 0); }
     p.pot = clamp((p.peak - this.ovr(p)) / 30, 0, 1.4);
-    p.scout = { o: this.ovr(p) + Math.round(gauss(r, 0, 3)), ceil: clamp(ap + gauss(r, 0, 16), 25, 85) };   // 기본 평가는 겉보기 정점 기준(원석·거품은 깊이 관찰해야 드러난다)
+    p.scout = { o: this.ovr(p) + Math.round(gauss(r, 0, 3)), ceil: clamp(ap + gauss(r, 0, CEIL_SD), 25, 85) };   // 기본 평가는 겉보기 정점 기준(원석·거품은 깊이 관찰해야 드러난다)
+    { const cp = this._ceilPost(p.scout.ceil, opts.tilt, opts.prior, CEIL_SD); p.scout.cr = p.scout.ceil; p.scout.ceil = Math.round(clamp(cp.m, 25, 85) * 10) / 10; p.scout.csd = Math.round(cp.sd * 10) / 10; }   /* 공개 평가 = 사후 평균(cr: 원래 평가 — AI 지명 순서용), csd: 그 불확실성 */
     S.players[id] = p; return p;
   };
   proto.potGrade = function (v) { return v >= 1.3 ? 'A' : v >= 0.9 ? 'B' : v >= 0.55 ? 'C' : v >= 0.25 ? 'D' : 'E'; };
@@ -9968,11 +9988,12 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   proto.scoutTier = tier;
   proto.scoutEst = function (p) {
     if (!p || !p.scout) return null; const sc = p.sc, by = sc ? sc.by : {};
-    let pc = 1 / (SD0_C * SD0_C), nc = p.scout.ceil * pc, po = 1 / (SD0_O * SD0_O), no = p.scout.o * po, n = 0;
+    const sd0 = p.scout.csd || SD0_C;   /* 공개 평가가 사후 추정이면 그 불확실성을 사전 분산으로(구 저장 파일 후보는 기존 σ16) */
+    let pc = 1 / (sd0 * sd0), nc = p.scout.ceil * pc, po = 1 / (SD0_O * SD0_O), no = p.scout.o * po, n = 0;
     for (const id of Object.keys(by)) { const b = by[id]; if (!b.n) continue; n += b.n;
       const se2 = b.v2 !== undefined ? b.v2 / b.n : b.se * b.se, vc = BIAS_C * BIAS_C + se2 / b.n, vo = BIAS_O * BIAS_O + (b.vo2 !== undefined ? b.vo2 / b.n : SE_O * SE_O) / b.n; pc += 1 / vc; nc += (b.mc / b.n) / vc; po += 1 / vo; no += (b.mo / b.n) / vo; }
     const ceil = clamp(nc / pc, 25, 85), ceilSd = Math.sqrt(1 / pc), o = no / po, oSd = Math.sqrt(1 / po);
-    const conf = ceilSd >= 12 ? '낮음' : ceilSd >= 8 ? '보통' : '높음', rr = v => Math.round(v);
+    const conf = n === 0 || ceilSd >= 12 ? '낮음' : ceilSd >= 8 ? '보통' : '높음',   /* 확신도는 우리 관찰 기준(관찰 전에는 항상 낮음) */ rr = v => Math.round(v);
     return { o: r1(o), oSd: r1(oSd), ceil: r1(ceil), ceilSd: r1(ceilSd), n, seen: n > 0, oLo: rr(Math.max(0, o - oSd)), oHi: rr(o + oSd), cLo: rr(clamp(ceil - ceilSd, 20, 85)), cHi: rr(clamp(ceil + ceilSd, 20, 85)), conf, lo: tier(ceil - ceilSd), hi: tier(ceil + ceilSd), grade: tier(ceil), score: 0.35 * o + 0.65 * ceil };
   };
   proto.userScore = function (p) { if (!p.sc || !p.sc.by || !Object.keys(p.sc.by).length) return this.scoutScore(p); return this.scoutEst(p).score; };   // 관찰이 없으면 기존 점수 그대로
@@ -10249,7 +10270,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const T = Engine.TEAMS, key = x => this.finReady && this.finReady() ? this.finBudget(x) : this.cbtPay(x), sorted = T.slice().sort((a, b) => key(a) - key(b)), rank = sorted.indexOf(t);
     return Math.round((0.05 + 0.30 * Math.max(0, rank) / (T.length - 1)) * 1000) / 1000;
   };
-  proto.aiScoutScore = function (t, p) { const q = this.aiScoutQ(t) * (p.hid ? HID_AI : 1), ceil = p.scout.ceil + q * (p.peak - p.scout.ceil), o = p.scout.o + q * (this.ovr(p) - p.scout.o); return 0.35 * o + 0.65 * ceil; };
+  proto.aiScoutScore = function (t, p) { const q = this.aiScoutQ(t) * (p.hid ? HID_AI : 1), c0 = p.scout.cr !== undefined ? p.scout.cr : p.scout.ceil, ceil = c0 + q * (p.peak - c0), o = p.scout.o + q * (this.ovr(p) - p.scout.o); return 0.35 * o + 0.65 * ceil; };
   proto.scoutRanking = function () { const S = this.S; return Engine.TEAMS.map(t => ({ t, q: t === S.userTeam ? null : this.aiScoutQ(t) })).sort((a, b) => a.q === null ? -1 : b.q === null ? 1 : b.q - a.q); };
 
   /* ---------------- 해외 후보군(외국인·아시아쿼터) ----------------
@@ -10428,7 +10449,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   };
   const vpick = (arr, h) => arr[Math.abs(h) % arr.length], KO1 = LG.KO || {};
   proto._consCeil = function (p) {   // 비교 기준 = 공개 기본 평가 상한. 예전에는 AI 구단 평균(진짜 정점이 일부 섞임)을 써서 의견 분류·추천에 정답이 새어 나갔다 → 공개 값만 쓴다
-    return p.scout.ceil;
+    return p.scout.cr !== undefined ? p.scout.cr : p.scout.ceil;   /* 스카우트 관찰값(보정 전 척도)과 같은 척도인 보정 전 공개 평가와 비교 */
   };
   proto.scoutVoices = function (p) {   // 이 후보를 본 현직 스카우트들의 의견(관찰 2회 이상)
     const S = this.S; if (!p || !p.sc || !p.sc.by) return [];
