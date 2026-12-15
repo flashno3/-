@@ -1,8 +1,9 @@
 const fs=require('fs'),assert=require('assert');
 const {League}=require(__dirname+'/src/league.js');require(__dirname+'/src/offseason.js');
-{const _oc=League.create;League.create=function(){const L=_oc.apply(this,arguments);if(L.S.userTeam==='Lions'&&L.S.fin&&L.S.fin.teams)L.S.fin.teams.Lions.lastRev+=40;return L};}   /* 2026-12 원태인 4년 195억 재계약(연 45억 비용) 뒤 삼성 FA 여유자금이 음수 → 대체 외국인 계약 시험용 예산(이 테스트는 예산 규칙이 아니라 외국인 규정을 본다) */
+{const _oc=League.create;League.create=function(){const L=_oc.apply(this,arguments);if(L.S.userTeam==='Lions'&&L.S.fin&&L.S.fin.teams)L.S.fin.teams.Lions.lastRev+=70;return L};}   /* 2026-12 원태인 4년 195억 재계약(연 45억 비용) 뒤 삼성 FA 여유자금이 음수 → 대체 외국인 계약 시험용 예산(이 테스트는 예산 규칙이 아니라 외국인 규정을 본다) */
 const base=JSON.parse(fs.readFileSync(__dirname+'/src/gamedata.json'));let n=0;const ok=(c,m)=>{n++;if(!c)throw new assert.AssertionError({message:m})};
-const mk=(seed,team)=>{const L=League.create(base,team||'Lions',seed);L.faAdvance(75);L.closeFA();return L};
+const fillMine=L=>{let z=7;L._fillForeign(L.S.userTeam,{random:()=>(z=z*16807%2147483647)/2147483647})};   /* 2027 외국인 미확정 자리는 비워 두고 시작 → 외국인 규정 시험용으로 내 팀 자리를 채운다 */
+const mk=(seed,team)=>{const L=League.create(base,team||'Lions',seed);L.faAdvance(75);L.closeFA();fillMine(L);return L};
 const reg=(seed,days)=>{const L=mk(seed);L.advance(days||40,false);return L};
 const hurt=(L,p,days)=>{const S=L.S,now=L.todayN(),since=new Date((now-1)*864e5),ret=new Date((now+days)*864e5);p.inj={dx:'테스트 부상',since:since.toISOString().slice(0,10)+' 발생',ret:ret.toISOString().slice(0,10),retN:now+days,apply:true,generated:true};p.active=false;L.invalidate()};
 const gen=(L)=>L.foreignOf(L.S.userTeam).filter(p=>!p.aq);
@@ -18,7 +19,7 @@ const gen=(L)=>L.foreignOf(L.S.userTeam).filter(p=>!p.aq);
  L.buildDraft();L.draftAutoRest();L.finishDraft();L.startFAMarket&&0;
  L.faAdvance(75);L.closeFA();let aiDeep=0;for(const t of Object.keys(S.teams)){if(t===S.userTeam)continue;for(const p of L.foreignOf(t))if(deep.has(p.id))aiDeep++}ok(aiDeep===0,'AI 구단은 deep 후보를 영입하지 않음 '+aiDeep);}
 // 3) 합산 상한 400만$(56억): 일반 외국인 3명 합산
-{const L=mk(5),S=L.S,t=S.userTeam;const g=gen(L);ok(g.length===3,'일반 3명');for(const p of g)p.contract.salary=17;ok(L.foreignGenPay(t)===51,'합산 51');
+{const L=mk(5,'Twins'),S=L.S,t=S.userTeam;const g=gen(L);ok(g.length===3,'일반 3명');for(const p of g)p.contract.salary=17;ok(L.foreignGenPay(t)===51,'합산 51');
  const cand=L.faList().find(x=>x.foreign&&!x.aq);const T=L.foreignTotalCap(t);ok(T>=56&&Math.abs(T-(56+1.4*g.reduce((a,x)=>a+L.fTenure(x,t)-1,0)))<0.05,'합산 상한 = 56억 + 장수 증액 '+T);const room=L.foreignRoom(t,g[0].id);ok(Math.abs(room-Math.round((T-34)*10)/10)<1e-9,'한 명 제외 시 여유 = 상한 − 34 '+room);
  g[0].contract.salary=14;g[1].contract.salary=20;g[2].contract.salary=18;ok(Math.abs(L.foreignRoom(t,g[0].id)-Math.round((T-38)*10)/10)<1e-9&&L.foreignCap(g[0],t)<=T-38+1e-9,'재계약 시 나머지 합산을 뺀 만큼만');
  g[1].contract.salary=Math.ceil(T/2);g[2].contract.salary=Math.ceil(T/2);ok(L.foreignCap(g[0],t)===0,'여유 없으면 0(나머지 둘이 합산 상한을 다 씀)');
@@ -59,12 +60,17 @@ const gen=(L)=>L.foreignOf(L.S.userTeam).filter(p=>!p.aq);
 {const L=reg(13,30),S=L.S;const g=gen(L).find(x=>x.type==='P');const c=L.faList().find(x=>x.foreign&&!x.aq&&x.type==='P');L.releasePlayer(g.id);L.signFA(c.id);ok(c.noPost!==S.year,'8/15 이전 영입은 출전 가능');}
 // 9) 저장/불러오기 후에도 대체 상태 유지
 {const L=reg(14,60),S=L.S,t=S.userTeam;const g=gen(L)[0],c=L.subCands()[0];hurt(L,g,60);L.subSign(g.id,c.id,2);const L2=League.load?League.load(L.save()):null;if(L2){ok(L2.subList().length===1&&L2.S.players[g.id].rehab&&L2.subList()[0].sub.mo===2,'저장·복원')}else{const J=JSON.parse(L.save());ok(J.players[c.id].sub.mo===2&&J.players[g.id].rehab,'직렬화')}}
-/* 2027 보류선수 명단 외국인: 원소속 구단에 남고(다른 구단이 데려가지 않음), 명단에 없는 외국인은 원소속으로 돌아가지 않는다. KT 힐리어드·대니엘 재계약 반영 */
+/* 2027 보류선수 명단 외국인: 계약 미확정이면 시장에 있되 원소속 구단만 계약 가능(다른 구단이 데려가지 않음), 명단에 없는 외국인은 원소속으로 돌아가지 않는다. KT 힐리어드·대니엘 재계약 반영 */
 {const fs2=require('fs'),B=JSON.parse(fs2.readFileSync(__dirname+'/src/gamedata.json')),rd=f=>fs2.readFileSync(f,'utf8').split(/\r?\n/).filter(l=>l&&!l.startsWith('#')).slice(1).map(l=>l.split(',').map(x=>x.trim())),R=rd(__dirname+'/data/kbo_reserve_2027.csv');
  for(const u of ['Wiz','Lions','Tigers']){const L=League.create(B,u,3),S=L.S;
   for(const r of R.filter(r=>r[3]==='외국인선수'||r[3]==='아시아쿼터')){const p=Object.values(S.players).find(x=>x.foreign&&x.ko===r[2]&&!x.virtual&&(x.team===r[0]||x.faInfo&&x.faInfo.from===r[0]||x.resv27!=='out'&&B.players.some(b=>b.ko===r[2]&&b.team===r[0])));if(!p)continue;
    const full=L.foreignOf(r[0]).some(x=>r[3]==='아시아쿼터'&&x.aq&&x.f27real&&x.ko!==r[2]);   /* 원소속 구단이 그 자리(아시아쿼터)를 실제 확정 계약으로 채웠으면 시장(예: 삼성 오러클린 계약 → 사토시) */
-   if(!full)ok(p.team===r[0],'보류 외국인 원소속 유지 '+r[2]+' '+r[0]+'→'+p.team);if(r[3]==='아시아쿼터')ok(p.aq,'아시아쿼터 구분 '+r[2]);}
+   if(!full)ok(p.team===r[0]||p.team==='FA'&&Object.keys(S.teams).filter(t=>t!==r[0]).every(t=>L._rsvBlock(p,t)),'보류 외국인: 원소속 유지 또는 시장에서 원소속만 계약 가능 '+r[2]+' '+r[0]+'→'+p.team);if(r[3]==='아시아쿼터')ok(p.aq,'아시아쿼터 구분 '+r[2]);}
   for(const t of Object.keys(S.teams))for(const p of L.foreignOf(t))ok(p.f27real||!(p.resv27==='out'&&B.players.some(b=>b.ko===p.ko&&b.team===t&&b.foreign)),'보류 명단에 없는 외국인은 원소속 복귀 금지 '+p.ko+' '+t);
   const kt=L.foreignOf('Wiz'),h=kt.find(p=>p.ko==='힐리어드'),d=kt.find(p=>p.ko==='대니엘');ok(h&&h.f27real&&h.contract.salary===21&&d&&d.f27real&&d.contract.salary===16.8,'KT 힐리어드 150만$·대니엘 120만$ 재계약');}}
+/* 2027 외국인 계약 미확정 자리는 비워 두고 시작(사용자 요청 2026-12-15): 시작 시 확정 계약자만 소속, 보류 외국인은 원소속만 계약 가능, AI 구단은 FA 마감 때 채운다 */
+{const L=League.create(base,'Lions',3),S=L.S;for(const t of Object.keys(S.teams))ok(L.foreignOf(t).every(p=>p.f27real||p.f27),'시작 외국인은 확정 계약자만 '+t);
+ ok(L.foreignOf('Lions').length<4,'삼성 미확정 자리 비어 있음');const dz=Object.values(S.players).find(p=>p.ko==='디아즈'&&p.foreign);ok(dz&&dz.team==='FA'&&!L._rsvBlock(dz,'Lions')&&L._rsvBlock(dz,'Twins'),'디아즈: 삼성만 계약 가능');
+ ok(/보류선수/.test(L.signFA.call(Object.assign(Object.create(Object.getPrototypeOf(L)),L,{S:Object.assign({},S,{userTeam:'Twins'})}),dz.id)||''),'다른 구단 영입 차단 메시지');
+ L.faAdvance(75);L.closeFA();for(const t of Object.keys(S.teams))if(t!=='Lions')ok(L.foreignOf(t).length===4,'AI 구단 FA 마감 후 4명 '+t+' '+L.foreignOf(t).length);}
 console.log('foreign tests ok '+n);

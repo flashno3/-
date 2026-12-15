@@ -195,6 +195,7 @@
     if (kind === 'fa' || kind === 'foreign') { if (p.team !== 'FA') return '이미 계약된 선수입니다.'; if (!!p.foreign !== (kind === 'foreign')) return '계약 종류가 맞지 않습니다.'; if (S.teams[t].ids.length >= ROSTER_MAX) return `보유 선수 ${ROSTER_MAX}명 제한입니다.`; }
     if (kind === 'fa') { const info = p.faInfo, ext = info && info.grade && info.from !== t; if (ext && this._faCount(t) >= this.faExtLimit()) return `외부 FA는 올해 FA 권리 행사자 수에 따라 ${this.faExtLimit()}명까지만 영입할 수 있습니다(규약 제173조).`; }
     if (kind === 'foreign') {
+      if (this._rsvBlock && this._rsvBlock(p, t)) return `${p.ko}은(는) ${KO[p.faInfo.from]}의 2027 보류선수라 원소속 구단만 계약할 수 있습니다.`;
       if (rep) { const r = S.players[rep]; if (!r || r.team !== t || !r.foreign) return '교체할 외국인 선수를 찾을 수 없습니다.'; }
       if (this.fSwapBlock && this.fSwapBlock()) return this.fSwapBlock();
       this._replacing = rep || null; const okSlot = this.foreignOK(t, p); this._replacing = null;

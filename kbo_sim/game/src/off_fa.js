@@ -138,7 +138,8 @@
       else p.contract.years = 1;
     }
     for (const t of TEAMS) for (const p of this.foreignOf(t)) if (!keep.has(p.id)) { S.teams[t].ids = S.teams[t].ids.filter(x => x !== p.id); p.team = 'FA'; p.active = false; p.faInfo = { from: t, grade: null, prev: p.contract.salary }; (S.fa = S.fa || []).push(p.id); }
-    for (const t of TEAMS) this._fillForeign(t, r, true);
+    /* 2027 계약이 확정되지 않은 외국인 자리는 비워 두고 시작한다(사용자 요청 2026-12-15): 감독 구단은 FA 기간에 직접 계약하고, AI 구단은 FA 마감(finishFA → _fillForeign) 때 원소속 보류 선수 우선으로 채운다.
+     *  다른 구단이 보류한 외국인은 2027 시즌 동안 원소속 구단만 계약할 수 있다(_rsvBlock) */
     this._aqPool(r);
     for (const t of TEAMS) for (const p of this.foreignOf(t)) p.reg1 = true;   // 외국인은 시작 1군 엔트리 후보(실제 1군 등록 명단 취급)
   };
@@ -150,6 +151,8 @@
     for (const nm of AQ_NAMES) { if (n >= 9) break; if (used.has(nm)) continue;
       const p = this.makeForeign(r, r.random() < 0.7 ? 'P' : 'B', true, { name: nm }); p.team = 'FA'; p.active = false; p.pool27 = true; (S.fa = S.fa || []).push(p.id); n++; }
   };
+  /* 2027 보류선수 명단에 있는 외국인(계약 미확정으로 시장에 있음)은 원소속 구단의 보류권 → 2027 시즌(오프시즌 전)까지 다른 구단은 계약 불가 */
+  proto._rsvBlock = function (p, t) { const S = this.S; return !!(p && p.foreign && S.year === 2027 && S.phase !== 'offseason' && p.team === 'FA' && p.faInfo && p.faInfo.from in S.teams && p.faInfo.from !== t && p.resv27 !== 'out' && !p.virtual && !p.pool27); };
   proto.foreignSignable = function (p, t) { t = t || this.S.userTeam; return this.askSalary(p) * 0.93 <= this.foreignCap(p, t) + 1e-9; };   // 호감도로 낮출 수 있는 최대 폭(−7%)을 감안해도 상한을 넘는 선수는 영입 불가
   proto.foreignCap = function (p, t) {
     const k = p.aq ? 'aq' : 'gen', base = FOREIGN_NEW[k];
@@ -174,7 +177,7 @@
     const rsv = x => !!(x.faInfo && x.faInfo.from && x.faInfo.from in S.teams && x.resv27 !== 'out' && !x.virtual);
     for (const aq of [false, true]) for (let k = 0; k < 4; k++) {   // 최초 상태에서 아시아쿼터 슬롯은 원소속 보류 선수만 채우고, 나머지는 비워 시장 경쟁(FA 협상 기간)에 맡긴다
       const have = this.foreignOf(t).filter(x => !!x.aq === aq).length; if (have >= (aq ? 1 : 3)) break;
-      const pool = this.faList().filter(x => x.foreign && !x.deep && !!x.aq === aq && !this._noReturn(x, t) && this.foreignOK(t, x) && this.foreignSignable(x, t) && !(initial && rsv(x) && x.faInfo.from !== t) && !(initial && aq && !(rsv(x) && x.faInfo.from === t))).sort((a, b) => ((b.faInfo && b.faInfo.from === t) ? 1000 : 0) + this.war(b) - (((a.faInfo && a.faInfo.from === t) ? 1000 : 0) + this.war(a)));
+      const pool = this.faList().filter(x => x.foreign && !x.deep && !!x.aq === aq && !this._noReturn(x, t) && this.foreignOK(t, x) && this.foreignSignable(x, t) && !(initial && rsv(x) && x.faInfo.from !== t) && !this._rsvBlock(x, t) && !(initial && aq && !(rsv(x) && x.faInfo.from === t))).sort((a, b) => ((b.faInfo && b.faInfo.from === t) ? 1000 : 0) + this.war(b) - (((a.faInfo && a.faInfo.from === t) ? 1000 : 0) + this.war(a)));
       let cand = pool[0];
       if (!cand && initial && aq) break;
       if (!cand) { const tp = aq ? (r.random() < 0.7 ? 'P' : 'B') : (this.foreignOf(t).filter(x => !x.aq && x.type === 'P').length >= 2 ? 'B' : (this.foreignOf(t).filter(x => !x.aq && x.type === 'B').length >= 1 ? 'P' : (r.random() < 0.75 ? 'P' : 'B'))); cand = this.makeForeign(r, tp, aq); cand.team = 'FA'; (S.fa = S.fa || []).push(cand.id); }
@@ -331,6 +334,7 @@
     const S = this.S, p = S.players[id], t = S.userTeam; if (!p || p.team !== 'FA') return '이미 계약된 선수입니다.';
     if (S.teams[t].ids.length >= ROSTER_MAX) return `보유 선수 ${ROSTER_MAX}명 제한입니다.`;
     if (this._noReturn(p, t)) return `${p.ko}은(는) 우리 구단이 ${p.noReturn.y}년 보류선수 명단에서 제외한 선수라 이번 오프시즌에는 다시 영입할 수 없습니다.`;
+    if (this._rsvBlock(p, t)) return `${p.ko}은(는) ${KO0[p.faInfo.from]}의 2027 보류선수라 원소속 구단만 계약할 수 있습니다.`;
     const info = p.faInfo, graded = info && info.grade, ext = graded && info.from !== t;
     if (ext && this._faCount(t) >= this.faExtLimit()) return `외부 FA는 올해 FA 권리 행사자 수에 따라 ${this.faExtLimit()}명까지만 영입할 수 있습니다(규약 제173조).`;
     if (p.foreign) {
