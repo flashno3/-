@@ -101,11 +101,11 @@
 
   /* AI 구단 연말 방출(보류선수 명단 제외): 실제 KBO는 매년 국내 소속 선수 약 44명을 보류 명단에서 제외(2026 등록 621명 중 568명 보류 — kbo_reserve_excluded_2027.csv)하고, 대부분 30세 이상·저능력·출전이 적은 선수다.
    *  이전에는 AI 구단이 FA 자격 없는 국내 선수를 능력과 관계없이 항상 재계약해 저능력 선수가 35세 은퇴 판정까지 남았다(고참 타자 평균 OVR 45→31).
-   *  확률 = K × 나이(26~29세 0.25·30~32세 0.6·33세+ 1) × 능력(OVR 46 이상 0 → 36 이하 1) × 출전(출전 비중 0.7 이상 0 → 0.3 이하 1). 같은 유형(타자/투수) 국내 선수가 CUT.minType 이하면 방출하지 않고, 구단당 연 CUT.max명까지. ⚠ 계수는 게임 설정(실제 인원에 맞춘 보정) */
-  const CUT = { k: 0.5, max: 8, minType: 38 };
+   *  확률 = K × 나이(26~29세 0.25·30~32세 0.6·33세+ 1) × 능력(OVR 48 이상 0 → 38 이하 1) × 출전(출전 비중 0.7 이상 0 → 0.3 이하 1). 같은 유형(타자/투수) 국내 선수가 CUT.minType 이하면 방출하지 않고, 구단당 연 CUT.max명까지. ⚠ 계수는 게임 설정(실제 인원에 맞춘 보정) */
+  const CUT = { k: 0.8, max: 8, minType: 38 };
   proto._aiCut = function (p, t, o, cutN) {
     const S = this.S, a = p.age; if (p.foreign || a < 26 || p.compHold || (cutN[t] || 0) >= CUT.max) return false;
-    const of = clamp((46 - o) / 10, 0, 1); if (!of) return false;
+    const of = clamp((48 - o) / 10, 0, 1); if (!of) return false;
     const sf = clamp((0.7 - this.playShare(p)) / 0.4, 0, 1); if (!sf) return false;
     const af = a >= 33 ? 1 : a >= 30 ? 0.6 : 0.25;
     if (this.players(t).filter(q => q.type === p.type && !q.foreign).length <= CUT.minType) return false;
