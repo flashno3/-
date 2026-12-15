@@ -10124,7 +10124,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   proto.scoutCat = p => p.fpool ? (p.aq ? 'aq' : 'foreign') : (p.pro && p.pro.univ ? 'univ' : 'high');
   proto.scoutCatName = k => ({ high: '고교', univ: '대학', foreign: '일반 외국인', aq: '아시아쿼터' })[k] || k;
   proto.scoutDone = function (p) {   // 현재 목표 확신도에 도달했는가
-    const t = TARGET[this.scoutAuto().target]; if (p.fpool) { const e = this.fEst(p); return e.exact || e.sd < t.f; } const e = this.scoutEst(p); return !!e && e.ceilSd < t.c;
+    const t = TARGET[this.scoutAuto().target]; if (p.fpool) { const e = this.fEst(p); return e.exact || e.sd < t.f; } const e = this.scoutEst(p); return !!e && e.n > 0 && e.ceilSd < t.c;   /* 관찰 전 공개 평가의 불확실성이 작아도(사후 추정) 직접 확인 전에는 미완료 */
   };
   proto.scoutAutoPool = function () {   // 관찰 대상 전체(분류별) + 완료 여부 + 우선순위(내림차순)
     const S = this.S, A = this.scoutAuto(), watch = new Map(this.scoutWatchList().map(w => [w.id, w])), fw = new Map(this.foreignWatchList().map(w => [w.id, w])), out = [];

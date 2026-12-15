@@ -46,7 +46,7 @@ ok(S.nextId>Math.max(...Object.keys(S.players).map(id=>parseInt(id.slice(1)))),'
 // 2d) 드래프트 후보 잠재력(확률적 정점·스카우트 오차)
 {const {PyRandom}=require('../web/src/engine.js');const rr=new PyRandom(7),rk=[];for(let i=0;i<3000;i++)rk.push(L.makeRookie(rr,i%2?'P':'B'));
  const fr=f=>rk.filter(f).length/rk.length;
- ok(fr(p=>p.peak>=68)>0.01&&fr(p=>p.peak>=68)<0.04,'슈퍼스타급 비율 '+fr(p=>p.peak>=68).toFixed(3));ok(fr(p=>p.peak>=57)>0.10&&fr(p=>p.peak>=57)<0.20,'주전급 이상 비율');ok(fr(p=>p.peak<38)>0.15&&fr(p=>p.peak<38)<0.30,'육성급 비율');
+ ok(fr(p=>p.peak>=68)>0.003&&fr(p=>p.peak>=68)<0.015,'슈퍼스타급 비율 '+fr(p=>p.peak>=68).toFixed(3));ok(fr(p=>p.peak>=57)>0.02&&fr(p=>p.peak>=57)<0.055,'주전급 이상 비율 '+fr(p=>p.peak>=57).toFixed(3));ok(fr(p=>p.peak<38)>0.64&&fr(p=>p.peak<38)<0.79,'육성급 비율 '+fr(p=>p.peak<38).toFixed(3));   /* 2026-12-15 가상 후보 풀 분포(POOL_PRIOR 0.75%·2.75%·8%·17%·71.5%) */
  const m=a=>a.reduce((x,y)=>x+y,0)/a.length,x=rk.map(p=>p.scout.ceil),y=rk.map(p=>p.peak),mx=m(x),my=m(y),c=x.reduce((a,v,i)=>a+(v-mx)*(y[i]-my),0)/Math.sqrt(x.reduce((a,v)=>a+(v-mx)**2,0)*y.reduce((a,v)=>a+(v-my)**2,0));
  ok(c>0.35&&c<0.75,'스카우트 평가-정점 상관(완전 비례 아님) '+c.toFixed(2));
  const s=rk.slice().sort((a,b)=>L.scoutScore(b)-L.scoutScore(a));ok(m(s.slice(0,300).map(p=>p.peak))>m(s.slice(-1000).map(p=>p.peak))+15,'상위 지명일수록 정점이 높을 확률');
