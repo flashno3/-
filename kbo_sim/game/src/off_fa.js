@@ -73,7 +73,7 @@
         const rr = this._pkRng || (this._pkRng = rngFor(S.seed, 2027, 77)), ov = this.ovr(p), smp = p.type === 'P' ? (p.IP || 0) / 80 : (p.PA || 0) / 350, pri = slotPrior(dh), ss = dh ? dh.ss || 0 : 0;
         if (p.eval && p.eval.floor) { const fl = { A: 0, B: 1, C: 2, D: 3, E: 4 }[p.eval.floor]; for (let i = fl + 1; i < pri.length; i++) pri[i] = 0; }   // 제공된 평가(보도·스카우트)가 있으면 그 하한 아래 등급은 배제
         const ulr = p.eval ? null : undebLR(p, dh); if (ulr) for (let i = 0; i < pri.length; i++) pri[i] *= ulr[i];   // 그 나이까지 1군 미데뷔면 실제 미데뷔 선수들의 최종 등급 분포로 보정(보도·스카우트 평가가 있으면 그쪽 우선)
-        const pk = clamp(this._posteriorPeak(rr, ov, p.age, pri, smp) + (this.histPeakAdj ? this.histPeakAdj(p) : 0), 25, 85);   // + 연도별 성적 추세(보통 선수보다 빨리 크면 ↑)
+        const pk0 = this._posteriorPeak(rr, ov, p.age, pri, smp), pk = clamp(Math.max(Math.min(pk0, ov), pk0 + (this.histPeakAdj ? this.histPeakAdj(p) : 0)), 25, 85);   // + 연도별 성적 추세(보통 선수보다 빨리 크면 ↑). 내리는 보정은 현재 OVR 아래로 가지 않음
         if (p.eval) { if (p.eval.role === 'SP') p.role = 'SP'; if (p.eval.plan) p.dev = { plan: p.eval.plan, auto: false }; }
         p.peak = pk; p.scout = { o: ov, ceil: clamp(pk + gauss(rr, 0, 3 + 9 * Math.exp(-ss / 2)), 25, 85) }; p.pot = clamp((pk - ov) / 30, 0, 1.4);   // 프로 경험이 길수록 스카우트 평가 오차가 줄어든다
       }
