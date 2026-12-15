@@ -521,6 +521,57 @@ def load_def_history(players):
 RH=load_def_history(players)
 print('과거 수비 경험 반영:',RH)
 
+# 시즌별 성적 이력(2018~2026 KBO 1군 정규시즌, 선수 상세 통산기록의 연도별 행): p.yh = [연도, 타석(투수는 상대 타자), 리그 대비 비율 k·bb·hr·babip(·xbh)].
+#  비율은 그해 리그 합계(KBO 팀 기록 10개 구단 합, game/data/kbo_team_totals_2018_2026.csv)로 나눈 값 — 연도별 타고투저 차이를 없앤다. 30타석(타자수) 미만 시즌 제외, 한 해 두 팀이면 합산.
+#  ⚠ 볼넷은 고의4구 포함(통산 기록에 IBB 칸 없음 — 리그 합계도 포함으로 맞춤), BABIP 분모에 희생플라이 없음(리그도 같은 정의). 구장 효과는 보정하지 않음. 게임에서 성장 정점·노화 보정에 쓴다(history.js).
+def load_season_hist(players,D):
+    import csv
+    def rd(f): return [r for r in csv.DictReader(l for l in open(D+'game/data/'+f,encoding='utf-8-sig') if not l.startswith('#'))]
+    T=rd('kbo_team_totals_2018_2026.csv'); lg={}
+    def num(v):
+        v=(v or '').strip()
+        if v in('','-'): return 0.0
+        if '/' in v:   # 이닝 '12 1/3' 또는 '2/3'
+            a=v.split(); w=float(a[0]) if len(a)==2 else 0.0; fr=a[-1].split('/'); return w+float(fr[0])/float(fr[1])
+        return float(v)
+    for r in T:
+        a=lg.setdefault((r['페이지'].split('/')[0],int(r['연도'])),{})
+        for k,v in r.items():
+            if k in('연도','페이지','순위','팀명','AVG','ERA','WPCT','WHIP','SLG','OBP','OPS','RISP','PH-BA'): continue
+            if v: a[k]=a.get(k,0)+num(v)
+    def brate(x):
+        pa=x['PA']; nh=x['H']-x['HR']; bip=x['AB']-x['SO']-x['HR']
+        return {'k':x['SO']/pa,'bb':x['BB']/pa,'hr':x['HR']/pa,'babip':nh/bip if bip>0 else None,'xbh':(x['2B']+x['3B'])/nh if nh>0 else None}
+    def prate(x):
+        t=x['TBF']; bip=t-x['SO']-x['BB']-x['HBP']-x['HR']
+        return {'k':x['SO']/t,'bb':x['BB']/t,'hr':x['HR']/t,'babip':(x['H']-x['HR'])/bip if bip>0 else None}
+    LB={y:brate(lg[('Hitter',y)]) for y in range(2018,2027)}; LP={y:prate(lg[('Pitcher',y)]) for y in range(2018,2027)}
+    st={'B':0,'P':0,'rows':0}
+    for kind,f,LR,rate,need in (('B','kbo_career_bat_2026.csv',LB,brate,'PA'),('P','kbo_career_pit_2026.csv',LP,prate,'TBF')):
+        by={}
+        for r in rd(f):
+            if r['연도'] in('통산',''): continue
+            y=int(r['연도'])
+            if y<2018 or y>2026: continue
+            x={k:num(v) for k,v in r.items() if k not in('KBO_playerId','선수명','연도','팀명')}
+            if x.get(need,0)<30: continue
+            a=by.setdefault(r['KBO_playerId'],{}).setdefault(y,{})   # 한 해에 두 팀(트레이드)이면 합산
+            for k,v in x.items(): a[k]=a.get(k,0)+v
+        for p in players:
+            if p['type']!=kind or not p.get('kid'): continue
+            h=by.get(str(p['kid']))
+            if not h: continue
+            out=[]
+            for y in sorted(h):
+                rr=rate(h[y]); row=[y,int(h[y][need])]
+                for k in (['k','bb','hr','babip','xbh'] if kind=='B' else ['k','bb','hr','babip']):
+                    v=rr[k]; row.append(round(v/LR[y][k],4) if v is not None else None)
+                out.append(row)
+            if out: p['yh']=out; st[kind]+=1; st['rows']+=len(out)
+    return st
+RY=load_season_hist(players,D)
+print('시즌 성적 이력:',RY)
+
 # KBO 선수 상세 '상황별' 좌우 기록(2024~2026 정규시즌): 선수별 좌우 상성 크기(pls, 리그 평균 1)와 표시용 기록(spl)
 #  타자: 좌투수 vs 우투수(언더 포함), 투수: 좌타자 vs 우타자. 지표 = 선형 가중 출루(wOBA 근사: 0.69BB+0.72HBP+0.89·1루타+1.27·2루타+1.62·3루타+2.10·홈런, 타석 = 타수+볼넷+사구)
 #  상성 차 = (반대 손 상대 wOBA − 같은 손 상대 wOBA), 리그 평균 차(손별)로 축소 추정: ĝ = ḡ + (g − ḡ)·n/(n+K), n = 1/(1/타석_좌 + 1/타석_우)

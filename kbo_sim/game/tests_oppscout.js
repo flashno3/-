@@ -3,15 +3,15 @@ const fs = require('fs'), assert = require('assert'); const { League } = require
 const base = JSON.parse(fs.readFileSync(__dirname + '/src/gamedata.json')); let n = 0; const ok = (c, m) => { n++; if (!c) throw new assert.AssertionError({ message: m }); };
 const mk = seed => { const L = League.create(base, 'Lions', seed); L.faAdvance(75); L.closeFA(); return L; };
 { // 1. 상대 선발 = 로테이션 순서·4일 휴식, 구원은 피로 35 이상이면 등판하지 않음
-  const L = mk(41), S = L.S, U = S.userTeam; let starts = 0, shortRest = 0, tired = 0, relApps = 0;
+  const L = mk(41), S = L.S, U = S.userTeam; let starts = 0, shortRest = 0, tired = 0, relApps = 0, viol = 0;
   for (let i = 0; i < 70; i++) {
-    const d = S.day, pre = {}; for (const t in S.teams) if (t !== U) for (const p of L.pitchers(t, true)) pre[p.id] = { fat: p.fat || 0, ls: p.lastStart === undefined ? -99 : p.lastStart, rot: S.teams[t].set.rotation.includes(p.id) };
+    const d = S.day, pre = {}; for (const t in S.teams) if (t !== U) for (const p of L.pitchers(t, true)) pre[p.id] = { fat: p.fat || 0, ls: p.lastStart === undefined ? -99 : p.lastStart, rot: S.teams[t].set.rotation.includes(p.id), t };
     L.advance(1, false);
     for (const r of S.results.filter(x => x.day === d)) for (const t of [r.home, r.away]) { if (t === U) continue; const sp = L.players(t).find(p => p.lastStart === d && p.type === 'P'); if (!sp) continue; starts++; if (pre[sp.id] && d - pre[sp.id].ls < 4) shortRest++; }
-    const R = S.recentO; for (const id in R.p) { const a = R.p[id][R.p[id].length - 1]; if (!a || a[0] !== d) continue; const p = S.players[id], q = pre[id]; if (!q || p.lastStart === d) continue; relApps++; if (q.fat - 8 >= 35) tired++;   /* 경기 때 피로 = 그날 회복(구원 8) 반영 뒤 */ }
+    const R = S.recentO; for (const id in R.p) { const a = R.p[id][R.p[id].length - 1]; if (!a || a[0] !== d) continue; const p = S.players[id], q = pre[id]; if (!q || p.lastStart === d) continue; relApps++; if (q.fat - 8 >= 35) { tired++; if (L.pitchers(q.t, true).filter(x => x.role !== 'SP' && pre[x.id] && pre[x.id].fat - 8 < 35).length >= 3) viol++; }   /* 경기 때 피로 = 그날 회복(구원 8) 반영 뒤 */ }
   }
   ok(starts > 300, '상대 선발 등판 ' + starts); ok(shortRest / starts < 0.02, '4일 미만 휴식 선발 드묾(모두 덜 쉬었을 때만) ' + shortRest + '/' + starts);
-  ok(relApps > 500, '상대 구원 등판 ' + relApps); ok(tired / relApps < 0.01, '피로 35 이상 구원 등판 거의 없음(남은 구원이 3명 미만일 때만) ' + tired + '/' + relApps);
+  ok(relApps > 500, '상대 구원 등판 ' + relApps); ok(viol / relApps < 0.005, '피로 35 이상 구원은 남은 구원이 3명 미만일 때만 등판(그날 시작 기준 위반) ' + viol + '/' + relApps); ok(tired / relApps < 0.05, '피로 35 이상 구원 등판 드묾(불펜 소진 구간 포함) ' + tired + '/' + relApps);
   // 상대 선발 등판이 로테이션 5명에게 고르게
   const gs = {}; for (const id in S.stats.pit) { const p = S.players[id]; if (p && p.team !== U && S.stats.pit[id].GS) (gs[p.team] = gs[p.team] || []).push(S.stats.pit[id].GS); }
   const tops = Object.values(gs).map(a => a.sort((x, y) => y - x).slice(0, 5)); ok(tops.every(a => a[0] - a[4] <= 6 || a.length < 5) || tops.filter(a => a[0] - a[4] > 6).length <= 3, '로테이션 고르게 ' + tops.map(a => a.join('/')).join(' '));

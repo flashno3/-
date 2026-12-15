@@ -65,9 +65,11 @@
     const sc = this.S.calib.scale[p.type], lb = this.S.calib.lb, old = this.ovr(p), a = p.age + 1;
     p.age = a;
     const curve = (p.type === 'B' ? BCURVE : PCURVE)[clamp(a, 18, 35)] !== undefined ? (p.type === 'B' ? BCURVE : PCURVE)[clamp(a, 18, 35)] : -.3;
-    let gain = (a > 35 ? -.24 : curve) + gauss(r, 0, 0.09);
+    const hm = this._hcur || {};   // 성적 이력 보정(history.js): 변동 폭·통산 수준·최근 추세
+    let gain = (a > 35 ? -.24 : curve) + gauss(r, 0, 0.09 * (a >= 26 && a <= 32 && hm.noise ? hm.noise : 1));
     if (gain < 0) gain *= AGING_SCALE;   // 노화 하락 완화(체감 하락폭 조정)
-    if (a >= 33 && gain < 0) gain *= 1 - 0.4 * clamp((old - 55) / 20, 0, 1);   // 상위권 선수는 에이징 하락이 최대 40% 완만(류현진·양의지·최정 등)
+    if (a >= 33 && gain < 0) { const ref = hm.lv === null || hm.lv === undefined ? old : 0.5 * old + 0.5 * hm.lv; gain *= 1 - 0.4 * clamp((ref - 55) / 20, 0, 1); }   // 기준 = 지금 OVR 절반 + 통산 수준 절반(이력 없으면 지금 OVR)
+    if (a >= 31 && gain < 0 && hm.vet) gain *= hm.vet;   // 최근 4시즌 추세가 보통보다 가파르면 하락 가속, 완만하면 감속   // 상위권 선수는 에이징 하락이 최대 40% 완만(류현진·양의지·최정 등)
     const pf = play === undefined ? 1 : 0.55 + 0.45 * clamp(play, 0, 1);   // 경기에 못 나온 젊은 선수는 성장이 더딘다(최대 -45%)
     if (a <= 26 && gain > 0 && p.peak === undefined) gain *= pf;
     if (p.peak !== undefined) {
