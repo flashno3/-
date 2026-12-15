@@ -518,6 +518,7 @@
     if (m && !m.closed) { this._resolveBids(m.day, true); this.finishFA(); for (const t of TEAMS) if (t !== S.userTeam && S.phase !== 'offseason' && this.players(t).filter(p => p.active).length !== ACTIVE_MAX) this.ensureActive(t); m.closed = true; for (const id in m.pend) delete m.pend[id]; this.invalidate(); }
     else if (!m) this.finishFA();
     if (S.phase !== 'offseason') S.faMkt = null;
+    if (S.phase !== 'offseason' && S.calib && !S.calib.baseFix) { S.calib.base = this.talentLevel(); S.calib.baseFix = S.year; }   // 시작 FA 종료 = AI 구단이 빈 외국인 자리를 채운 뒤: 리그 기준선을 이때 다시 잡는다(생성 시 기준선엔 미계약 외국인 자리가 비어 있어 첫 시즌 정규화가 전원을 과하게 깎았음)
     this._excAtFAEnd();
   };
 

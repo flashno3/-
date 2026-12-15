@@ -153,13 +153,14 @@
     static load(str) { return League.fromJSON(JSON.parse(str)); }
 
     /* ------------------------------------------------------------ 리그 평균 실력 수준(기준선 보정용) */
-    talentLevel(shift, withFA) {   /* withFA: 시장에 나간 FA 승인 선수를 원소속 팀에 포함(시작 시점 기준선용) */
-      const sh = shift || { B: 0, P: 0 }, out = { B: [], SP: [], RP: [] };
+    talentLevel(shift, withFA) {   /* withFA: 시장에 나간 FA 승인 선수를 원소속 팀에 포함(시작 시점 기준선용). shift: {B,P} 또는 선수별 함수 p => 이동량 */
+      const sf = typeof shift === 'function' ? shift : null, sh0 = sf ? { B: 0, P: 0 } : (shift || { B: 0, P: 0 }), out = { B: [], SP: [], RP: [] };
+      const sB = p => sf ? sf(p) : sh0.B, sP = p => sf ? sf(p) : sh0.P;
       for (const t of TEAMS) {
         const ex = withFA && this.faList ? this.faList().filter(p => !p.foreign && p.faInfo && p.faInfo.from === t) : [], H = this.hitters(t).concat(ex.filter(p => p.type === 'B')), lu = this.bestLineup(H);
-        for (const x of lu) out.B.push(this._runsBS(this.S.players[x.id], sh.B));
-        const P = this.pitchers(t).concat(ex.filter(p => p.type === 'P')).sort((a, b) => this._runsPS(b, sh.P) - this._runsPS(a, sh.P)), sp = P.filter(p => p.role === 'SP' || p.stamina >= 52).slice(0, 5), spi = new Set(sp.map(p => p.id));
-        sp.forEach(p => out.SP.push(this._runsPS(p, sh.P))); P.filter(p => !spi.has(p.id)).slice(0, 8).forEach(p => out.RP.push(this._runsPS(p, sh.P)));
+        for (const x of lu) out.B.push(this._runsBS(this.S.players[x.id], sB(this.S.players[x.id])));
+        const P = this.pitchers(t).concat(ex.filter(p => p.type === 'P')).sort((a, b) => this._runsPS(b, sP(b)) - this._runsPS(a, sP(a))), sp = P.filter(p => p.role === 'SP' || p.stamina >= 52).slice(0, 5), spi = new Set(sp.map(p => p.id));
+        sp.forEach(p => out.SP.push(this._runsPS(p, sP(p)))); P.filter(p => !spi.has(p.id)).slice(0, 8).forEach(p => out.RP.push(this._runsPS(p, sP(p))));
       }
       const m = a => a.reduce((x, y) => x + y, 0) / a.length;
       return { B: m(out.B), P: 0.65 * m(out.SP) + 0.35 * m(out.RP) };
@@ -183,7 +184,16 @@
     _runsBS(p, s) { return (this._batRate(this._shifted(p, s)) - this.S.calib.batAvg) * 600 + this.defRuns(p); }
     _runsPS(p, s) { return (this.S.calib.pitAvg - this._pitRate(this._shifted(p, s))) * 750; }
     /* 시즌이 쌓여도 리그 전체 수준이 변하지 않도록 모든 선수를 같은 폭만큼 이동 */
+    /* 새 시즌: 리그 실력이 시작 시점 기준선보다 높아졌으면 먼저 '이번 오프시즌 성장분'에서 같은 비율(λ, 0~1)만큼 덜어 낸다.
+       성장하지 않은 선수(고참·2군)는 깎지 않아 스타가 노화 + 일괄 차감을 겹쳐 맞던 문제를 없앤다. 성장분을 다 덜어도 남는 차이·기준선보다 낮을 때는 예전처럼 전원 같은 폭으로 맞춘다. */
     normalizeTalent() {
+      const S = this.S, base = S.calib.base; if (!base) return { B: 0, P: 0 };
+      const g = p => (p.grw && p.grw.y === S.year - 1 && !p.retired && p.team !== 'RET' ? p.grw.g : 0), cur0 = this.talentLevel(), t1 = this.talentLevel(p => -g(p)), lam = {};
+      for (const k of ['B', 'P']) { const ex = cur0[k] - base[k], room = cur0[k] - t1[k]; lam[k] = ex > 0 && room > 1e-9 ? clamp(ex / room, 0, 1) : 0; }
+      if (lam.B || lam.P) for (const id in S.players) { const p = S.players[id], v = g(p) * (p.type === 'B' ? lam.B : lam.P); if (v > 0) p.p = this._shifted(p, -v); }
+      const u = this._normalizeUniform(); return { B: u.B, P: u.P, trim: { B: Math.round(lam.B * 1000) / 1000, P: Math.round(lam.P * 1000) / 1000 } };
+    }
+    _normalizeUniform() {
       const S = this.S, base = S.calib.base; if (!base) return { B: 0, P: 0 };
       const cur = this.talentLevel(), t2 = this.talentLevel({ B: 0.2, P: 0.2 }), sB = clamp((base.B - cur.B) / ((t2.B - cur.B) / 0.2), -0.8, 0.8), sP = clamp((base.P - cur.P) / ((t2.P - cur.P) / 0.2), -0.8, 0.8);
       for (const id in S.players) { const p = S.players[id]; if (p.retired || p.team === 'RET') continue; const s = p.type === 'B' ? sB : sP; if (Math.abs(s) < 1e-6) continue; p.p = this._shifted(p, s); }

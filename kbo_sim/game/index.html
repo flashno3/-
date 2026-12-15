@@ -2339,13 +2339,14 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     static load(str) { return League.fromJSON(JSON.parse(str)); }
 
     /* ------------------------------------------------------------ 리그 평균 실력 수준(기준선 보정용) */
-    talentLevel(shift, withFA) {   /* withFA: 시장에 나간 FA 승인 선수를 원소속 팀에 포함(시작 시점 기준선용) */
-      const sh = shift || { B: 0, P: 0 }, out = { B: [], SP: [], RP: [] };
+    talentLevel(shift, withFA) {   /* withFA: 시장에 나간 FA 승인 선수를 원소속 팀에 포함(시작 시점 기준선용). shift: {B,P} 또는 선수별 함수 p => 이동량 */
+      const sf = typeof shift === 'function' ? shift : null, sh0 = sf ? { B: 0, P: 0 } : (shift || { B: 0, P: 0 }), out = { B: [], SP: [], RP: [] };
+      const sB = p => sf ? sf(p) : sh0.B, sP = p => sf ? sf(p) : sh0.P;
       for (const t of TEAMS) {
         const ex = withFA && this.faList ? this.faList().filter(p => !p.foreign && p.faInfo && p.faInfo.from === t) : [], H = this.hitters(t).concat(ex.filter(p => p.type === 'B')), lu = this.bestLineup(H);
-        for (const x of lu) out.B.push(this._runsBS(this.S.players[x.id], sh.B));
-        const P = this.pitchers(t).concat(ex.filter(p => p.type === 'P')).sort((a, b) => this._runsPS(b, sh.P) - this._runsPS(a, sh.P)), sp = P.filter(p => p.role === 'SP' || p.stamina >= 52).slice(0, 5), spi = new Set(sp.map(p => p.id));
-        sp.forEach(p => out.SP.push(this._runsPS(p, sh.P))); P.filter(p => !spi.has(p.id)).slice(0, 8).forEach(p => out.RP.push(this._runsPS(p, sh.P)));
+        for (const x of lu) out.B.push(this._runsBS(this.S.players[x.id], sB(this.S.players[x.id])));
+        const P = this.pitchers(t).concat(ex.filter(p => p.type === 'P')).sort((a, b) => this._runsPS(b, sP(b)) - this._runsPS(a, sP(a))), sp = P.filter(p => p.role === 'SP' || p.stamina >= 52).slice(0, 5), spi = new Set(sp.map(p => p.id));
+        sp.forEach(p => out.SP.push(this._runsPS(p, sP(p)))); P.filter(p => !spi.has(p.id)).slice(0, 8).forEach(p => out.RP.push(this._runsPS(p, sP(p))));
       }
       const m = a => a.reduce((x, y) => x + y, 0) / a.length;
       return { B: m(out.B), P: 0.65 * m(out.SP) + 0.35 * m(out.RP) };
@@ -2369,7 +2370,16 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     _runsBS(p, s) { return (this._batRate(this._shifted(p, s)) - this.S.calib.batAvg) * 600 + this.defRuns(p); }
     _runsPS(p, s) { return (this.S.calib.pitAvg - this._pitRate(this._shifted(p, s))) * 750; }
     /* 시즌이 쌓여도 리그 전체 수준이 변하지 않도록 모든 선수를 같은 폭만큼 이동 */
+    /* 새 시즌: 리그 실력이 시작 시점 기준선보다 높아졌으면 먼저 '이번 오프시즌 성장분'에서 같은 비율(λ, 0~1)만큼 덜어 낸다.
+       성장하지 않은 선수(고참·2군)는 깎지 않아 스타가 노화 + 일괄 차감을 겹쳐 맞던 문제를 없앤다. 성장분을 다 덜어도 남는 차이·기준선보다 낮을 때는 예전처럼 전원 같은 폭으로 맞춘다. */
     normalizeTalent() {
+      const S = this.S, base = S.calib.base; if (!base) return { B: 0, P: 0 };
+      const g = p => (p.grw && p.grw.y === S.year - 1 && !p.retired && p.team !== 'RET' ? p.grw.g : 0), cur0 = this.talentLevel(), t1 = this.talentLevel(p => -g(p)), lam = {};
+      for (const k of ['B', 'P']) { const ex = cur0[k] - base[k], room = cur0[k] - t1[k]; lam[k] = ex > 0 && room > 1e-9 ? clamp(ex / room, 0, 1) : 0; }
+      if (lam.B || lam.P) for (const id in S.players) { const p = S.players[id], v = g(p) * (p.type === 'B' ? lam.B : lam.P); if (v > 0) p.p = this._shifted(p, -v); }
+      const u = this._normalizeUniform(); return { B: u.B, P: u.P, trim: { B: Math.round(lam.B * 1000) / 1000, P: Math.round(lam.P * 1000) / 1000 } };
+    }
+    _normalizeUniform() {
       const S = this.S, base = S.calib.base; if (!base) return { B: 0, P: 0 };
       const cur = this.talentLevel(), t2 = this.talentLevel({ B: 0.2, P: 0.2 }), sB = clamp((base.B - cur.B) / ((t2.B - cur.B) / 0.2), -0.8, 0.8), sP = clamp((base.P - cur.P) / ((t2.P - cur.P) / 0.2), -0.8, 0.8);
       for (const id in S.players) { const p = S.players[id]; if (p.retired || p.team === 'RET') continue; const s = p.type === 'B' ? sB : sP; if (Math.abs(s) < 1e-6) continue; p.p = this._shifted(p, s); }
@@ -3464,12 +3474,12 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const pf = play === undefined ? 1 : 0.55 + 0.45 * clamp(play, 0, 1);   // 경기에 못 나온 젊은 선수는 성장이 더딘다(최대 -45%)
     if (a <= 26 && gain > 0 && p.peak === undefined) gain *= pf;
     if (p.peak !== undefined) {
-      if (a <= 27) {   // 드래프트 신인: 정점을 향해 해마다 격차를 좁힌다(해마다 정점 자체도 흔들림: 대성장·정체 가능)
+      if (a <= 29) {   // (28~29세까지 남은 격차를 나눠 다가감 — 예전엔 27세에 남은 격차를 한 해에 전부 메워 26~27세 급등) 드래프트 신인: 정점을 향해 해마다 격차를 좁힌다(해마다 정점 자체도 흔들림: 대성장·정체 가능)
         /* 해마다 정점 흔들림: 작은 변동(σ1.8)은 평균회귀(전년 변동의 60%만 남김 — 누적 표준편차 약 2.3, 이전 순수 누적은 27세까지 최대 약 5.4로 스타 꼬리를 부풀림), 5% 도약·정체(±5)는 영구. (난수 소비 순서는 기존과 같다) */
         const jmp = r.random() < 0.05 ? (r.random() < 0.5 ? 5 : -5) : 0, n0 = p.pkN || 0, n1 = PK_RHO * n0 + gauss(r, 0, 1.8); p.pkN = Math.round(n1 * 100) / 100; p.peak = clamp(p.peak + (n1 - n0) + jmp, 25, 85);
         if (jmp && p.team === this.S.userTeam && this.S.players[p.id] === p && this.story) {   // 예측용 복제본(devForecast)에는 기록하지 않는다
           this.story('train', jmp > 0 ? `겨울 사이 ${p.ko}(${a}세)이(가) 한 단계 올라섰다는 스카우트 보고(성장 상한 ↑)` : `${p.ko}(${a}세)이(가) 겨울 동안 정체됐다는 스카우트 보고(성장 상한 ↓)`, 2); (p.devLog = p.devLog || []).push({ y: this.S.year, v: jmp, why: jmp > 0 ? '겨울 사이 도약' : '겨울 사이 정체' }); if (p.devLog.length > 8) p.devLog.shift(); }
-        const yrs = Math.max(1, 28 - a), g0 = clamp(((p.peak - old) / yrs) / 14 * (1 + gauss(r, 0, 0.3)) + gauss(r, 0, 0.04), -0.15, 0.7);
+        const yrs = Math.max(2, 30 - a), g0 = clamp(((p.peak - old) / yrs) / 14 * (1 + gauss(r, 0, 0.3)) + gauss(r, 0, 0.04), -0.15, 0.7);
         gain = g0 > 0 ? g0 * pf : g0;
         p.scout.ceil = clamp(0.6 * p.scout.ceil + 0.4 * (p.peak + gauss(r, 0, 3)), 25, 85);   // 스카우트 평가가 시간이 지나며 정확해진다
       } else { delete p.peak; delete p.pot; delete p.pkN; }
@@ -3478,6 +3488,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     if (dv && gain > 0) gain *= dv.mul;
     const te = p.team === this.S.userTeam && this._trainEff ? this._trainEff(p) : { mult: 1, w: {}, speed: 0, range: 0, stamina: 0 };   // 시즌 중 훈련(팀·개별·캠프) 누적 효과
     if (gain > 0) gain *= te.mult; const tw = gain > 0 ? te.w : {};
+    p.grw = { y: this.S.year, g: gain > 0 ? Math.round(gain * 1e4) / 1e4 : 0 };   // 이번 오프시즌 성장분(능력 이동 단위) — 새 시즌 리그 수준 맞춤 때 성장분에서 덜어 냄(league.js normalizeTalent)
     if (te.mult > 1 && p.peak !== undefined && a <= 25) p.peak = clamp(p.peak + TRAIN_PEAK * (te.mult - 1), 25, 85);   // 25세 이하 유망주: 꾸준한 훈련은 성장 속도뿐 아니라 정점도 조금 끌어올린다(⚠ 계수 가정)
     const shift = f => gain * 0.75 * (dv ? dv.w[f] || 1 : 1) * (tw[f] || 1) + gauss(r, 0, 0.07);
     const set = (f, dir, lo, hi, s) => { p.p[f] = clamp(p.p[f] + dir * s * sc[f][1], lo, hi); };
@@ -4490,6 +4501,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     if (m && !m.closed) { this._resolveBids(m.day, true); this.finishFA(); for (const t of TEAMS) if (t !== S.userTeam && S.phase !== 'offseason' && this.players(t).filter(p => p.active).length !== ACTIVE_MAX) this.ensureActive(t); m.closed = true; for (const id in m.pend) delete m.pend[id]; this.invalidate(); }
     else if (!m) this.finishFA();
     if (S.phase !== 'offseason') S.faMkt = null;
+    if (S.phase !== 'offseason' && S.calib && !S.calib.baseFix) { S.calib.base = this.talentLevel(); S.calib.baseFix = S.year; }   // 시작 FA 종료 = AI 구단이 빈 외국인 자리를 채운 뒤: 리그 기준선을 이때 다시 잡는다(생성 시 기준선엔 미계약 외국인 자리가 비어 있어 첫 시즌 정규화가 전원을 과하게 깎았음)
     this._excAtFAEnd();
   };
 

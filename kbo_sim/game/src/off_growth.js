@@ -73,12 +73,12 @@
     const pf = play === undefined ? 1 : 0.55 + 0.45 * clamp(play, 0, 1);   // 경기에 못 나온 젊은 선수는 성장이 더딘다(최대 -45%)
     if (a <= 26 && gain > 0 && p.peak === undefined) gain *= pf;
     if (p.peak !== undefined) {
-      if (a <= 27) {   // 드래프트 신인: 정점을 향해 해마다 격차를 좁힌다(해마다 정점 자체도 흔들림: 대성장·정체 가능)
+      if (a <= 29) {   // (28~29세까지 남은 격차를 나눠 다가감 — 예전엔 27세에 남은 격차를 한 해에 전부 메워 26~27세 급등) 드래프트 신인: 정점을 향해 해마다 격차를 좁힌다(해마다 정점 자체도 흔들림: 대성장·정체 가능)
         /* 해마다 정점 흔들림: 작은 변동(σ1.8)은 평균회귀(전년 변동의 60%만 남김 — 누적 표준편차 약 2.3, 이전 순수 누적은 27세까지 최대 약 5.4로 스타 꼬리를 부풀림), 5% 도약·정체(±5)는 영구. (난수 소비 순서는 기존과 같다) */
         const jmp = r.random() < 0.05 ? (r.random() < 0.5 ? 5 : -5) : 0, n0 = p.pkN || 0, n1 = PK_RHO * n0 + gauss(r, 0, 1.8); p.pkN = Math.round(n1 * 100) / 100; p.peak = clamp(p.peak + (n1 - n0) + jmp, 25, 85);
         if (jmp && p.team === this.S.userTeam && this.S.players[p.id] === p && this.story) {   // 예측용 복제본(devForecast)에는 기록하지 않는다
           this.story('train', jmp > 0 ? `겨울 사이 ${p.ko}(${a}세)이(가) 한 단계 올라섰다는 스카우트 보고(성장 상한 ↑)` : `${p.ko}(${a}세)이(가) 겨울 동안 정체됐다는 스카우트 보고(성장 상한 ↓)`, 2); (p.devLog = p.devLog || []).push({ y: this.S.year, v: jmp, why: jmp > 0 ? '겨울 사이 도약' : '겨울 사이 정체' }); if (p.devLog.length > 8) p.devLog.shift(); }
-        const yrs = Math.max(1, 28 - a), g0 = clamp(((p.peak - old) / yrs) / 14 * (1 + gauss(r, 0, 0.3)) + gauss(r, 0, 0.04), -0.15, 0.7);
+        const yrs = Math.max(2, 30 - a), g0 = clamp(((p.peak - old) / yrs) / 14 * (1 + gauss(r, 0, 0.3)) + gauss(r, 0, 0.04), -0.15, 0.7);
         gain = g0 > 0 ? g0 * pf : g0;
         p.scout.ceil = clamp(0.6 * p.scout.ceil + 0.4 * (p.peak + gauss(r, 0, 3)), 25, 85);   // 스카우트 평가가 시간이 지나며 정확해진다
       } else { delete p.peak; delete p.pot; delete p.pkN; }
@@ -87,6 +87,7 @@
     if (dv && gain > 0) gain *= dv.mul;
     const te = p.team === this.S.userTeam && this._trainEff ? this._trainEff(p) : { mult: 1, w: {}, speed: 0, range: 0, stamina: 0 };   // 시즌 중 훈련(팀·개별·캠프) 누적 효과
     if (gain > 0) gain *= te.mult; const tw = gain > 0 ? te.w : {};
+    p.grw = { y: this.S.year, g: gain > 0 ? Math.round(gain * 1e4) / 1e4 : 0 };   // 이번 오프시즌 성장분(능력 이동 단위) — 새 시즌 리그 수준 맞춤 때 성장분에서 덜어 냄(league.js normalizeTalent)
     if (te.mult > 1 && p.peak !== undefined && a <= 25) p.peak = clamp(p.peak + TRAIN_PEAK * (te.mult - 1), 25, 85);   // 25세 이하 유망주: 꾸준한 훈련은 성장 속도뿐 아니라 정점도 조금 끌어올린다(⚠ 계수 가정)
     const shift = f => gain * 0.75 * (dv ? dv.w[f] || 1 : 1) * (tw[f] || 1) + gauss(r, 0, 0.07);
     const set = (f, dir, lo, hi, s) => { p.p[f] = clamp(p.p[f] + dir * s * sc[f][1], lo, hi); };
