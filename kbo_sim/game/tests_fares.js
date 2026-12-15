@@ -7,7 +7,7 @@ for(const [seed,team] of [[5,'Lions'],[9,'Tigers']]){const L=League.create(base,
   L.startOffseason();const off=S.off,exp=off.rep.expiring.slice();   // 내 팀: 직접 협상 대상(자격 없는 연봉 2억 이상·35세 이상 포함)을 일부러 재계약하지 않는다
   L.finishContracts();
   const added=(S.fa||[]).map(x=>S.players[x.id||x]).filter(p=>p&&!fa0.has(p.id));
-  const bad=added.filter(p=>!p.foreign&&!L.faEligible(p)&&p.faInfo&&p.faInfo.from);
+  const bad=added.filter(p=>!p.foreign&&!L.faEligible(p)&&p.faInfo&&p.faInfo.from&&!p.faInfo.cut);   /* AI 구단 방출(faInfo.cut)은 의도된 예외 */
   ok(bad.length===0,`${S.year} 자격 없는 선수가 FA 시장으로: ${bad.map(p=>p.ko+'('+(p.fa&&p.fa.svc)+'/'+L.faReq(p)+')').join(',')}`);
   for(const id of exp){const p=S.players[id];if(p&&!p.foreign&&!L.faEligible(p))ok(p.team===S.userTeam&&p.contract.years>=1,`${p.ko} 자동 재계약`)}
   L.buildDraft();L.draftAutoRest();L.finishDraft();L.openFAMarket();L.faAdvance(75);L.closeFA();L.startNewSeason()}}
