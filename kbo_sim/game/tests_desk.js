@@ -40,8 +40,9 @@ const KO={Lions:'삼성',Tigers:'KIA'};
  ok(d.foreign.gen===L.foreignOf(t).filter(p=>!p.aq).length&&d.foreign.aq===L.foreignOf(t).filter(p=>p.aq).length,'외국인 현황');ok(d.scouts===(S.scouts||[]).length,'스카우트 수');
  ok(JSON.stringify(S)===snap,'프런트 데스크는 상태를 바꾸지 않음');
  // 대체 외국인 연동: 부상·대체 계약·복귀 결정 대기가 할 일에 나타남
+ {if(!L.foreignOf(t).some(p=>!p.aq)){S.fin.teams[t].lastRev+=70;   /* 원태인 재계약 뒤 삼성 여유자금 음수 → 시험용 예산(예산 규칙이 아니라 프런트 할 일 연동을 본다) */let z=7;L._fillForeign(S.userTeam,{random:()=>(z=z*16807%2147483647)/2147483647});}}   /* 2027 외국인 미확정 자리(시작 시 비움)를 시험용으로 채움 */
  const g=L.foreignOf(t).filter(p=>!p.aq)[0],now=L.todayN();g.inj={dx:'테스트',since:new Date((now-1)*864e5).toISOString().slice(0,10)+' 발생',ret:new Date((now+60)*864e5).toISOString().slice(0,10),retN:now+60,apply:true,generated:true};g.active=false;L.invalidate();
  ok(L.deskInfo().todo.some(x=>/대체 외국인 영입 가능/.test(x.text)),'대체 영입 가능 안내');
- const c=L.subCands()[0];ok(L.subSign(g.id,c.id,1)===null,'대체 계약');ok(!L.deskInfo().todo.some(x=>/영입 가능/.test(x.text)),'계약 후 안내 사라짐');
+ const c=L.subCands()[0];const sr=L.subSign(g.id,c.id,1);ok(sr===null,'대체 계약 '+sr);ok(!L.deskInfo().todo.some(x=>/영입 가능/.test(x.text)),'계약 후 안내 사라짐');
  g.inj.ret=new Date((now-1)*864e5).toISOString().slice(0,10);g.inj.retN=now-1;L._subDay();ok(c.sub&&c.sub.back,'복귀 감지');ok(L.deskInfo().todo.some(x=>/대체 외국인 .*결정/.test(x.text)&&x.sev===3),'복귀 후 결정 대기가 긴급으로');}
 console.log('desk tests ok '+n);

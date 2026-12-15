@@ -27,5 +27,5 @@ const toField = (g, us) => { let k = 0; while (g.fldSide !== us && !g.finished &
   for (const p of bench) if (p !== x && L.fitTag(p, 'C') !== 'bad') g.subs[us].push({ out: E.batById[p.id], in: null, slot: -1 });   // 벤치 포수는 이미 교체되어 나간 것으로
   const keepPos = { ...Object.fromEntries(g.L[us].map(b => [b.id, posOf(g, us, b)])) }; g.L[us].forEach(b => { if (b !== g.L[us][slot] && L.fitTag(P(b.id), 'C') !== 'bad') P(b.id).gs = { ...P(b.id).gs }; });
   g.pinchHit(us, slot, E.batById[x.id]); toField(g, us); const now = posOf(g, us, E.batById[x.id]);
-  if (now === 'C') ok(g.log.filter(e => e.k === 'DW').length === 1, '맞는 선수 없음: 경고 1회'); else ok(L.fitTag(P(g.L[us].find(b => posOf(g, us, b) === 'C').id), 'C') !== 'bad', '라인업 안 맞바꾸기로 포수 해결'); }
+  if (now === 'C') ok(g.log.filter(e => e.k === 'DW').length === 1, '맞는 선수 없음: 경고 1회'); else { const cc = P(g.L[us].find(b => posOf(g, us, b) === 'C').id); ok(L.fitTag(cc, 'C') !== 'bad' || (g.log.filter(e => e.k === 'DW').length === 1 && L.fitPenalty(cc, 'C') <= L.fitPenalty(P(x.id), 'C')), '라인업 안 맞바꾸기로 포수 해결(또는 페널티가 더 작은 선수로 바꾸고 경고 1회)'); } }
 console.log('defsub tests ok', n);

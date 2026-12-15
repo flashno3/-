@@ -4100,6 +4100,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     for (const t of TEAMS) for (const p of this.foreignOf(t)) if (!keep.has(p.id)) { S.teams[t].ids = S.teams[t].ids.filter(x => x !== p.id); p.team = 'FA'; p.active = false; p.faInfo = { from: t, grade: null, prev: p.contract.salary }; (S.fa = S.fa || []).push(p.id); }
     /* 2027 계약이 확정되지 않은 외국인 자리는 비워 두고 시작한다(사용자 요청 2026-12-15): 감독 구단은 FA 기간에 직접 계약하고, AI 구단은 FA 마감(finishFA → _fillForeign) 때 원소속 보류 선수 우선으로 채운다.
      *  다른 구단이 보류한 외국인은 2027 시즌 동안 원소속 구단만 계약할 수 있다(_rsvBlock) */
+    if (this.fTenure) for (const t of TEAMS) for (const p of this.foreignOf(t)) this.fTenure(p, t);   /* 외국인 근속 연수 초기화(예전에는 시작 시 자리 채우기에서 함께 됐다 — 화면 조회가 상태를 바꾸지 않게) */
     this._aqPool(r);
     for (const t of TEAMS) for (const p of this.foreignOf(t)) p.reg1 = true;   // 외국인은 시작 1군 엔트리 후보(실제 1군 등록 명단 취급)
   };
@@ -4339,7 +4340,9 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
         if (this.war(p) < 1.0) continue; const deal = this._aiDeal(t, p); if (!deal) continue;   // AI 구단은 상한·여유자금을 지킨다
         if (r.random() < (this.war(p) >= 2 ? 0.75 : 0.5)) this._doSign(t, p, deal.years, deal.salary, deal.bonus);
       }
-      this._fillForeign(t, r);
+      { const f0 = new Set(this.foreignOf(t).map(p => p.id)); this._fillForeign(t, r);
+        /* 개막 전(2027 시작 FA 기간) 마감 때 새로 계약한 외국인은 1군 명단에 넣고 1군을 다시 짠다(외국인은 1군 등록이 기본 — 오프시즌에는 새 시즌 준비 때 재편) */
+        const nf = this.foreignOf(t).filter(p => !f0.has(p.id)); if (nf.length && S.phase !== 'offseason') { for (const p of nf) p.reg1 = true; const rp = this.startPool(t); this.autoActive(t, rp.length >= ACTIVE_MAX ? rp : null); this.assignUsage(t); } }
       // 연봉 하한(2027~) 미달이면 하한을 넘길 때까지 FA를 영입한다(미달 시 기금 납부를 피하려고)
       { const fl = this.cbtFloor(); if (fl !== null) for (let k = 0; k < 6 && this.cbtPay(t) < fl * 1.03 && S.teams[t].ids.length < ROSTER_MAX; k++) {
         let dl = null; const p = this.faList().filter(x => !x.foreign && !(x.faInfo && x.faInfo.grade && x.faInfo.from !== t && this._faCount(t) >= this.faExtLimit())).sort((a, b) => this.war(b) - this.war(a)).find(x => { dl = this._aiDeal(t, x); return !!dl; }); if (!p) break;

@@ -21,6 +21,6 @@ const lo=Object.values(S.players).filter(p=>!p.foreign&&p.team==='Lions');const 
 if(hi){const full=Math.max(0.3,Math.round(L._blendAsk(hi)*10)/10);ok(L.resignAsk(hi)<=full,'재계약 요구액 할인');}
 // 연고 학교 표: 서울 3구단 공유, 약칭 매칭, 타 구단 연고 학교는 가산 없음
 ok(S.schoolHome['경기고'].length===3&&S.schoolHome['유신고'][0]==='Wiz'&&S.schoolHome['선린인고'].length===3&&S.schoolHome['동산고'][0]==='Landers','학교 약칭·서울 공유');
-const wt=L.faList().find(p=>p.ko==='김상수');ok(L._hometown(wt,'Lions')&&!L._hometown(wt,'Twins'),'김상수 연고=삼성(원소속 KT와 다름)');
+const wt=Object.values(S.players).find(p=>p.ko==='김상수'&&p.type==='B'&&(p.team==='Wiz'||p.faInfo&&p.faInfo.from==='Wiz'));   /* 2026-12-14 KT 잔류 계약 */ok(L._hometown(wt,'Lions')&&!L._hometown(wt,'Twins'),'김상수 연고=삼성(원소속 KT와 다름)');
 ok(L._offerScore(wt,'Twins',3,8,5)<L._offerScore(wt,'Lions',3,8,5),'연고 점수(연고 구단 > 무관 구단)');
 console.log('loyalty tests ok',n);

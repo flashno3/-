@@ -2,7 +2,7 @@
 const fs=require('fs'),assert=require('assert');
 const {League}=require(__dirname+'/src/league.js');require(__dirname+'/src/offseason.js');
 const base=JSON.parse(fs.readFileSync(__dirname+'/src/gamedata.json'));let n=0;const ok=(c,m)=>{n++;if(!c)throw new assert.AssertionError({message:m})};
-const L=League.create(base,'Lions',9);L.faAdvance(75);L.closeFA();L.advance(20,false);const S=L.S,U=S.userTeam,AI='Bears';
+const L=League.create(base,'Lions',9);L.faAdvance(75);L.closeFA();L.advance(20,false);const S=L.S,U=S.userTeam,AI='Bears';{let z=7;L._fillForeign(S.userTeam,{random:()=>(z=z*16807%2147483647)/2147483647});}   /* 2027 외국인 미확정 자리(시작 시 비움)를 시험용으로 채움 */
 // 1) 묶음 가치: 한 명이면 거의 그대로, 여러 명은 합보다 낮다
 {const ps=L.players(U).filter(p=>!p.foreign).sort((a,b)=>L.marketValue(b)-L.marketValue(a)).slice(0,4);
  const one=L.tradeLot([ps[0]],AI),v0=L.tradeValue(ps[0],AI);ok(Math.abs(one-(v0-0.5))<1e-9,'1명 묶음 = 가치−대체수준');
