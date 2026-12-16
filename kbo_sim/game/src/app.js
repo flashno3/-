@@ -1894,6 +1894,7 @@
     if (x.todo) { const t = x.todo; return `<button class="sm ibback" data-act="ibBack">‹ 수신함</button>${ibHead(x)}<h2 class="ibh">${esc(x.title)}</h2><p class="iblet">감독님, ${t.sev >= 3 ? '기한이 걸린 일이라 서둘러 처리해 주셔야 합니다.' : '확인해 두시면 좋을 일입니다.'} 아래 버튼으로 해당 화면에서 바로 처리할 수 있습니다.</p><p class="iblet muted">— 프런트</p>${ibFoot(`<button class="sm primary" data-act="${t.act}" ${t.a !== undefined ? `data-a="${esc(t.a)}"` : ''}>처리하러 가기</button>`, nx)}`; }
     const back = '<button class="sm ibback" data-act="ibBack">‹ 수신함</button>';
     if (x.ev) return `${back}<div class="small muted">${esc(x.from)} · ${esc(x.when)}</div>${eventCards(x.ev.id)}`;
+    if (x.n && x.n.mrep && L.monthReport && L.monthReport(x.n.mrep)) { const r = L.monthReport(x.n.mrep); return `${back}${ibHead(x)}<h2 class="ibh">📋 ${r.y} ${esc(r.lab)} 감독 평가서</h2>${mrepHtml(r)}${ibFoot('', nx)}`; }
     if (x.warns) return `${back}<div class="small muted">${esc(x.from)}</div><h2 class="ibh">⚠ 1군 엔트리 점검</h2><div class="small neg">${x.warns.map(w => '• ' + esc(w)).join('<br>')}</div><div class="row" style="margin-top:10px"><button class="sm primary" data-act="go" data-a="roster">로스터에서 정리</button></div>`;
     const link = { game: ['schedule', '일정·결과'], team: ['mood', '라커룸'], med: ['medical', '의료센터'], mkt: ['market', '이적시장'], board: ['finance', '재정'] }[x.k];
     const sp = ibSplit(x.title);
@@ -1989,6 +1990,25 @@
       ${c.can && c.agree ? `<div class="row" style="gap:6px;margin-top:8px"><button class="sm" data-act="rbSign" data-a="2">2년 계약</button><button class="sm" data-act="rbSign" data-a="3">3년 계약</button></div>` : ''}${log}
       ${moreTip('이사회 동의 조건: 전력 순위(1군 상위 26명 WAR 합) 6위 이하 또는 신뢰도 50 이하. 계약이 끝난 뒤 3년 동안은 다시 맺을 수 없습니다. 기준값은 모두 게임 설정입니다(ASSUMPTIONS ⚠). 단장에게 위임 중이면 성향을 ‘리빌딩’으로 두는 것이 계약 조건(연봉·젊은 선수 기용)과 잘 맞습니다.')}</div>`;
   }
+  /* 월간 감독 평가서(mreport.js): 값은 모두 기존 계산(이사회 신뢰도·라커룸 분위기·관중 모델·시즌 목표)을 그대로 보여 준다 */
+  function mrepHtml(r) {
+    if (!r) return '';
+    const nf = x => Number.isInteger(x) ? String(x) : f1(x), sg = x => x === null || x === undefined ? '' : x === 0 ? '<span class="muted">±0</span>' : `<span class="${x > 0 ? 'pos' : 'neg'}">${x > 0 ? '+' : ''}${nf(x)}</span>`, dA = r.fans.att !== null && r.fans.att0 !== null ? r.fans.att - r.fans.att0 : null, pj = r.board.proj;
+    const kp = (l, v, sub) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${sub ? `<div class="small">${sub}</div>` : ''}</div>`;
+    const li = a => a.length ? `<ul class="mrl">${a.join('')}</ul>` : '<div class="small muted">특이 사항 없음</div>';
+    return `<div class="mrep"><div class="kpis">${kp('성적', `${r.w}승 ${r.l}패${r.dr ? ' ' + r.dr + '무' : ''}`, `${r.rank || '—'}위 · 시즌 ${r.W}승 ${r.Lo}패`)}${kp('이사회 신뢰도', r.board.trust === null ? '—' : f1(r.board.trust), r.board.d ? sg(r.board.d) : '변화 없음')}${kp('라커룸 분위기', r.room.v === null ? '—' : r.room.v + ` <span class="small muted">${esc(r.room.tag || '')}</span>`, r.room.d ? sg(r.room.d) : '변화 없음')}${kp('경기당 홈 관중', r.fans.att === null ? '—' : r.fans.att.toLocaleString() + '명', dA === null ? '' : `<span class="${dA >= 0 ? 'pos' : 'neg'}">${dA >= 0 ? '+' : ''}${dA.toLocaleString()}</span>`)}</div>
+      <h3 class="mrh">이번 달 핵심</h3>${li(r.key.map(k => `<li><span class="chip">${esc(k.ax)}</span> ${esc(k.txt)}</li>`))}
+      <h3 class="mrh">🏛 이사회</h3>${li(r.board.items.slice(0, 6).map(x => `<li>${esc(x.t)} ${sg(x.d)}</li>`))}${pj ? `<div class="small" style="margin-top:4px">지금 순위로 시즌이 끝나면 목표 평가 ${sg(pj.d)} — 순위 ${pj.rank}위(목표 ${pj.goal}위)${pj.rb ? ' 리빌딩 계약으로 순위 평가 유예' : ` ${sg(pj.dr)}`}, 25세 이하 출전 ${pj.youth}/${pj.yGoal}명 ${sg(pj.dy)}${pj.rb ? ' · 리빌딩 계약 평가는 시즌 결산 때 따로' : ''}</div>` : ''}
+      <h3 class="mrh">📣 팬</h3><div class="small">경기당 홈 관중 ${r.fans.att0 === null ? '—' : r.fans.att0.toLocaleString()} → ${r.fans.att === null ? '—' : r.fans.att.toLocaleString()}명(관중 모델 기준)${r.fans.size !== null ? ` · 팬층 지수 ${f1(r.fans.size)}(2026 = 100, 시즌 결산 때만 바뀜)` : ''}</div>${li(r.fans.voice.map(v => `<li>${esc(v)}</li>`))}
+      <h3 class="mrh">👥 라커룸</h3>${li(r.room.items.map(x => `<li>${esc(x[0])} ${sg(x[1])}</li>`))}
+      <h3 class="mrh">다음 달 주의점</h3>${li(r.watch.map(w => `<li>${esc(w.txt)}</li>`))}
+      <div class="small muted" style="margin-top:6px">이사회 신뢰도 변화는 이번 달 처리한 결정별 실제 증감(합계 = 실제 변화)입니다. 시즌 목표 평가는 시즌 결산 때 한 번 반영됩니다.</div></div>`;
+  }
+  function mrepFold() {
+    if (!L.monthReports) return ''; const list = L.monthReports().filter(r => r.y === L.S.year && r.team === U()); if (!list.length) return '';
+    const cur = list.find(r => r.y + '-' + r.m === ui.mrep) || list[0];
+    return `<details class="mrfold"${ui.mrepOpen ? ' open' : ''}><summary data-act="mrepToggle">📋 월간 감독 평가서 — ${esc(cur.lab)} <span class="muted small">${list.length}장</span></summary><div class="row wrap" style="margin:6px 0">${list.map(r => `<button class="sm ${r === cur ? 'primary' : ''}" data-act="mrepSel" data-a="${r.y}-${r.m}">${esc(r.lab)}</button>`).join('')}</div>${mrepHtml(cur)}</details>`;
+  }
   function goalCard() {
     const S = L.S, gs = S.phase === 'offseason' ? null : L.goalStatus(); if (!gs) return '';
     const f = S.fin.teams[U()], reg = S.phase === 'regular' || S.phase === 'preseason', odds = reg && gs.played >= 10 ? L.playoffOdds(400) : null, o = odds ? odds[U()] : null;
@@ -1998,7 +2018,7 @@
       <div class="tablewrap"><table><tbody>${row(`순위 ${gs.rank.goal}위 이내`, gs.played ? gs.rank.cur + '위' : '-', gs.rank.ok, `보수 ${gs.g.payRank}위 구단 기대`)}${row(`손익 ${f1(gs.profit.goal)}억 이상`, (gs.profit.cur >= 0 ? '+' : '') + f1(gs.profit.cur) + '억', gs.profit.ok, '예상 손익 기준(허용 적자 이내)')}${row(`25세 이하 ${gs.youth.goal}명 출전`, gs.youth.cur + '명', gs.youth.ok, '100타석 또는 50이닝 이상')}</tbody></table></div>
       ${o ? `<div class="kpis" style="margin-top:8px"><div class="kpi"><div class="l">가을야구(5위 이내) 확률</div><div class="v">${o.top5}%</div></div><div class="kpi"><div class="l">정규시즌 1위 확률</div><div class="v">${o.top1}%</div></div><div class="kpi"><div class="l">예상 최종 승수</div><div class="v">${o.exp}</div></div></div>` : ''}
       <div class="small" style="margin-top:6px">${esc(L.clubGoalNote(U()))}</div>
-      <div class="small muted" style="margin-top:6px">달성 시 신뢰도: 순위 목표 +3(2계단 이상 초과 +5), 육성 +2 / 순위 3계단 이상 미달 −3. 시즌 말 재정 결산과 함께 반영됩니다.</div>${risk}</div>`;
+      <div class="small muted" style="margin-top:6px">달성 시 신뢰도: 순위 목표 +3(2계단 이상 초과 +5), 육성 +2 / 순위 3계단 이상 미달 −3. 시즌 말 재정 결산과 함께 반영됩니다.</div>${risk}${mrepFold()}</div>`;
   }
   function firedModal() {
     const S = L.S, fr = S.fired; if (!fr || fr.done) return '';
@@ -3800,6 +3820,8 @@
     releaseNow(a) { if (true) { const r = L.releasePlayer(a); if (!r.ok) toast(r.msg); else { toast(`${P(a).ko} 방출 — 위약금 ${f1(r.cost.total)}억`); ui.modal = null; ui.confirm = null; autosave(); } } render(); },
     autoLineup() { L.autoSettings(U(), 'lineup'); autosave(); render(); },
     retAll(a) { ui.retAll = a === '1'; render(); },
+    mrepSel(a) { ui.mrep = a; ui.mrepOpen = true; render(); },
+    mrepToggle() { ui.mrepOpen = !ui.mrepOpen; render(); },
     trophySel(a) { ui.trophy = ui.trophy === a ? '' : a; render(); },
     lpin(a) { if (L.togglePin(a)) { autosave(); render(); } else toast('고정은 9명까지입니다.'); },
     autoPitch() { L.autoSettings(U(), 'rotation'); L.autoSettings(U(), 'bullpen'); autosave(); render(); },

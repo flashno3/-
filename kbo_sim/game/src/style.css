@@ -1473,3 +1473,9 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 .tjer.game { border-color: var(--gold); } .tjer.game b { color: var(--gold); }
 .tplaque { margin-top: 10px; background: var(--gold-soft); border: 1px solid var(--gold); border-radius: 8px; padding: 8px 10px; }
 .tjer i { font-style: normal; font-size: 10px; color: var(--muted); }
+
+/* 월간 감독 평가서 */
+.mrep .mrh{font-size:13px;margin:10px 0 4px}
+.mrep ul.mrl{margin:0;padding-left:18px;font-size:13px;line-height:1.55}
+.mrfold{margin-top:10px;border-top:1px solid var(--line,#e3e3e3);padding-top:8px}
+.mrfold>summary{cursor:pointer;font-weight:600}
