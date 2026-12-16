@@ -82,7 +82,7 @@
   /* 가을야구(5위 이내) 확정·탈락 판정 — 승률 기준의 보수적 판정(무승부는 승률에서 빠진다). 남은 경기를 모두 이겨도 5개 팀의 '최저 가능 승률'에 못 미치면 탈락 확정,
    *  다른 팀 중 내 '최저 가능 승률' 이상에 도달할 수 있는 팀이 4개 이하면 진출 확정. 동률 결정전 가능성은 확정에서 제외(≥로 비교) */
   proto.postClinch = function (t) {
-    const S = this.S, st = this.standings(), len = (S.schedule && S.schedule.length) || 144, rem = x => Math.max(0, len - (x.w + x.l + x.d)), pmax = x => (x.w + rem(x)) / Math.max(1, x.w + x.l + rem(x)), pmin = x => x.w / Math.max(1, x.w + x.l + rem(x));
+    const S = this.S, st = this.standings(), len = this.teamGames(), rem = x => Math.max(0, len - (x.w + x.l + x.d)), pmax = x => (x.w + rem(x)) / Math.max(1, x.w + x.l + rem(x)), pmin = x => x.w / Math.max(1, x.w + x.l + rem(x));
     const me = st.find(x => x.team === t), others = st.filter(x => x.team !== t); if (!me) return null;
     if (others.filter(x => pmin(x) > pmax(me)).length >= 5) return 'out';
     if (others.filter(x => pmax(x) >= pmin(me)).length <= 4) return 'in';
@@ -91,7 +91,7 @@
   /* 매직넘버·트래직넘버(가을야구 5위·정규시즌 1위): 언론식 공식 G + 1 − 내 승 − 상대 패(무승부 제외 근사, ⚠ 승률 동률·무승부 때문에 실제 확정 시점과 1경기 안팎 다를 수 있다).
    *  확정·탈락이 이미 정해졌으면 null(그때는 postClinch를 쓴다). 9월(남은 경기 30 이하)부터만 낸다 */
   proto.magicNumber = function (t) {
-    const S = this.S, st = this.standings(), len = (S.schedule && S.schedule.length) || 144, me = st.find(x => x.team === t); if (!me || S.phase !== 'regular') return null;
+    const S = this.S, st = this.standings(), len = this.teamGames(), me = st.find(x => x.team === t); if (!me || S.phase !== 'regular') return null;
     const rem = len - (me.w + me.l + me.d); if (rem > 30 || rem <= 0 || (this.postClinch && this.postClinch(t))) return null;
     const i = st.indexOf(me), out = [];
     if (i < 5) { const opp = st[5]; out.push({ k: 'post', n: Math.max(1, len + 1 - me.w - opp.l), vs: opp.team, t: '가을야구 매직넘버' }); }
@@ -101,7 +101,7 @@
   };
   /* 순위 싸움 맞대결: 시즌 막바지(남은 30경기 이하)에 5위 선 근처(두 팀 모두 3~8위 사이, 경기 차 3 이하)의 맞대결 */
   proto.raceGame = function (a, b) {
-    const S = this.S, st = this.standings(), len = (S.schedule && S.schedule.length) || 144, A = st.find(x => x.team === a), B = st.find(x => x.team === b); if (!A || !B || S.phase !== 'regular') return null;
+    const S = this.S, st = this.standings(), len = this.teamGames(), A = st.find(x => x.team === a), B = st.find(x => x.team === b); if (!A || !B || S.phase !== 'regular') return null;
     if (len - (A.w + A.l + A.d) > 30) return null; const gb = Math.abs((A.w - B.w) - (A.l - B.l)) / 2, ra = st.indexOf(A) + 1, rb = st.indexOf(B) + 1;
     const near = r => r >= 3 && r <= 8, across = (ra <= 5) !== (rb <= 5); if (!(near(ra) && near(rb) && gb <= 3 && (across || gb <= 1.5))) return null;   // 5위 선을 사이에 둔 3경기 차 이내, 또는 같은 쪽이라도 1.5경기 차 이내
     return { gb, ra, rb };

@@ -9,7 +9,7 @@ for (const seed of [1, 2, 3]) { const L = League.create(base, 'Lions', seed); L.
   const said = {}; const teams = Object.keys(S.teams);
   let mags = 0, races = 0;
   while (S.day < S.schedule.length) { L.advance(1, false); for (const t of teams) { const c = L.postClinch(t); if (c) { said[t] = said[t] || c; ok(said[t] === c, `${t} 판정이 뒤집힘`); calls++; }
-      const mg = L.magicNumber(t), st = L.standings(), me = st.find(x => x.team === t), rem = S.schedule.length - (me.w + me.l + me.d);
+      const mg = L.magicNumber(t), st = L.standings(), me = st.find(x => x.team === t), rem = L.teamGames() - (me.w + me.l + me.d);
       if (mg) { mags++; ok(rem <= 30 && !c, '매직넘버는 막바지·미확정일 때만'); for (const m of mg) { ok(Number.isInteger(m.n) && m.n >= 1 && teams.includes(m.vs) && m.vs !== t, '매직넘버 형식'); ok((m.k === 'tragic') === (st.indexOf(me) >= 5) || m.k === 'first', '종류와 순위'); } }
       for (const u of teams) if (u !== t && L.raceGame(t, u)) { races++; ok(rem <= 30, '맞대결 표시는 막바지만'); } } }
   ok(mags > 0 && races > 0, `막바지 매직넘버 ${mags}·맞대결 ${races}`);

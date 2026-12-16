@@ -157,7 +157,7 @@
       const deal = k === 'buy' ? x.buy : k === 'sell' ? x.sell : null;
       if (!deal) { if (x.contend) { S.teamMood = { v: 1, until: d + 12 }; this._engDirty = true; return log('트레이드 마감', '현 전력 유지', '지금 선수들로 끝까지 간다 — 선수단이 신뢰를 느낍니다', this._decWins('all', 0.07 / DEC_K, 12)); } return '현 전력을 유지합니다.'; }
       const r = this.executeTrade(deal.ai, [deal.give], [deal.get]); if (!r || !r.ok) return `거래가 성사되지 않았습니다: ${r && r.why ? r.why : '조건 변화'}`;
-      const q = S.players[deal.get], gone = S.players[deal.give], left = Math.max(1, (S.schedule || []).length - d), dW = Math.round((this.war(q) - this.war(gone)) * left / 144 * 10) / 10;   // 장부: 들어온 선수와 나간 선수의 WAR 차이 × 남은 시즌 비율
+      const q = S.players[deal.get], gone = S.players[deal.give], left = Math.max(1, (() => { const me = this.standings().find(x => x.team === S.userTeam); return me ? this.teamGames() - (me.w + me.l + me.d) : this.teamGames() - d; })()), dW = Math.round((this.war(q) - this.war(gone)) * left / 144 * 10) / 10;   // 장부: 들어온 선수와 나간 선수의 WAR 차이 × 남은 시즌 비율
       if (k === 'buy') { const o = pick(this, [{ k: 'hot', p: 0.4 }, { k: 'ok', p: 0.45 }, { k: 'hurt', p: 0.15 }], 20);
         if (o.k === 'hot') { mod({ who: 'pid', pid: q.id, v: 0.3, d1: d + left, src: 'deadline' }); return log('트레이드 마감', `${q.ko} 영입`, `${q.ko} 영입 — 새 팀에서 펄펄 납니다(${gone.ko} 이적)`, Math.round((this._decWins('pid', 0.3, left, q) + dW) * 10) / 10); }
         if (o.k === 'hurt') { this._decInjure(q, 15 + Math.floor(roll(this, 21) * 15), '이적 직후 부상'); return log('트레이드 마감', `${q.ko} 영입`, `${q.ko} 영입했지만 이적 직후 부상 — 아쉬운 거래`, Math.round((dW * 0.6 - 0.3) * 10) / 10); }

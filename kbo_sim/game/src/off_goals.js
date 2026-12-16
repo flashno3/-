@@ -21,7 +21,7 @@
   };
   /* 가을야구(5위 이내)·1위 확률: 남은 경기를 현재 성적·득실 마진(피타고리안)으로 몬테카를로 */
   proto.playoffOdds = function (n) {
-    const S = this.S, st = this.standings(), N = n || 400, r = rngFor(S.seed, S.year, S.day, 9700), len = S.schedule ? S.schedule.length || 144 : 144;
+    const S = this.S, st = this.standings(), N = n || 400, r = rngFor(S.seed, S.year, S.day, 9700), len = this.teamGames();   /* 팀당 경기 수(경기일 수 아님) */
     const rem = Object.fromEntries(st.map(x => [x.team, Math.max(0, len - (x.w + x.l + x.d))]));
     const pw = Object.fromEntries(st.map(x => { const g = x.w + x.l + x.d, rs = x.rs + 80, ra = x.ra + 80, pyth = Math.pow(rs, 1.83) / (Math.pow(rs, 1.83) + Math.pow(ra, 1.83)), wp = g ? (x.w + 0.5 * x.d) / g : 0.5; return [x.team, clamp(0.5 + (pyth - 0.5) * 0.6 + (wp - 0.5) * 0.25 * Math.min(1, g / 60), 0.32, 0.68)]; }));
     const out = {}; for (const x of st) out[x.team] = { top5: 0, top1: 0, exp: 0 };

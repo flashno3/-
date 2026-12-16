@@ -28,7 +28,7 @@
   proto.stakes = function (t, opp) {
     const S = this.S, out = []; if (S.phase !== 'regular' && S.phase !== 'preseason') return out;
     const st = this.standings(), A = st.find(x => x.team === t), B = st.find(x => x.team === opp); if (!A || !B) return out;
-    const len = (S.schedule && S.schedule.length) || 144, rem = len - (A.w + A.l + A.d), gb = gbOf(A, B), played = A.w + A.l + A.d > 0;
+    const len = this.teamGames(), rem = len - (A.w + A.l + A.d), gb = gbOf(A, B), played = A.w + A.l + A.d > 0;
     if (played) out.push({ k: 'rank', imp: 0, txt: `${KO0[t]} ${A.rank}위 · ${KO0[opp]} ${B.rank}위 — ${gb === 0 ? '승차 없음' : `${f1(Math.abs(gb))}경기 ${gb > 0 ? '앞섬' : '뒤짐'}`}` });
     const race = this.raceGame ? this.raceGame(t, opp) : null;
     if (race) out.push({ k: 'race', imp: 3, txt: `5위 싸움 맞대결 — ${f1(race.gb)}경기 차, 이기면 ${gb + 1 === 0 ? '승차 없음' : `${f1(Math.abs(gb + 1))}경기 ${gb + 1 > 0 ? '앞섬' : '뒤짐'}`}` });
@@ -63,7 +63,7 @@
     const S = this.S; if (S.phase !== 'regular' || !st || st.tie) return null;
     const w = st.win, l = st.lose, W = KO0[w], Lo = KO0[l], tb = this.standings(), A = tb.find(x => x.team === w), B = tb.find(x => x.team === l); if (!A || !B) return null;
     const out = [], after = gbOf(A, B), before = after - 1;
-    const race = this.raceGame ? this.raceGame(w, l) : null, top = A.rank <= 2 && B.rank <= 2 && Math.abs(after) <= 3 && ((S.schedule || []).length - (A.w + A.l + A.d)) <= 45;
+    const race = this.raceGame ? this.raceGame(w, l) : null, top = A.rank <= 2 && B.rank <= 2 && Math.abs(after) <= 3 && (this.teamGames() - (A.w + A.l + A.d)) <= 45;
     let tag = null;
     if (race || top) {
       tag = race ? '5위 싸움' : '선두 다툼';

@@ -725,6 +725,7 @@
       return rounds;
     }
     FIRST_HALF_DAYS() { return 89; }
+    teamGames() { return 144; }   // 팀당 정규시즌 경기 수 — 우천 순연(rain.js)으로 경기일(S.schedule.length)이 늘어도 팀당 경기는 144 그대로
     dateOf(day) { const d = new Date(Date.UTC(this.S.year, 2, 28)), off = (6 - d.getUTCDay() + 7) % 7; d.setUTCDate(d.getUTCDate() + (off > 3 ? off - 7 : off)); /* 개막: 3월 28일에 가장 가까운 토요일 */ let k = 0, br = false; while (k < day) { if (k === 88 && !br) { br = true; d.setUTCDate(d.getUTCDate() + 6); } d.setUTCDate(d.getUTCDate() + 1); if (d.getUTCDay() !== 1) k++; } return d; }   // 월요일 휴식, 89경기일 뒤 올스타 휴식기(6일)
     /* ---- 부상 ---- 부상자는 1군 등록 불가(부상자 명단), 복귀 예정일(달력)이 지나면 복귀. */
     todayN() { const S = this.S, ms = d => Math.floor(d.getTime() / 864e5); if (S.phase === 'offseason') return Math.floor(Date.UTC(S.year, 10, 20) / 864e5); if ((S.phase === 'post' || S.phase === 'post_done') && S.post) return ms(this.dateOf((S.schedule || []).length)) + (S.post.day || 0);   /* 포스트시즌은 경기마다 하루씩 달력이 흐른다 */ return ms(this.dateOf(Math.min(S.day || 0, (S.schedule || []).length))); }

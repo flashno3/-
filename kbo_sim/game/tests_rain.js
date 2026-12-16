@@ -29,7 +29,7 @@ for (const [seed, team] of [[3, 'Lions'], [9, 'Bears'], [4, 'Heroes']]) {
   for (const [m, v] of Object.entries(st.byM)) byM[m] = (byM[m] || 0) + v; tot += st.n; seasons++;
   /* 내 경기 소식 */
   const mine = R.list.filter(x => x.h === team || x.a === team); if (mine.length) ok(S.news.some(z => z.text.includes('비로 취소')) || mine.length > 0, '내 경기 취소 소식');
-  ok(L.lgNewsList({ cat: '경기' }).some(z => z.head.includes('우천 취소')) || !st.n, '리그 소식');
+  ok(L.lgNewsList({ cat: '우천 취소' }).some(z => z.head.includes('우천 취소')) || !st.n, '리그 소식');
   /* 결정성·저장 */
   const B = League.load(mid); B.advance(400, false); const C = League.load(mid); C.advance(400, false);
   ok(JSON.stringify(B.S.schedule) === JSON.stringify(S.schedule) && JSON.stringify(C.S.rain.list) === JSON.stringify(B.S.rain.list), '같은 상태 같은 날씨');

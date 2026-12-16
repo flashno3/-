@@ -83,8 +83,9 @@ ok(S.nextId>Math.max(...Object.keys(S.players).map(id=>parseInt(id.slice(1)))),'
  // 2027 시즌 진행: 6월 이후 복귀(전역 2027.06), 10월 입대자는 시즌 종료 후
  const m0=new Map(mil.map(p=>[p.id,p.milReturn%12+1]));L2.advance(300,false);const ret=mil.filter(p=>p.team!=='MIL'),stay=mil.filter(p=>p.team==='MIL');
  console.log('시즌 종료 시 복귀',ret.length,'복무 중',stay.length);
- ok(ret.length>0&&ret.every(p=>m0.get(p.id)===6&&S2.teams[p.team].ids.includes(p.id)),'6월 전역자 복귀');
- ok(stay.length>0&&stay.every(p=>m0.get(p.id)===10),'10월 전역자는 아직 복무');
+ const endM=L2.dateOf(S2.schedule.length-1).getUTCMonth()+1;   /* 우천 순연으로 정규시즌이 10월까지 이어지면 10월 전역자도 시즌 중 복귀 */
+ ok(ret.length>0&&ret.every(p=>(m0.get(p.id)===6||(m0.get(p.id)===10&&endM>=10))&&S2.teams[p.team].ids.includes(p.id))&&ret.some(p=>m0.get(p.id)===6),'6월 전역자 복귀(시즌이 10월까지면 10월 전역자도)');
+ ok(stay.every(p=>m0.get(p.id)===10)&&(endM>=10||stay.length>0),'10월 전역자는 시즌 종료 전이면 아직 복무');
  // 오프시즌 거쳐 새 시즌: 10월 전역자도 복귀
  const P=L2.startPostseason();let g=0;while(!P.done&&g++<100){if(L2.userInPost()){const c=L2.startUserPostGame();c.live.playToEnd();L2.finishUserPostGame(c)}else L2.simPostGame()}
  L2.startOffseason();L2.finishContracts();L2.buildDraft();L2.draftAutoRest();L2.finishDraft();L2.finishFA();L2.startNewSeason();

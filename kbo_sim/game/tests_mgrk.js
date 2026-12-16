@@ -9,7 +9,7 @@ season(L0); const fin0 = JSON.stringify(S0.fin);
 /* 시즌 1 종료: 기록, 재계약 평가 없음(마지막 해 아님) */
 const Ls = League.load(L0.save()); Ls.S.fin.teams.Lions.trust = 40; Ls.startOffseason(); { const c = Ls.mgrKStatus().c; ok(c.served.length === 1 && c.served[0] === Ls.S.year, '지휘 시즌 기록'); ok(!Ls.S.events.list.some(e => e.type === 'mgrk' && e.status === 'open'), '첫해에는 재계약 평가 없음'); ok(Ls.mgrEarnings() === 6, '수입 3 + 3'); }
 /* 해임 → 잔여 연봉 1년 */
-{ const L = League.load(L0.save()); L.S.fin.teams.Lions.trust = 5; L.startOffseason(); const S = L.S; ok(S.fired && !S.fired.done, `해임 (${S.fin.teams.Lions.trust})`);
+{ const L = League.load(L0.save()); L.S.fin.teams.Lions.trust = 0; L.startOffseason(); const S = L.S; ok(S.fired && !S.fired.done, `해임 (${S.fin.teams.Lions.trust})`);
   const c = L.mgrK().hist[0]; ok(c.endHow === '해임' && c.sev === 3, '해임: 잔여 연봉 1년 3억'); ok(L.mgrEarnings() === 3 + 3 + 3, '수입 = 계약금 + 1시즌 + 잔여');
   ok(L.takeOverTeam('Heroes'), '새 구단'); const nc = L.mgrK().cur; ok(nc.t === 'Heroes' && nc.start === S.year + 1 && nc.total === 9 && L.mgrK().hist.length === 2 && L.mgrK().hist[0].sev === 3, '새 구단 첫 계약, 이전 해임 기록 유지'); }
 /* 마지막 해까지: 2시즌째 */

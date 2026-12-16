@@ -2935,6 +2935,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       return rounds;
     }
     FIRST_HALF_DAYS() { return 89; }
+    teamGames() { return 144; }   // 팀당 정규시즌 경기 수 — 우천 순연(rain.js)으로 경기일(S.schedule.length)이 늘어도 팀당 경기는 144 그대로
     dateOf(day) { const d = new Date(Date.UTC(this.S.year, 2, 28)), off = (6 - d.getUTCDay() + 7) % 7; d.setUTCDate(d.getUTCDate() + (off > 3 ? off - 7 : off)); /* 개막: 3월 28일에 가장 가까운 토요일 */ let k = 0, br = false; while (k < day) { if (k === 88 && !br) { br = true; d.setUTCDate(d.getUTCDate() + 6); } d.setUTCDate(d.getUTCDate() + 1); if (d.getUTCDay() !== 1) k++; } return d; }   // 월요일 휴식, 89경기일 뒤 올스타 휴식기(6일)
     /* ---- 부상 ---- 부상자는 1군 등록 불가(부상자 명단), 복귀 예정일(달력)이 지나면 복귀. */
     todayN() { const S = this.S, ms = d => Math.floor(d.getTime() / 864e5); if (S.phase === 'offseason') return Math.floor(Date.UTC(S.year, 10, 20) / 864e5); if ((S.phase === 'post' || S.phase === 'post_done') && S.post) return ms(this.dateOf((S.schedule || []).length)) + (S.post.day || 0);   /* 포스트시즌은 경기마다 하루씩 달력이 흐른다 */ return ms(this.dateOf(Math.min(S.day || 0, (S.schedule || []).length))); }
@@ -4889,7 +4890,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   };
   /* 가을야구(5위 이내)·1위 확률: 남은 경기를 현재 성적·득실 마진(피타고리안)으로 몬테카를로 */
   proto.playoffOdds = function (n) {
-    const S = this.S, st = this.standings(), N = n || 400, r = rngFor(S.seed, S.year, S.day, 9700), len = S.schedule ? S.schedule.length || 144 : 144;
+    const S = this.S, st = this.standings(), N = n || 400, r = rngFor(S.seed, S.year, S.day, 9700), len = this.teamGames();   /* 팀당 경기 수(경기일 수 아님) */
     const rem = Object.fromEntries(st.map(x => [x.team, Math.max(0, len - (x.w + x.l + x.d))]));
     const pw = Object.fromEntries(st.map(x => { const g = x.w + x.l + x.d, rs = x.rs + 80, ra = x.ra + 80, pyth = Math.pow(rs, 1.83) / (Math.pow(rs, 1.83) + Math.pow(ra, 1.83)), wp = g ? (x.w + 0.5 * x.d) / g : 0.5; return [x.team, clamp(0.5 + (pyth - 0.5) * 0.6 + (wp - 0.5) * 0.25 * Math.min(1, g / 60), 0.32, 0.68)]; }));
     const out = {}; for (const x of st) out[x.team] = { top5: 0, top1: 0, exp: 0 };
@@ -5063,7 +5064,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   /* 가을야구(5위 이내) 확정·탈락 판정 — 승률 기준의 보수적 판정(무승부는 승률에서 빠진다). 남은 경기를 모두 이겨도 5개 팀의 '최저 가능 승률'에 못 미치면 탈락 확정,
    *  다른 팀 중 내 '최저 가능 승률' 이상에 도달할 수 있는 팀이 4개 이하면 진출 확정. 동률 결정전 가능성은 확정에서 제외(≥로 비교) */
   proto.postClinch = function (t) {
-    const S = this.S, st = this.standings(), len = (S.schedule && S.schedule.length) || 144, rem = x => Math.max(0, len - (x.w + x.l + x.d)), pmax = x => (x.w + rem(x)) / Math.max(1, x.w + x.l + rem(x)), pmin = x => x.w / Math.max(1, x.w + x.l + rem(x));
+    const S = this.S, st = this.standings(), len = this.teamGames(), rem = x => Math.max(0, len - (x.w + x.l + x.d)), pmax = x => (x.w + rem(x)) / Math.max(1, x.w + x.l + rem(x)), pmin = x => x.w / Math.max(1, x.w + x.l + rem(x));
     const me = st.find(x => x.team === t), others = st.filter(x => x.team !== t); if (!me) return null;
     if (others.filter(x => pmin(x) > pmax(me)).length >= 5) return 'out';
     if (others.filter(x => pmax(x) >= pmin(me)).length <= 4) return 'in';
@@ -5072,7 +5073,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   /* 매직넘버·트래직넘버(가을야구 5위·정규시즌 1위): 언론식 공식 G + 1 − 내 승 − 상대 패(무승부 제외 근사, ⚠ 승률 동률·무승부 때문에 실제 확정 시점과 1경기 안팎 다를 수 있다).
    *  확정·탈락이 이미 정해졌으면 null(그때는 postClinch를 쓴다). 9월(남은 경기 30 이하)부터만 낸다 */
   proto.magicNumber = function (t) {
-    const S = this.S, st = this.standings(), len = (S.schedule && S.schedule.length) || 144, me = st.find(x => x.team === t); if (!me || S.phase !== 'regular') return null;
+    const S = this.S, st = this.standings(), len = this.teamGames(), me = st.find(x => x.team === t); if (!me || S.phase !== 'regular') return null;
     const rem = len - (me.w + me.l + me.d); if (rem > 30 || rem <= 0 || (this.postClinch && this.postClinch(t))) return null;
     const i = st.indexOf(me), out = [];
     if (i < 5) { const opp = st[5]; out.push({ k: 'post', n: Math.max(1, len + 1 - me.w - opp.l), vs: opp.team, t: '가을야구 매직넘버' }); }
@@ -5082,7 +5083,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   };
   /* 순위 싸움 맞대결: 시즌 막바지(남은 30경기 이하)에 5위 선 근처(두 팀 모두 3~8위 사이, 경기 차 3 이하)의 맞대결 */
   proto.raceGame = function (a, b) {
-    const S = this.S, st = this.standings(), len = (S.schedule && S.schedule.length) || 144, A = st.find(x => x.team === a), B = st.find(x => x.team === b); if (!A || !B || S.phase !== 'regular') return null;
+    const S = this.S, st = this.standings(), len = this.teamGames(), A = st.find(x => x.team === a), B = st.find(x => x.team === b); if (!A || !B || S.phase !== 'regular') return null;
     if (len - (A.w + A.l + A.d) > 30) return null; const gb = Math.abs((A.w - B.w) - (A.l - B.l)) / 2, ra = st.indexOf(A) + 1, rb = st.indexOf(B) + 1;
     const near = r => r >= 3 && r <= 8, across = (ra <= 5) !== (rb <= 5); if (!(near(ra) && near(rb) && gb <= 3 && (across || gb <= 1.5))) return null;   // 5위 선을 사이에 둔 3경기 차 이내, 또는 같은 쪽이라도 1.5경기 차 이내
     return { gb, ra, rb };
@@ -7679,7 +7680,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       const deal = k === 'buy' ? x.buy : k === 'sell' ? x.sell : null;
       if (!deal) { if (x.contend) { S.teamMood = { v: 1, until: d + 12 }; this._engDirty = true; return log('트레이드 마감', '현 전력 유지', '지금 선수들로 끝까지 간다 — 선수단이 신뢰를 느낍니다', this._decWins('all', 0.07 / DEC_K, 12)); } return '현 전력을 유지합니다.'; }
       const r = this.executeTrade(deal.ai, [deal.give], [deal.get]); if (!r || !r.ok) return `거래가 성사되지 않았습니다: ${r && r.why ? r.why : '조건 변화'}`;
-      const q = S.players[deal.get], gone = S.players[deal.give], left = Math.max(1, (S.schedule || []).length - d), dW = Math.round((this.war(q) - this.war(gone)) * left / 144 * 10) / 10;   // 장부: 들어온 선수와 나간 선수의 WAR 차이 × 남은 시즌 비율
+      const q = S.players[deal.get], gone = S.players[deal.give], left = Math.max(1, (() => { const me = this.standings().find(x => x.team === S.userTeam); return me ? this.teamGames() - (me.w + me.l + me.d) : this.teamGames() - d; })()), dW = Math.round((this.war(q) - this.war(gone)) * left / 144 * 10) / 10;   // 장부: 들어온 선수와 나간 선수의 WAR 차이 × 남은 시즌 비율
       if (k === 'buy') { const o = pick(this, [{ k: 'hot', p: 0.4 }, { k: 'ok', p: 0.45 }, { k: 'hurt', p: 0.15 }], 20);
         if (o.k === 'hot') { mod({ who: 'pid', pid: q.id, v: 0.3, d1: d + left, src: 'deadline' }); return log('트레이드 마감', `${q.ko} 영입`, `${q.ko} 영입 — 새 팀에서 펄펄 납니다(${gone.ko} 이적)`, Math.round((this._decWins('pid', 0.3, left, q) + dW) * 10) / 10); }
         if (o.k === 'hurt') { this._decInjure(q, 15 + Math.floor(roll(this, 21) * 15), '이적 직후 부상'); return log('트레이드 마감', `${q.ko} 영입`, `${q.ko} 영입했지만 이적 직후 부상 — 아쉬운 거래`, Math.round((dW * 0.6 - 0.3) * 10) / 10); }
@@ -8115,6 +8116,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   /* 매일 회복 */
   const _day = proto._decDay;
   proto._decDay = function (d) { const S = this.S; if ((S.phase === 'regular' || S.phase === 'preseason') && this.wear() > 0) setW(this, this.wear() - DECAY); return _day.call(this, d); };
+  /* 새 시즌: 선수단 피로도 초기화(긴 휴식기 뒤 — 우천 순연으로 시즌이 길어지면 시즌 말 잔여 피로가 남을 수 있어 명시) */
+  { const o = proto.startNewSeason; proto.startNewSeason = function () { const r = o.apply(this, arguments); if (this.S.dec && this.S.dec.wear) this.S.dec.wear = 0; return r; }; }
 });
 
 /* 구단 행사(49단계): 실제 KBO 달력에 맞춘 시즌 중 특별 홈경기 — 한 시즌 각 1회, 그 기간 우리 홈경기 날에 제안.
@@ -8194,7 +8197,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   proto.stakes = function (t, opp) {
     const S = this.S, out = []; if (S.phase !== 'regular' && S.phase !== 'preseason') return out;
     const st = this.standings(), A = st.find(x => x.team === t), B = st.find(x => x.team === opp); if (!A || !B) return out;
-    const len = (S.schedule && S.schedule.length) || 144, rem = len - (A.w + A.l + A.d), gb = gbOf(A, B), played = A.w + A.l + A.d > 0;
+    const len = this.teamGames(), rem = len - (A.w + A.l + A.d), gb = gbOf(A, B), played = A.w + A.l + A.d > 0;
     if (played) out.push({ k: 'rank', imp: 0, txt: `${KO0[t]} ${A.rank}위 · ${KO0[opp]} ${B.rank}위 — ${gb === 0 ? '승차 없음' : `${f1(Math.abs(gb))}경기 ${gb > 0 ? '앞섬' : '뒤짐'}`}` });
     const race = this.raceGame ? this.raceGame(t, opp) : null;
     if (race) out.push({ k: 'race', imp: 3, txt: `5위 싸움 맞대결 — ${f1(race.gb)}경기 차, 이기면 ${gb + 1 === 0 ? '승차 없음' : `${f1(Math.abs(gb + 1))}경기 ${gb + 1 > 0 ? '앞섬' : '뒤짐'}`}` });
@@ -8229,7 +8232,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const S = this.S; if (S.phase !== 'regular' || !st || st.tie) return null;
     const w = st.win, l = st.lose, W = KO0[w], Lo = KO0[l], tb = this.standings(), A = tb.find(x => x.team === w), B = tb.find(x => x.team === l); if (!A || !B) return null;
     const out = [], after = gbOf(A, B), before = after - 1;
-    const race = this.raceGame ? this.raceGame(w, l) : null, top = A.rank <= 2 && B.rank <= 2 && Math.abs(after) <= 3 && ((S.schedule || []).length - (A.w + A.l + A.d)) <= 45;
+    const race = this.raceGame ? this.raceGame(w, l) : null, top = A.rank <= 2 && B.rank <= 2 && Math.abs(after) <= 3 && (this.teamGames() - (A.w + A.l + A.d)) <= 45;
     let tag = null;
     if (race || top) {
       tag = race ? '5위 싸움' : '선두 다툼';
@@ -14292,7 +14295,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     R.len = S.schedule.length; this.invalidate();
     const me = S.userTeam, mine = out.find(x => x.h === me || x.a === me), nm = t => KO0[t] || t;
     if (mine) news(this, `☔ ${this.dateStr(d)} ${nm(mine.h === me ? mine.a : mine.h)}전(${mine.h === me ? '홈' : '원정'})이 비로 취소됐습니다 — ${this.dateStr(mine.to)}로 순연.`);
-    if (this.lgNews) this.lgNews('경기', `☔ ${this.dateStr(d)} 우천 취소 ${out.length}경기`, out.map(x => `${nm(x.a)}-${nm(x.h)}(${nm(x.h)} 홈) → ${this.dateStr(x.to)}`).join(' · ') + (front ? ' — 전국에 비 소식.' : ' — 국지성 비.'), { teams: [].concat(...out.map(x => [x.h, x.a])), imp: mine ? 2 : 1 });
+    if (this.lgNews) this.lgNews('우천 취소', `☔ ${this.dateStr(d)} 우천 취소 ${out.length}경기`, out.map(x => `${nm(x.a)}-${nm(x.h)}(${nm(x.h)} 홈) → ${this.dateStr(x.to)}`).join(' · ') + (front ? ' — 전국에 비 소식.' : ' — 국지성 비.'), { teams: [].concat(...out.map(x => [x.h, x.a])), imp: mine ? 2 : 1 });
   };
   proto._rainSlot = function (g, d) {
     const S = this.S, R = this.rain(), [h, a] = g, jam = t => t === 'Bears' || t === 'Twins';
@@ -15876,12 +15879,12 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const news = L.newsStory(8).map(n => `<li><span class="d">${n.year}</span><span>${esc(n.text)}</span></li>`).join('') || '<li class="muted">아직 소식이 없습니다.</li>';
     const act = homeAct();
     const pv = ng.length && S.phase !== 'offseason' ? previewCard(ng[0]) : '';
-    const nxt = ng.length ? `<div class="card"><h2>다음 경기</h2><div class="tablewrap"><table><tbody>${ng.map((g, i) => { const opp = g.home === U() ? g.away : g.home; return `<tr><td class="l">${L.dateStr(g.day)}</td><td class="l"><span class="ha">${g.home === U() ? '홈' : '원정'}</span>${teamTag(opp)}${L.isRival(U(), opp) ? ` <span class="chip warn">${esc(L.rivalName(U(), opp))}</span>` : ''}</td><td class="l small muted">${park(g.home)}${rainTag(g)}</td>${i === 0 ? `<td class="l small">선발 <b>${esc(nextSp.ko)}</b></td>` : '<td></td>'}</tr>`; }).join('')}</tbody></table></div></div>` : '';
+    const nxt = ng.length ? `<div class="card"><h2>다음 경기</h2><div class="tablewrap"><table><tbody>${ng.map((g, i) => { const opp = g.home === U() ? g.away : g.home; return `<tr><td class="l">${L.dateStr(g.day)}</td><td class="l"><span class="ha">${g.home === U() ? '홈' : '원정'}</span>${teamTag(opp)}${L.isRival(U(), opp) ? ` <span class="chip warn">${esc(L.rivalName(U(), opp))}</span>` : ''}</td><td class="l small muted">${park(g.home)}</td>${i === 0 ? `<td class="l small">선발 <b>${esc(nextSp.ko)}</b></td>` : '<td></td>'}</tr>`; }).join('')}</tbody></table></div></div>` : '';
     const kp = `<div class="kpis"><div class="kpi"><div class="l">득점 / 실점</div><div class="v">${my.rs} / ${my.ra}</div></div><div class="kpi"><div class="l">경기 진행</div><div class="v">${Math.min(S.day, 144)} / 144</div></div></div>`;
     return `${screenPhaseBanner()}${act}${extra || ''}<div class="dash"><div class="dcol">${pv}${nxt}${allStarCard()}${newsCard(news)}</div><div class="dcol">${kp}${goalCard()}${injCard()}<div class="card"><div class="row"><h2 style="margin:0">순위</h2><span class="sp"></span><button class="sm" data-act="go" data-a="standings">전체 순위·기록</button></div><div class="tablewrap"><table><tbody>${rows}</tbody></table></div></div></div></div>`;
   }
   /* 리그 뉴스(47단계): 리그 전체 주요 사건을 기사 형식으로 — 분류 필터·우리 구단 관련·주요 기사 */
-  const NEWS_CAT = ['경기', '순위', '기록', '드래프트', '규정', '수상 레이스', '라이벌', '트레이드', '이적설', 'FA', '부상', '감독', '연승·연패', '파워랭킹', '포스트시즌', '국제대회'];
+  const NEWS_CAT = ['경기', '순위', '기록', '드래프트', '규정', '수상 레이스', '라이벌', '트레이드', '이적설', 'FA', '우천 취소', '부상', '감독', '연승·연패', '파워랭킹', '포스트시즌', '국제대회'];
   const newsWhen = x => x.ph === 'regular' || x.ph === 'preseason' ? `${x.y} ${L.dateStr(Math.min(x.d, 143))}` : x.ph === 'offseason' ? `${x.y} 오프시즌` : x.ph && x.ph.startsWith('post') ? `${x.y} 가을야구` : `${x.y}`;
   const newsLogos = x => (x.teams || []).filter(t => t in KO).slice(0, 2).map(t => logo(t, 22)).join('');
   /* 경기 기사: 스코어 줄 · 가상 코멘트 · 가상 팬 반응(기사 id로 고정 — 다시 그려도 같은 내용, 저장하지 않음) */
@@ -16389,7 +16392,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const pb = S.pbp || [], rows = mine.slice(0, 40).map(r => { const home = r.home === U(), opp = home ? r.away : r.home, my = home ? r.rh : r.ra, th = home ? r.ra : r.rh, w = my > th, t = my === th, pr = r.user ? L.pbpFind(r.day, r.home, r.away) : null;
       return `<tr><td class="l">${L.dateStr(r.day)}</td><td class="l"><span class="ha">${home ? '홈' : '원정'}</span>${teamTag(opp)}</td><td class="n"><b class="${t ? '' : w ? 'pos' : 'neg'}">${t ? '무' : w ? '승' : '패'}</b> ${my}:${th}</td><td class="l small muted">${r.user ? '직접 지휘/설정 반영' : ''}${pr ? ` <button class="sm" data-act="pbpView" data-a="${pb.indexOf(pr)}">📝 중계 기록</button>` : ''}</td></tr>`; }).join('');
     const pbPost = pb.map((r, i) => r.post && r.y === S.year ? `<button class="sm" data-act="pbpView" data-a="${i}">📝 ${esc(KO[r.away] || r.away)} ${r.ra}:${r.rh} ${esc(KO[r.home] || r.home)}</button>` : '').filter(Boolean).join(' ');
-    const up = nextGames(10).map(g => `<tr><td class="l">${L.dateStr(g.day)}</td><td class="l"><span class="ha">${g.home === U() ? '홈' : '원정'}</span>${teamTag(g.home === U() ? g.away : g.home)}</td><td class="l small muted">${park(g.home)}</td></tr>`).join('');
+    const up = nextGames(10).map(g => `<tr><td class="l">${L.dateStr(g.day)}</td><td class="l"><span class="ha">${g.home === U() ? '홈' : '원정'}</span>${teamTag(g.home === U() ? g.away : g.home)}</td><td class="l small muted">${park(g.home)}${rainTag(g)}</td></tr>`).join('');
     return calendarCard() + `<div class="grid"><div class="card"><h2>최근 결과</h2>${pbPost ? `<div class="small" style="margin-bottom:6px">포스트시즌 중계 기록 ${pbPost}</div>` : ''}${rows ? `<div class="tablewrap"><table><tbody>${rows}</tbody></table></div>` : '<p class="muted">아직 치른 경기가 없습니다.</p>'}</div><div class="card"><h2>예정 경기</h2>${up ? `<div class="tablewrap"><table><tbody>${up}</tbody></table></div>` : '<p class="muted">남은 정규시즌 경기가 없습니다.</p>'}</div></div>`;
   }
 

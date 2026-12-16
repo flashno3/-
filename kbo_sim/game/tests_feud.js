@@ -4,6 +4,7 @@ const base = JSON.parse(fs.readFileSync(__dirname + '/src/gamedata.json')); let 
 const BAD = /undefined|NaN|\[object|null/;
 { const L = League.create(base, 'Bears', 3), S = L.S; L.faAdvance(75); L.closeFA(); L.advance(10, false);
   ok(!L.isRival('Bears', 'Dinos') && !L.isRival('Bears', 'Wiz'), '처음엔 악연 없음'); ok(L.isRival('Bears', 'Twins'), '지역 라이벌은 그대로(잠실)');
+  if (S.feud && S.feud.t) delete S.feud.t.Wiz;   /* 기준 검사는 열기 0에서 시작(앞선 10일의 실제 경기 결과와 무관하게) */
   L._feudAdd('Wiz', 8, '끝내기 패배'); ok(!L.isRival('Bears', 'Wiz'), '기준(15) 미만은 라이벌 아님');
   L._feudAdd('Wiz', 8, '3연전 싹쓸이 패'); ok(L.isRival('Bears', 'Wiz') && L.isRival('Wiz', 'Bears') && !L.isRival('Wiz', 'Dinos'), '악연 라이벌: 우리 구단이 낀 쌍만');
   ok(L.rivalName('Bears', 'Wiz') === 'KT와의 악연', '이름 ' + L.rivalName('Bears', 'Wiz')); const ri = L.rivalInfo('Wiz'); ok(ri && ri.feud && /끝내기 패배/.test(ri.desc), '설명 ' + (ri && ri.desc));

@@ -28,4 +28,6 @@
   /* 매일 회복 */
   const _day = proto._decDay;
   proto._decDay = function (d) { const S = this.S; if ((S.phase === 'regular' || S.phase === 'preseason') && this.wear() > 0) setW(this, this.wear() - DECAY); return _day.call(this, d); };
+  /* 새 시즌: 선수단 피로도 초기화(긴 휴식기 뒤 — 우천 순연으로 시즌이 길어지면 시즌 말 잔여 피로가 남을 수 있어 명시) */
+  { const o = proto.startNewSeason; proto.startNewSeason = function () { const r = o.apply(this, arguments); if (this.S.dec && this.S.dec.wear) this.S.dec.wear = 0; return r; }; }
 });

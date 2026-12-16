@@ -34,7 +34,7 @@
     R.len = S.schedule.length; this.invalidate();
     const me = S.userTeam, mine = out.find(x => x.h === me || x.a === me), nm = t => KO0[t] || t;
     if (mine) news(this, `☔ ${this.dateStr(d)} ${nm(mine.h === me ? mine.a : mine.h)}전(${mine.h === me ? '홈' : '원정'})이 비로 취소됐습니다 — ${this.dateStr(mine.to)}로 순연.`);
-    if (this.lgNews) this.lgNews('경기', `☔ ${this.dateStr(d)} 우천 취소 ${out.length}경기`, out.map(x => `${nm(x.a)}-${nm(x.h)}(${nm(x.h)} 홈) → ${this.dateStr(x.to)}`).join(' · ') + (front ? ' — 전국에 비 소식.' : ' — 국지성 비.'), { teams: [].concat(...out.map(x => [x.h, x.a])), imp: mine ? 2 : 1 });
+    if (this.lgNews) this.lgNews('우천 취소', `☔ ${this.dateStr(d)} 우천 취소 ${out.length}경기`, out.map(x => `${nm(x.a)}-${nm(x.h)}(${nm(x.h)} 홈) → ${this.dateStr(x.to)}`).join(' · ') + (front ? ' — 전국에 비 소식.' : ' — 국지성 비.'), { teams: [].concat(...out.map(x => [x.h, x.a])), imp: mine ? 2 : 1 });
   };
   proto._rainSlot = function (g, d) {
     const S = this.S, R = this.rain(), [h, a] = g, jam = t => t === 'Bears' || t === 'Twins';
