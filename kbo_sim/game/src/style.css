@@ -1479,3 +1479,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 .mrep ul.mrl{margin:0;padding-left:18px;font-size:13px;line-height:1.55}
 .mrfold{margin-top:10px;border-top:1px solid var(--line,#e3e3e3);padding-top:8px}
 .mrfold>summary{cursor:pointer;font-weight:600}
+
+/* 선수단 위계 */
+.htier{padding:6px 0;border-top:1px dashed var(--line,#e3e3e3)}
+.htier.h-lead{border-top:none}
+.htier .chips{flex-wrap:wrap;overflow:visible}
