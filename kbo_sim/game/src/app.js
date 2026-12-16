@@ -1567,9 +1567,32 @@
       ${nar.length ? `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)"><b class="small">구단 이야기</b>${nar.map(x => `<div class="small" style="margin-top:4px">${esc(x)}</div>`).join('')}</div>` : ''}
       <div class="small muted" style="margin-top:8px">출처: ${esc(c.src)}. ${c.yv ? '' : '우승 연도 일부는 우승 횟수와 대조한 값이라 확인이 필요합니다(⚠). '}준우승 기록은 확인된 것만 표시되며, 현대 유니콘스(2008 해체)의 우승은 키움이 아닌 별도 구단 기록입니다.</div></div>`;
   }
+  /* 트로피 진열장(시안 A): 천장 우승 페넌트 · 1층 우승 트로피 · 2층 이 게임의 개인 수상 · 영구결번 벽. 실제 기록(club_history.js, 출처 표기)과 이 게임 기록(금색)을 구분한다. 표시만 — 게임 값에 영향 없음 */
+  function trophyCard() {
+    const P = L.clubProfile(U()); if (!P) return ''; const c = P.c, h = L.clubHistory(), gm = L.legendList ? L.legendList(U()) : [], gT = new Set(P.gameTitles.filter(y => !c.titles.includes(y)));
+    const ys = P.titles.slice().sort((a, b) => b - a), aw = h.awards.slice().sort((a, b) => b.y - a.y), sel = ui.trophy || '';
+    const icon = l => l === 'MVP' ? '🥇' : l === '신인왕' ? '⭐' : /^골든글러브/.test(l) ? '🧤' : '🏅';
+    const pen = ys.map(y => `<button class="tpen${gT.has(y) ? ' game' : ''}${sel === 't:' + y ? ' on' : ''}" data-act="trophySel" data-a="t:${y}" aria-label="${y} 우승">${y}<small>${gT.has(y) ? '게임' : 'CHAMP'}</small></button>`).join('');
+    const cups = ys.map(y => `<button class="tro${gT.has(y) ? ' game' : ''}${sel === 't:' + y ? ' on' : ''}" data-act="trophySel" data-a="t:${y}"><span class="cup">🏆</span><span class="y">${y}</span></button>`).join('');
+    const awt = aw.map((a, i) => `<button class="tro game${sel === 'a:' + i ? ' on' : ''}" data-act="trophySel" data-a="a:${i}"><span class="cup">${icon(a.label)}</span><span class="y">${esc(a.label.replace('골든글러브 ', 'GG '))}</span><span class="muted">${a.y} ${esc(a.name)}</span></button>`).join('');
+    const cnt = k => aw.filter(a => k === 'gg' ? /^골든글러브/.test(a.label) : k === 'ti' ? !['MVP', '신인왕'].includes(a.label) && !/^골든글러브/.test(a.label) : a.label === k).length;
+    const jer = c.ret.map((r, i) => `<button class="tjer${sel === 'r:' + i ? ' on' : ''}" data-act="trophySel" data-a="r:${i}"><b>${r[0]}</b><span>${esc(r[1])}</span></button>`).concat(gm.map((x, i) => `<button class="tjer game${sel === 'g:' + i ? ' on' : ''}" data-act="trophySel" data-a="g:${i}"><b>${x.no || '—'}</b><span>${esc(x.name)}</span></button>`)).join('');
+    let plaque = '<span class="muted">페넌트·트로피·유니폼을 누르면 기념 명판이 열립니다.</span>';
+    { const [k, v] = sel.split(':');
+      if (k === 't') { const y = +v, r = h.rows.find(x => x.year === y); plaque = gT.has(y) ? `<b>${y} 한국시리즈 우승</b> · 이 게임 기록${r ? ` — 정규시즌 ${r.rank}위 (${r.w}승 ${r.l}패${r.d ? ' ' + r.d + '무' : ''})` : ''}${L.titleStreak && L.titleStreak(U(), y) >= 2 ? ` · ${L.titleStreak(U(), y)}연패` : ''}` : `<b>${y} 우승</b> · 실제 기록(구단 역사 데이터). 출처: ${esc(c.src)}${c.yv ? '' : ' · 연도 일부는 우승 횟수와 대조한 값(⚠)'}`; }
+      else if (k === 'a' && aw[+v]) { const a = aw[+v]; plaque = `<b>${a.y} ${esc(a.label)}</b> · ${esc(a.name)}${a.txt ? ` — ${esc(a.txt)}` : ''} <span class="muted">(이 게임 시상)</span>`; }
+      else if (k === 'r' && c.ret[+v]) { const r = c.ret[+v]; plaque = `<b>#${r[0]} ${esc(r[1])}</b> · ${r[2] ? r[2] + '년 영구결번' : '영구결번(지정 연도 미확인)'} — 실제 기록. 출처: ${esc(c.src)}`; }
+      else if (k === 'g' && gm[+v]) { const x = gm[+v]; plaque = `<b>#${x.no || '번호 미상'} ${esc(x.name)}</b> · ${x.y}년 영구결번 — 이 게임 기록 · ${esc(x.pos)} · ${x.yrs}시즌 · 구단 WAR ${x.war.toFixed(1)}${x.by === 'user' ? ' · 내가 지정' : ''}`; } }
+    return `<div class="card trophy"><h2>${KO[U()]} 트로피 진열장</h2><div class="small muted" style="margin:-4px 0 8px">우승 ${ys.length}회(실제 ${ys.length - gT.size}${gT.size ? ' + 게임 ' + gT.size : ''}) · 영구결번 ${c.ret.length + gm.length} · 게임 안 수상 ${aw.length}건 — <b class="tgold">금색</b> = 이 게임에서 달성</div>
+      <h3>천장 우승 페넌트</h3>${pen ? `<div class="trafter">${pen}</div>` : '<div class="small muted">아직 우승이 없습니다. 첫 페넌트를 걸어 보세요.</div>'}
+      ${cups ? `<h3>1층 · 우승 트로피</h3><div class="tshelf">${cups}</div>` : ''}
+      <h3>2층 · 개인 수상 (이 게임)</h3><div class="small muted">MVP ${cnt('MVP')} · 신인왕 ${cnt('신인왕')} · 골든글러브 ${cnt('gg')} · 타이틀 ${cnt('ti')}</div>${awt ? `<div class="tshelf">${awt}</div>` : '<div class="small muted tshelf0">시즌이 끝나 우리 선수가 상을 받으면 여기에 진열됩니다.</div>'}
+      <h3>영구결번 벽</h3>${jer ? `<div class="tjers">${jer}</div>` : '<div class="small muted">영구결번이 없습니다(확인된 범위).</div>'}
+      <div class="tplaque small">${plaque}</div></div>`;
+  }
   function histPanel() {
     const h = L.clubHistory(); const rows = h.rows.slice(0, 20).map(r => `<tr><td class="l">${r.year}</td><td>${r.rank}위</td><td>${r.w}승 ${r.l}패${r.d ? ' ' + r.d + '무' : ''}</td><td class="l">${r.champ ? `<span class="chip ks">우승${(() => { const k = L.titleStreak ? L.titleStreak(U(), r.year) : 1; return k >= 2 ? ' · ' + k + '연패' : ''; })()}</span>` : r.runner ? '<span class="chip in">준우승</span>' : r.rank <= 5 ? '<span class="chip">가을야구</span>' : ''}</td></tr>`).join('');
-    return clubIntroCard() + legendCard() + abroadCard(true) + `<div class="card"><h2>${KO[U()]} 구단 역사 (이 게임의 시즌)</h2><div class="kpis"><div class="kpi"><div class="l">우승</div><div class="v">${h.titles}회</div></div><div class="kpi"><div class="l">준우승</div><div class="v">${h.runners}회</div></div><div class="kpi"><div class="l">가을야구</div><div class="v">${h.post}회</div></div>${(() => { const best = h.rows.filter(r => r.champ).reduce((m, r) => Math.max(m, L.titleStreak ? L.titleStreak(U(), r.year) : 1), 0); return best >= 2 ? `<div class="kpi"><div class="l">최장 연속 우승</div><div class="v">${best}연패</div></div>` : ''; })()}</div>${rows ? `<div class="tablewrap"><table><thead><tr><th class="l">시즌</th><th>순위</th><th>성적</th><th class="l">비고</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="small muted" style="margin-top:6px">완료된 시즌이 아직 없습니다. 이 게임에서 치른 시즌이 쌓입니다.</div>'}</div>
+    return trophyCard() + clubIntroCard() + legendCard() + abroadCard(true) + `<div class="card"><h2>${KO[U()]} 구단 역사 (이 게임의 시즌)</h2><div class="kpis"><div class="kpi"><div class="l">우승</div><div class="v">${h.titles}회</div></div><div class="kpi"><div class="l">준우승</div><div class="v">${h.runners}회</div></div><div class="kpi"><div class="l">가을야구</div><div class="v">${h.post}회</div></div>${(() => { const best = h.rows.filter(r => r.champ).reduce((m, r) => Math.max(m, L.titleStreak ? L.titleStreak(U(), r.year) : 1), 0); return best >= 2 ? `<div class="kpi"><div class="l">최장 연속 우승</div><div class="v">${best}연패</div></div>` : ''; })()}</div>${rows ? `<div class="tablewrap"><table><thead><tr><th class="l">시즌</th><th>순위</th><th>성적</th><th class="l">비고</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="small muted" style="margin-top:6px">완료된 시즌이 아직 없습니다. 이 게임에서 치른 시즌이 쌓입니다.</div>'}</div>
       <div class="card"><h2>명예의 전당</h2>${h.hof.length ? h.hof.map(x => `<div class="stl"><span class="d">${x.y}</span><span><b>${esc(x.name)}</b> <span class="muted small">${esc(x.pos)} · 근속 ${x.tn}년${x.summary ? ' · ' + esc(x.summary) : ''}${x.awards.length ? ' · ' + esc(x.awards.join(', ')) : ''}</span></span></div>`).join('') : '<div class="small muted">우리 구단에서 6년 이상 뛰었거나 시상 경력이 있는 선수가 은퇴하면 헌액됩니다.</div>'}</div>
       <div class="card"><h2>구단 수상 기록</h2>${h.awards.length ? h.awards.slice(0, 30).map(x => `<div class="stl"><span class="d">${x.y}</span><span><b>${esc(x.label)}</b> ${esc(x.name)} <span class="muted small">${esc(x.txt || '')}</span></span></div>`).join('') : '<div class="small muted">아직 없습니다.</div>'}</div>`;
   }
@@ -3767,6 +3790,7 @@
     releaseAsk(a) { confirmRelease(a); },
     releaseNow(a) { if (true) { const r = L.releasePlayer(a); if (!r.ok) toast(r.msg); else { toast(`${P(a).ko} 방출 — 위약금 ${f1(r.cost.total)}억`); ui.modal = null; ui.confirm = null; autosave(); } } render(); },
     autoLineup() { L.autoSettings(U(), 'lineup'); autosave(); render(); },
+    trophySel(a) { ui.trophy = ui.trophy === a ? '' : a; render(); },
     lpin(a) { if (L.togglePin(a)) { autosave(); render(); } else toast('고정은 9명까지입니다.'); },
     autoPitch() { L.autoSettings(U(), 'rotation'); L.autoSettings(U(), 'bullpen'); autosave(); render(); },
     lfix(a, b) { const set = L.team(U()).set, i = +a; set.lineup[i].id = b; autosave(); render(); toast('후보로 교체했습니다.'); },
