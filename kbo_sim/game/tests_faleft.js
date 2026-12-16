@@ -14,7 +14,7 @@ ok(L.lgNewsList({ cat: 'FA' }).some(x => /FA 시장 마감 — 미계약 \d+명/
   ok(!e && cheap.team === S.userTeam, `시즌 중 미계약 FA 계약: ${cheap.ko} ${e || ''}`); }
 // 한 시즌 뒤: 미계약 FA의 전년도 등급 해제, 은퇴는 시즌 종료 판정으로만(마감 때 아님)
 const graded = left.filter(id => S.players[id].team === 'FA' && S.players[id].faInfo && S.players[id].faInfo.grade);
-L.advance(144, false); L.startOffseason();
+L.advance(400, false); L.startOffseason();   /* 시즌 끝까지(우천 순연으로 경기일이 144보다 길 수 있다) */
 ok(graded.every(id => !S.players[id] || S.players[id].team !== 'FA' || !S.players[id].faInfo.grade), '한 시즌 넘긴 미계약 FA: 전년도 등급 해제');
 ok(graded.filter(id => S.players[id] && S.players[id].team === 'FA').every(id => S.players[id].faInfo.staleGrade), '해제한 등급은 staleGrade로 기록');
 console.log('faleft tests ok', n, '(미계약', left.length, '· 등급 보유', graded.length + ')');

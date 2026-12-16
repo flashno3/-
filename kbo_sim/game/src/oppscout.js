@@ -134,7 +134,7 @@
       return { id: p.id, ko: p.ko, pos: p.pos, hand: p.bats || null, pr: Math.round(pr * 100), ops: s ? s.ops : null, hr: s ? s.hr : 0, vsL: sp ? sp.L : null, vsR: sp ? sp.R : null, r10, trend }; });
     const hands = { L: lineup.slice(0, 9).filter(x => x.hand === 'L').length, R: lineup.slice(0, 9).filter(x => x.hand === 'R').length, S: lineup.slice(0, 9).filter(x => x.hand === 'S').length };
     // 상대 불펜
-    const dec0 = S.pendingDay === S.day ? 0 : 1, staff = E.staff(opp, 1 + S.day), rel = staff.filter(x => x.relief_ip > 1), rw = rel.reduce((a, x) => a + x.relief_ip, 0) || 1, rec = this._recO().p;
+    const dec0 = S.pendingDay === S.day ? 0 : 1, staff = E.staff(opp, Math.min(144, 1 + S.day)), rel = staff.filter(x => x.relief_ip > 1), rw = rel.reduce((a, x) => a + x.relief_ip, 0) || 1, rec = this._recO().p;
     const pen = rel.map(x => { const p = S.players[x.id]; if (!p) return null; const f = p.fat || 0, ap = (rec[x.id] || []).filter(a => a[0] >= S.day - 3 && a[0] < S.day); const days3 = [3, 2, 1].map(k => { const a = ap.find(z => z[0] === S.day - k); return a ? a[1] : 0; });
       const avail = games.map(g => { const ff = Math.max(0, f - 8 * (g.d - S.day + dec0)); return ff < 35; });
       return { id: x.id, ko: p.ko, hand: p.throws || null, share: Math.round(x.relief_ip / rw * 100), fat: Math.round(f), days3, avail, ra9: (this._seasonPit(x.id) || {}).ra9 }; }).filter(Boolean).sort((a, b) => b.share - a.share);

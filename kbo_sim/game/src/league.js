@@ -802,7 +802,7 @@
       let ug = null;
       rd.forEach((g, i) => {
         if (g[0] === S.userTeam || g[1] === S.userTeam) { ug = { g, i }; return; }
-        const oh = this._aiStaff(g[0], d, E, true), oa = this._aiStaff(g[1], d, E, true), r = rngFor(S.seed, S.year, d, i), [rh, ra, info] = E.game(g[0], g[1], 1 + d, 1 + d, r, E.newStats(), { spH: oh.sp, spA: oa.sp, fatH: oh.fat, fatA: oa.fat, fatigue: true });
+        const oh = this._aiStaff(g[0], d, E, true), oa = this._aiStaff(g[1], d, E, true), r = rngFor(S.seed, S.year, d, i), [rh, ra, info] = E.game(g[0], g[1], Math.min(144, 1 + d), Math.min(144, 1 + d), r, E.newStats(), { spH: oh.sp, spA: oa.sp, fatH: oh.fat, fatA: oa.fat, fatigue: true });
         aiUse.push([oh, info.box]); aiUse.push([oa, info.box]);
         others.push({ home: g[0], away: g[1], rh, ra, spH: info.spH, spA: info.spA, inns: info.inns, dec: info.dec, box: info.box });
       });
@@ -874,10 +874,10 @@
     startUserGame(g, idx) {
       const S = this.S, E = this.engine(), t = S.userTeam, home = g[0], away = g[1], userSide = home === t ? 'home' : 'away', oppSide = userSide === 'home' ? 'away' : 'home';
       const prep = this.prepareUserGame(g, idx), r = rngFor(S.seed, S.year, S.day, idx), d = S.day, opp = userSide === 'home' ? away : home;
-      let ul = E.makeLineup(prep.spec); const ol = E.lineup(opp, 1 + d, r, false);
+      let ul = E.makeLineup(prep.spec); const ol = E.lineup(opp, Math.min(144, 1 + d), r, false);   /* 경기 번호(선수 등록 구간 1~144): 우천 순연일도 144번째로 본다 */
       const myFat = new Map(); for (const p of this.pitchers(t, true)) if (p.fat) myFat.set(p.id, p.fat);   // 지친 채 등판하면 구위 저하(엔진 preBF)
       const userStaff = new E.StaffState(this.pitchers(t, true).map(p => E.pitById[p.id]), r, E.pitById[prep.sp.id], null, myFat);
-      const oa = this._aiStaff(opp, d, E), oppStaff = new E.StaffState(E.staff(opp, 1 + d), r, oa.sp, oa.fat);
+      const oa = this._aiStaff(opp, d, E), oppStaff = new E.StaffState(E.staff(opp, Math.min(144, 1 + d)), r, oa.sp, oa.fat);
       { const pr = S.presets; if (!prep.override && pr && pr.on && oppStaff.sp) { const hd = oppStaff.sp.hand === 'L' ? 'L' : 'R', pl = pr[hd]; if (this._presetOk(pl)) { prep.spec = pl.map(x => ({ ...x })); ul = E.makeLineup(prep.spec); prep.presetUsed = hd === 'L' ? '좌투 상대' : '우투 상대'; } } }   // 상대 선발 손에 맞춘 프리셋 라인업
       if (!prep.override && this._restPick) { const rs = this._restPick(prep.spec); if (rs.length) { ul = E.makeLineup(prep.spec); prep.rested = rs; } }   /* 휴식 정책(restpol.js): 연속 선발 한도를 넘은 주전은 오늘 쉬고 같은 위치 최적 후보가 나선다(저장 라인업은 그대로) */
       const lineups = {}, staff = {}, penal = {}; lineups[userSide] = ul; lineups[oppSide] = { L: ol[0], assign: ol[1] }; staff[userSide] = userStaff; staff[oppSide] = oppStaff; penal[userSide] = true;

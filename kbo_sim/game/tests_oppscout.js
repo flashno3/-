@@ -24,7 +24,7 @@ const mk = seed => { const L = League.create(base, 'Lions', seed); L.faAdvance(7
   const g0 = r.series.games[0]; ok(g0.scope === 'fixed' && g0.opp && g0.opp.id, '다음 경기 선발 발표'); ok(r.series.games.slice(1).every(g => g.scope === 'out' || g.scope === 'pred'), '범위');
   ok(L.oppScopeN() === 1 && r.series.games.filter(g => g.scope !== 'out').length === Math.min(1, r.series.games.length), '투자 0단계 = 1경기');
   // 예상 선발 = 실제로 나오는 선발(같은 규칙)
-  const want = g0.opp.id, d0 = g0.d; L.advance(d0 - S.day + 1, false); const h = S.oppPred.hist.find(x => x.d === d0); ok(h && h.act === want, '발표 선발이 실제 선발');
+  const want = g0.opp.id, d0 = g0.d; L.advance(d0 - S.day + 1, false); const h = S.oppPred.hist.find(x => x.d === d0), wp = S.players[want]; ok(h && (h.act === want || !wp.active || L.isInj(wp) || wp.team !== h.opp), '발표 선발이 실제 선발(당일 부상·말소만 예외 — 위 적중률 검사와 같은 기준)');
   // 상대 타선·불펜 값
   const r2 = L.oppReport(); ok(r2.lineup.length >= 9 && r2.lineup.every(x => x.pr > 0 && x.pr <= 100 && (x.vsL === null || (x.vsL > 0.3 && x.vsL < 1.5))), '상대 타선');
   ok(r2.hands.L + r2.hands.R + r2.hands.S === 9, '주전 9명 좌우');
