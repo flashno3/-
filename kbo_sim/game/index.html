@@ -6835,7 +6835,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     this._lnews(`구단 간 트레이드: ${KO0[A] || A} ${pa.ko}(${rec.pa.pos}·${pa.age}세) ↔ ${KO0[B] || B} ${pb.ko}(${rec.pb.pos}·${pb.age}세) — ${why}`);
     return rec;
   };
-  proto._aiTradeTry = function (A, B, r) {   // A: 우승 도전(현재 전력 선호), B: 리빌딩(젊은 선수 선호)
+  /* 맞교환 후보 쌍(점수 순): AI 트레이드와 이적 소문(rumors.js)이 같이 쓴다 */
+  proto._aiTradePairs = function (A, B) {   // A: 우승 도전(현재 전력 선호), B: 리빌딩(젊은 선수 선호)
     const S = this.S, coreA = this._aiCore(A), coreB = this._aiCore(B);
     const cand = (t, core, pred) => this.players(t).filter(p => this._aiTradeOk(p) && !core.has(p.id) && pred(p));
     const ya = cand(A, coreA, p => young(p) && this.marketValue(p) >= 1.0).sort((a, b) => this.marketValue(b) - this.marketValue(a)).slice(0, 8), vb = cand(B, coreB, p => vet(p) && this.marketValue(p) >= 1.0 && this.war(p) >= 0.5).sort((a, b) => this.war(b) - this.war(a)).slice(0, 10);
@@ -6846,7 +6847,10 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       { const ca = this._capTrade(A, [pb], [pa]), cb = this._capTrade(B, [pa], [pb]); if (ca.over || cb.over || ca.under || cb.under) continue; }   /* 하한 아래로 내려가는 교환도 하지 않는다 */   // 상한을 넘기는 방향의 교환은 하지 않는다(정산과 같은 계산 — 현재 연봉 근사는 계약금이 큰 선수에서 어긋났다: 2029 두산 원태인 트레이드로 초과)
       pairs.push({ pa, pb, s: Math.abs(1 - ratio) - 0.05 * (this.war(pb) - this.war(pa)) });
     }
-    if (!pairs.length) return null; pairs.sort((x, y) => x.s - y.s); const pick = pairs[Math.min(pairs.length - 1, Math.floor(r.random() * Math.min(3, pairs.length)))];
+    pairs.sort((x, y) => x.s - y.s); return pairs;
+  };
+  proto._aiTradeTry = function (A, B, r) {
+    const pairs = this._aiTradePairs(A, B); if (!pairs.length) return null; const pick = pairs[Math.min(pairs.length - 1, Math.floor(r.random() * Math.min(3, pairs.length)))];
     return this._aiSwap(A, B, pick.pa, pick.pb, `${KO0[A] || A}(우승 도전)은 즉시 전력을, ${KO0[B] || B}(리빌딩)은 젊은 선수를 택했습니다`);
   };
   proto._aiTradeDay = function (d) {
@@ -14111,6 +14115,93 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     return r; }; }
 });
 
+/* KBO 감독 모드: 이적 소문 피드(몰입 6)
+ *  소문은 실제 게임 상태에서 나온다(정합성):
+ *   - AI 구단 간(시즌 8~104일, 5일마다 AI 트레이드 판단 2일 전): 우승 도전 구단이 리빌딩 구단 선수와 실제로 맞교환을 검토할 수 있는 후보 쌍(_aiTradePairs, AI 트레이드와 같은 조건)에서 뽑는다 → '유력'(최상위 후보)·'관측'(그 밖 후보).
+ *   - 우리 선수(10일마다): 우승 도전 AI 구단이 탐낼 만한 우리 선수(트레이드 가능·핵심 3명 밖·시장 가치 1억↑·WAR 0.5↑) → '관측'.
+ *   - FA 시장(오프시즌): 실제 입찰 구단이 있는 상위 FA → '유력'.
+ *   - 추측성 기사(⚠): AI 간 소문 차례 중 25%는 근거 없는 추측(후보 쌍과 무관한 선수) → '추측'.
+ *  결과: 대상 선수가 관심 구단으로 옮기면 '성사', 다른 구단으로 가면 '다른 구단행', 기한(시즌 20일 / FA 마감)까지 그대로면 '무산'. 등급별 적중률을 공개한다.
+ *  효과(⚠ 게임 설정): 우리 선수 소문 → 7일간 기분 −1(주장 제외, 더 나쁜 기분이 있으면 유지). 소문이 진행 중인 선수는 관심 구단·원소속 구단이 트레이드 평가에서 5% 높게 본다
+ *   (우리가 그 선수를 데려오려면 더 줘야 하고, 우리 선수를 관심 구단에 보낼 때는 더 받는다). 소문 생성은 게임 난수와 다른 난수를 써서 AI 트레이드 결과를 바꾸지 않는다. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) factory(require('./league.js'));
+  else factory(root.KBOLeague);
+})(typeof self !== 'undefined' ? self : this, function (LG) {
+  'use strict';
+  const { proto, rngFor, TEAMS, KO0 } = LG.OFFC;
+  const K = { d0: 8, d1: 104, every: 5, off: 3, p: 0.6, fake: 0.25, mineEvery: 10, mineOff: 6, mineP: 0.35, win: 20, mood: -1, moodDays: 7, val: 1.05, faMax: 8, faPer: 2, keep: 80 };
+  const jo = (n, a, b) => { const c = String(n).charCodeAt(String(n).length - 1); return n + ((c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28) ? a : b); };
+  const CRED = { hi: '유력', mid: '관측', lo: '추측' };
+  proto.rumTerms = function () { return JSON.parse(JSON.stringify(K)); };
+  const R = L => { const S = L.S; return (S.rum = S.rum || { seq: 0, list: [] }); };
+  const pos = p => p.type === 'P' ? (p.role === 'SP' ? '선발' : '구원') : p.pos;
+  proto._rumAdd = function (o) {
+    const S = this.S, M = R(this), p = S.players[o.pid]; if (!p) return null;
+    if (M.list.some(x => !x.res && x.pid === o.pid)) return null;   /* 같은 선수 진행 중 소문은 하나만 */
+    const r = Object.assign({ id: ++M.seq, y: S.year, d: S.day, ph: S.phase, from: p.team, name: p.ko, age: p.age, pos: pos(p), res: null }, o);
+    M.list.unshift(r); while (M.list.length > K.keep) { const i = M.list.map(x => !!x.res).lastIndexOf(true); if (i < 0) break; M.list.splice(i, 1); }
+    const A = KO0[r.a] || r.a, F = KO0[r.from] || r.from, head = r.kind === 'fa' ? `[이적설·${CRED[r.cred]}] FA ${r.name}, ${A} 등 ${r.n}개 구단 관심` : r.kind === 'mine' ? `[이적설·${CRED[r.cred]}] ${jo(A, '이', '가')} ${F} ${r.name}에 관심` : `[이적설·${CRED[r.cred]}] ${jo(A, '이', '가')} ${F} ${r.name} 영입 검토`;
+    const body = r.kind === 'fa' ? `FA 시장에서 ${r.name}(${r.pos}·${r.age}세)을 두고 ${A}${r.n > 1 ? ' 등 여러 구단' : ''}이 조건을 제시한 것으로 전해졌습니다.` : r.cred === 'lo' ? `${A}의 보강 구상에 ${F} ${r.name}(${r.pos}·${r.age}세)이 거론된다는 추측이 나왔습니다. 구단 관계자 확인은 없습니다.` : `${A}(우승 도전)이 즉시 전력으로 ${F} ${r.name}(${r.pos}·${r.age}세)을 눈여겨보고 있다는 이야기가 나옵니다.`;
+    if (this.lgNews) { const it = this.lgNews('이적설', head, body, { teams: [r.a, r.from].filter(t => t in S.teams), pid: r.pid, imp: r.kind === 'mine' ? 3 : 1 }); if (it) it.rum = r.id; }
+    if (r.kind === 'mine' && p.team === S.userTeam && S.captain !== p.id && (!p.mood || p.mood.until < S.day || p.mood.v > K.mood)) { p.mood = { v: K.mood, until: S.day + K.moodDays }; r.mood = 1; if (this.invalidate) this.invalidate(); }
+    return r;
+  };
+  /* 결과 판정 */
+  proto._rumResolve = function (r, why) {
+    const S = this.S, p = S.players[r.pid]; if (r.res) return;
+    if (p && p.team !== r.from && p.team in S.teams) r.res = p.team === r.a || (r.kind === 'fa' && (r.bid || []).includes(p.team)) ? 'hit' : 'other';
+    else if (why) r.res = 'miss';
+    if (r.res) { r.rd = S.day; r.ry = S.year; r.to = p ? p.team : null; }
+  };
+  proto._rumTick = function (end) {
+    const S = this.S, M = R(this); for (const r of M.list) { if (r.res) continue;
+      const p = S.players[r.pid], moved = p && p.team !== r.from && p.team in S.teams;
+      if (moved) { this._rumResolve(r); continue; }
+      if (r.kind === 'fa') { if (end === 'fa') this._rumResolve(r, 'end'); continue; }
+      if (end === 'season' || S.year !== r.y || (S.phase === 'regular' && S.day > r.d + K.win)) this._rumResolve(r, 'end'); }
+  };
+  /* 시즌 중 생성 */
+  proto._rumDay = function () {
+    const S = this.S; if (S.phase !== 'regular') return; const d = S.day; this._rumTick(); if (d < K.d0 || d > K.d1) return;
+    const ai = TEAMS.filter(t => t !== S.userTeam);
+    if (d % K.every === K.off) { const r = rngFor(S.seed, S.year, d, 8800); if (r.random() < K.p) {
+      const buyers = ai.filter(t => this.aiStyle(t) === 'contend'), sellers = ai.filter(t => this.aiStyle(t) === 'rebuild');
+      if (r.random() < K.fake) { const a = ai[Math.floor(r.random() * ai.length)], o = ai.filter(t => t !== a), b = o[Math.floor(r.random() * o.length)], core = this._aiCore(b);
+        const c = this.players(b).filter(p => this._aiTradeOk(p) && !core.has(p.id) && this.marketValue(p) >= 1.0).sort((x, y) => (x.id < y.id ? -1 : 1)); const q = c[Math.floor(r.random() * c.length)];
+        if (q) this._rumAdd({ kind: 'ai', cred: 'lo', a, pid: q.id }); }
+      else { const combos = []; for (const A of buyers) for (const B of sellers) combos.push([A, B, r.random()]); combos.sort((x, y) => x[2] - y[2]);   /* 무작위 순서로 모든 조합을 보고 후보가 있는 첫 조합 */
+        for (const [A, B] of combos) { const pr = this._aiTradePairs(A, B); if (!pr.length) continue; const k = Math.min(pr.length - 1, Math.floor(r.random() * Math.min(4, pr.length))); this._rumAdd({ kind: 'ai', cred: k === 0 ? 'hi' : 'mid', a: A, pid: pr[k].pb.id }); break; } } } }
+    if (d % K.mineEvery === K.mineOff) { const r = rngFor(S.seed, S.year, d, 8810); if (r.random() < K.mineP) {
+      const buyers = ai.filter(t => this.aiStyle(t) === 'contend'); if (!buyers.length) return; const A = buyers[Math.floor(r.random() * buyers.length)], U = S.userTeam, core = this._aiCore(U);
+      const c = this.players(U).filter(p => this._aiTradeOk(p) && !core.has(p.id) && this.marketValue(p) >= 1.0 && this.war(p) >= 0.5).sort((x, y) => this.war(y) - this.war(x) || (x.id < y.id ? -1 : 1)).slice(0, 6);
+      const q = c[Math.floor(r.random() * c.length)]; if (q) this._rumAdd({ kind: 'mine', cred: 'mid', a: A, pid: q.id }); } }
+  };
+  { const o = proto.playDay; proto.playDay = function () { try { this._rumDay(); } catch (e) { /* 진행 우선 */ } return o.apply(this, arguments); }; }
+  { const o = proto.startOffseason; proto.startOffseason = function () { try { this._rumTick('season'); } catch (e) { /* 진행 우선 */ } return o.apply(this, arguments); }; }
+  /* FA 시장: 실제 입찰에서 */
+  proto._rumFA = function () {
+    const S = this.S, m = S.faMkt; if (!m || m.closed || !m.bids) return; const M = R(this), y = S.year, mk = S.phase === 'offseason' ? 'off' : 'pre', n0 = M.list.filter(x => x.kind === 'fa' && x.y === y && x.mk === mk).length;   /* 개막 전 FA·오프시즌 FA 시장별 한도 */ if (n0 >= K.faMax) return; let n = 0;
+    const fas = this.faList().filter(p => !p.foreign && (m.bids[p.id] || []).some(b => b.team !== S.userTeam)).sort((a, b) => this.war(b) - this.war(a) || (a.id < b.id ? -1 : 1));
+    for (const p of fas) { if (n >= K.faPer || n0 + n >= K.faMax) break; if (M.list.some(x => x.kind === 'fa' && x.pid === p.id && x.y === y && x.mk === mk)) continue;
+      const bid = [...new Set(m.bids[p.id].map(b => b.team).filter(t => t !== S.userTeam))].sort((a, b) => (a < b ? -1 : 1)), best = this._bestBid ? this._bestBid(p.id) : null, a = best && best.b && best.b.team !== S.userTeam ? best.b.team : bid[0];
+      if (this._rumAdd({ kind: 'fa', cred: 'hi', a, bid, n: bid.length, pid: p.id, from: 'FA', mk })) n++; }
+  };
+  { const o = proto._postBids; if (o) proto._postBids = function () { const r = o.apply(this, arguments); try { this._rumFA(); } catch (e) { /* 진행 우선 */ } return r; }; }   /* 입찰이 들어온 그날(다음 날이면 대개 계약으로 끝난다) */
+  { const o = proto.faAdvance; if (o) proto.faAdvance = function () { const r = o.apply(this, arguments); try { this._rumTick(); } catch (e) { /* 진행 우선 */ } return r; }; }
+  { const o = proto.closeFA; if (o) proto.closeFA = function () { const r = o.apply(this, arguments); try { this._rumTick('fa'); } catch (e) { /* 진행 우선 */ } return r; }; }
+  { const o = proto.finishFA; if (o) proto.finishFA = function () { const r = o.apply(this, arguments); try { this._rumTick('fa'); } catch (e) { /* 진행 우선 */ } return r; }; }
+  /* 트레이드 평가: 진행 중 소문 대상은 관심 구단·원소속 구단이 5% 높게 본다 */
+  proto.rumActive = function (pid) { const S = this.S; return (S.rum && S.rum.list || []).find(x => !x.res && x.pid === pid && x.kind !== 'fa') || null; };
+  { const o = proto.tradeValue; proto.tradeValue = function (p, ai) { const v = o.apply(this, arguments); try { const r = p && this.S.rum && this.rumActive(p.id); if (r && (ai === r.a || ai === p.team)) return v * K.val; } catch (e) { /* 진행 우선 */ } return v; }; }
+  /* 조회 */
+  proto.rumors = function (f) { const S = this.S, l = (S.rum && S.rum.list) || []; return l.filter(x => !f || (f.open === undefined || !x.res === f.open) && (!f.mine || x.kind === 'mine' || x.a === S.userTeam || x.from === S.userTeam)); };
+  proto.rumStats = function () { const l = ((this.S.rum && this.S.rum.list) || []).filter(x => x.res), out = {};
+    for (const c of ['hi', 'mid', 'lo']) { const a = l.filter(x => x.cred === c); out[c] = { n: a.length, hit: a.filter(x => x.res === 'hit').length, other: a.filter(x => x.res === 'other').length, miss: a.filter(x => x.res === 'miss').length }; }
+    return out; };
+  proto.rumCredName = function (c) { return CRED[c] || c; };
+});
+
 /* KBO 감독 모드: 상대 전력분석 리포트
  *  - 예상 선발: 상대 구단도 내 팀과 같은 규칙(로테이션 순서 · 4일 이상 휴식, league.js _aiRotPick)으로 선발을 정하므로, 지금 로테이션·휴식일로 앞으로의 선발을 그대로 계산한다.
  *    부상·트레이드·1군 변동으로 로테이션이 바뀌면 빗나갈 수 있다 → 처음 예상한 값을 저장해 두고 경기 뒤 실제 선발과 비교(적중 기록).
@@ -15663,7 +15754,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     return `${screenPhaseBanner()}${act}${extra || ''}<div class="dash"><div class="dcol">${pv}${nxt}${allStarCard()}${newsCard(news)}</div><div class="dcol">${kp}${goalCard()}${injCard()}<div class="card"><div class="row"><h2 style="margin:0">순위</h2><span class="sp"></span><button class="sm" data-act="go" data-a="standings">전체 순위·기록</button></div><div class="tablewrap"><table><tbody>${rows}</tbody></table></div></div></div></div>`;
   }
   /* 리그 뉴스(47단계): 리그 전체 주요 사건을 기사 형식으로 — 분류 필터·우리 구단 관련·주요 기사 */
-  const NEWS_CAT = ['경기', '순위', '기록', '드래프트', '규정', '수상 레이스', '라이벌', '트레이드', 'FA', '부상', '감독', '연승·연패', '파워랭킹', '포스트시즌', '국제대회'];
+  const NEWS_CAT = ['경기', '순위', '기록', '드래프트', '규정', '수상 레이스', '라이벌', '트레이드', '이적설', 'FA', '부상', '감독', '연승·연패', '파워랭킹', '포스트시즌', '국제대회'];
   const newsWhen = x => x.ph === 'regular' || x.ph === 'preseason' ? `${x.y} ${L.dateStr(Math.min(x.d, 143))}` : x.ph === 'offseason' ? `${x.y} 오프시즌` : x.ph && x.ph.startsWith('post') ? `${x.y} 가을야구` : `${x.y}`;
   const newsLogos = x => (x.teams || []).filter(t => t in KO).slice(0, 2).map(t => logo(t, 22)).join('');
   /* 경기 기사: 스코어 줄 · 가상 코멘트 · 가상 팬 반응(기사 id로 고정 — 다시 그려도 같은 내용, 저장하지 않음) */
@@ -15757,6 +15848,19 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     for (const x of list) { const key = x.teams && x.teams.includes(U()) || x.imp >= 3 ? null : x.cat; if (key && cur && cur.key === key) { cur.more.push(x); continue; } cur = { key, x, more: [] }; out.push(cur); }
     return out.map(g => newsItem(g.x) + (g.more.length ? `<details class="nmore"><summary class="small">다른 구단 ${esc(g.x.cat)} 소식 ${g.more.length}건 더</summary>${g.more.map(y => newsItem(y)).join('')}</details>` : '')).join('');
   }
+  /* 이적 소문(rumors.js): 진행 중·최근 결과·등급별 적중률 */
+  function rumChip(p) { const r = L.rumActive ? L.rumActive(p.id) : null; return r ? ` <span class="chip warn" title="${esc(KO[r.a] || r.a)} 관심 소문(${L.rumCredName(r.cred)}) — 진행 중에는 관심 구단·원소속 구단이 트레이드 평가에서 5% 높게 봅니다">이적설 · ${esc(KO[r.a] || r.a)}</span>` : ''; }
+  function rumCard(mine) {
+    if (!L.rumors) return ''; const all = L.rumors(mine ? { mine: true } : null), open = all.filter(x => !x.res).slice(0, 8), done = all.filter(x => x.res).slice(0, 8), st = L.rumStats(), T = L.rumTerms();
+    if (!all.length) return '';
+    const where = r => r.kind === 'fa' ? 'FA' : esc(KO[r.from] || r.from), who = r => r.kind === 'fa' ? (r.bid || []).map(t => esc(KO[t] || t)).join('·') : esc(KO[r.a] || r.a);
+    const res = r => r.res === 'hit' ? '<span class="chip in">성사</span>' : r.res === 'other' ? `<span class="chip">다른 구단행${r.to ? ' · ' + esc(KO[r.to] || r.to) : ''}</span>` : '<span class="chip warn">무산</span>';
+    const row = r => `<tr><td class="l small">${r.y} ${r.ph === 'offseason' || r.kind === 'fa' ? '비시즌' : L.dateStr(r.d)}</td><td class="l"><span class="chip ${r.cred === 'hi' ? 'in' : r.cred === 'lo' ? '' : 'warn'}">${L.rumCredName(r.cred)}</span></td><td class="l"><a data-act="player" data-a="${r.pid}">${esc(r.name)}</a> <span class="muted small">${esc(r.pos)} · ${where(r)}</span></td><td class="l small">${who(r)}${r.kind === 'mine' ? ' → 우리 선수' : ''}</td><td class="l">${r.res ? res(r) : '<span class="chip">진행 중</span>'}</td></tr>`;
+    const hr = c => { const x = st[c]; return x.n ? `${Math.round(x.hit / x.n * 100)}% (${x.hit}/${x.n})` : '—'; };
+    return `<div class="card"><div class="row"><h2 style="margin:0">이적 소문</h2><span class="sp"></span><span class="small muted">적중률 유력 ${hr('hi')} · 관측 ${hr('mid')} · 추측 ${hr('lo')}</span></div>
+      <div class="small muted" style="margin:4px 0 6px">유력·관측 소문은 AI 구단이 실제로 검토하는 맞교환 후보와 FA 시장의 실제 입찰에서 나오고, 추측은 근거 없는 기사입니다. 관심 구단으로 옮기면 성사, 시즌 중 ${T.win}일(FA는 시장 마감)까지 그대로면 무산. 우리 선수 소문이 나면 그 선수 기분이 ${T.moodDays}일간 조금 나빠집니다(⚠ 게임 설정).</div>
+      <div class="tablewrap"><table><thead><tr><th class="l">때</th><th class="l">등급</th><th class="l">선수</th><th class="l">관심 구단</th><th class="l">결과</th></tr></thead><tbody>${open.concat(done).map(row).join('')}</tbody></table></div></div>`;
+  }
   function screenNews() {
     if (!L.lgNewsList) return ''; const cat = ui.newsCat || '', mine = !!ui.newsMine, all = L.lgNewsList({ cat, mine }), n = ui.newsN || 30;
     const chips = [['', '전체']].concat(NEWS_CAT.map(c => [c, c])).map(([k, t]) => `<button class="sm" aria-pressed="${cat === k}" data-act="newsCat" data-a="${k}">${t}</button>`).join('') + `<button class="sm" aria-pressed="${mine}" data-act="newsMine">우리 구단 관련</button>`;
@@ -15764,7 +15868,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const subs = lead ? L.lgNewsList().slice(0, 20).filter(x => x !== lead && x.imp >= 2).slice(0, 3) : [];
     const rest = all.filter(x => x !== lead).slice(0, n);
     return `<div class="card"><div class="row"><h2 style="margin:0">리그 뉴스</h2><span class="sp"></span><span class="small muted">게임 속 기록으로 만든 가상 기사입니다</span></div><div class="chips" style="margin-top:8px">${chips}</div></div>
-      ${lead ? frontPage(lead, subs) : ''}${!cat && !mine ? frontsCard() + gameNewsCard() : ''}
+      ${lead ? frontPage(lead, subs) : ''}${!cat && !mine ? frontsCard() + gameNewsCard() : ''}${!cat || cat === '이적설' ? rumCard(mine) : ''}
       <div class="card">${rest.length ? newsGrouped(rest) : mascot(48, '아직 이 분류의 기사가 없습니다. 시즌이 진행되면 순위 변화·기록·트레이드·부상 소식이 쌓입니다.')}${all.length - (lead ? 1 : 0) > n ? '<div class="row" style="justify-content:center;margin-top:8px"><button class="sm" data-act="newsMore">기사 더 보기</button></div>' : ''}</div>`;
   }
   /* 소식(화면 정리): 이야기 중·언론·팬 반응·보고서·구단 소식·최근 처리한 소식을 한 카드에 접어 둔다 */
@@ -16645,6 +16749,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const g = Math.round(p.grv || 0); if (mine && (g >= 20 || p.unrest)) out.push(meter('불만', p.unrest && L.unrestStageName ? L.unrestStageName(p.unrest.stage) : g, g, g >= 62 ? 'bad' : g >= 40 ? 'warn' : '', `불만 ${g}/100 — 50 면담 요구 · 62 이적 요청`));
     if (p.peak !== undefined && p.scout && p.age <= 27) { const o = L.ovr(p), c = Math.max(o, Math.round(p.scout.ceil)), dl = (p.devLog || []).filter(x => x.y >= L.S.year - 1).reduce((a, x) => a + x.v, 0);
       out.push(`<div class="smeter grow" title="${esc(`현재 OVR ${o} → 스카우트 추정 상한 ${c}(실제 정점은 다를 수 있음)${dl ? ` · 최근 상한 변화 ${dl > 0 ? '+' : ''}${Math.round(dl * 10) / 10}` : ''}`)}"><span class="sl">성장</span><span class="sb g"><i style="width:${Math.round(o / 85 * 100)}%"></i><u style="left:${Math.round(o / 85 * 100)}%;width:${Math.round((c - o) / 85 * 100)}%"></u></span><b>${o}→${c}${dl ? `<em class="${dl > 0 ? 'up' : 'dn'}">${dl > 0 ? '▲' : '▼'}</em>` : ''}</b></div>`); }
+    { const rc = rumChip(p); if (rc) out.push(rc.trim()); }
     return out.length ? `<div class="sstrip">${out.join('')}</div>` : '';
   }
   function moodChip(p) {

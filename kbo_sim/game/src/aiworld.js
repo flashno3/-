@@ -37,7 +37,8 @@
     this._lnews(`구단 간 트레이드: ${KO0[A] || A} ${pa.ko}(${rec.pa.pos}·${pa.age}세) ↔ ${KO0[B] || B} ${pb.ko}(${rec.pb.pos}·${pb.age}세) — ${why}`);
     return rec;
   };
-  proto._aiTradeTry = function (A, B, r) {   // A: 우승 도전(현재 전력 선호), B: 리빌딩(젊은 선수 선호)
+  /* 맞교환 후보 쌍(점수 순): AI 트레이드와 이적 소문(rumors.js)이 같이 쓴다 */
+  proto._aiTradePairs = function (A, B) {   // A: 우승 도전(현재 전력 선호), B: 리빌딩(젊은 선수 선호)
     const S = this.S, coreA = this._aiCore(A), coreB = this._aiCore(B);
     const cand = (t, core, pred) => this.players(t).filter(p => this._aiTradeOk(p) && !core.has(p.id) && pred(p));
     const ya = cand(A, coreA, p => young(p) && this.marketValue(p) >= 1.0).sort((a, b) => this.marketValue(b) - this.marketValue(a)).slice(0, 8), vb = cand(B, coreB, p => vet(p) && this.marketValue(p) >= 1.0 && this.war(p) >= 0.5).sort((a, b) => this.war(b) - this.war(a)).slice(0, 10);
@@ -48,7 +49,10 @@
       { const ca = this._capTrade(A, [pb], [pa]), cb = this._capTrade(B, [pa], [pb]); if (ca.over || cb.over || ca.under || cb.under) continue; }   /* 하한 아래로 내려가는 교환도 하지 않는다 */   // 상한을 넘기는 방향의 교환은 하지 않는다(정산과 같은 계산 — 현재 연봉 근사는 계약금이 큰 선수에서 어긋났다: 2029 두산 원태인 트레이드로 초과)
       pairs.push({ pa, pb, s: Math.abs(1 - ratio) - 0.05 * (this.war(pb) - this.war(pa)) });
     }
-    if (!pairs.length) return null; pairs.sort((x, y) => x.s - y.s); const pick = pairs[Math.min(pairs.length - 1, Math.floor(r.random() * Math.min(3, pairs.length)))];
+    pairs.sort((x, y) => x.s - y.s); return pairs;
+  };
+  proto._aiTradeTry = function (A, B, r) {
+    const pairs = this._aiTradePairs(A, B); if (!pairs.length) return null; const pick = pairs[Math.min(pairs.length - 1, Math.floor(r.random() * Math.min(3, pairs.length)))];
     return this._aiSwap(A, B, pick.pa, pick.pb, `${KO0[A] || A}(우승 도전)은 즉시 전력을, ${KO0[B] || B}(리빌딩)은 젊은 선수를 택했습니다`);
   };
   proto._aiTradeDay = function (d) {

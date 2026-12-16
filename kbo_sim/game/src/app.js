@@ -346,7 +346,7 @@
     return `${screenPhaseBanner()}${act}${extra || ''}<div class="dash"><div class="dcol">${pv}${nxt}${allStarCard()}${newsCard(news)}</div><div class="dcol">${kp}${goalCard()}${injCard()}<div class="card"><div class="row"><h2 style="margin:0">순위</h2><span class="sp"></span><button class="sm" data-act="go" data-a="standings">전체 순위·기록</button></div><div class="tablewrap"><table><tbody>${rows}</tbody></table></div></div></div></div>`;
   }
   /* 리그 뉴스(47단계): 리그 전체 주요 사건을 기사 형식으로 — 분류 필터·우리 구단 관련·주요 기사 */
-  const NEWS_CAT = ['경기', '순위', '기록', '드래프트', '규정', '수상 레이스', '라이벌', '트레이드', 'FA', '부상', '감독', '연승·연패', '파워랭킹', '포스트시즌', '국제대회'];
+  const NEWS_CAT = ['경기', '순위', '기록', '드래프트', '규정', '수상 레이스', '라이벌', '트레이드', '이적설', 'FA', '부상', '감독', '연승·연패', '파워랭킹', '포스트시즌', '국제대회'];
   const newsWhen = x => x.ph === 'regular' || x.ph === 'preseason' ? `${x.y} ${L.dateStr(Math.min(x.d, 143))}` : x.ph === 'offseason' ? `${x.y} 오프시즌` : x.ph && x.ph.startsWith('post') ? `${x.y} 가을야구` : `${x.y}`;
   const newsLogos = x => (x.teams || []).filter(t => t in KO).slice(0, 2).map(t => logo(t, 22)).join('');
   /* 경기 기사: 스코어 줄 · 가상 코멘트 · 가상 팬 반응(기사 id로 고정 — 다시 그려도 같은 내용, 저장하지 않음) */
@@ -440,6 +440,19 @@
     for (const x of list) { const key = x.teams && x.teams.includes(U()) || x.imp >= 3 ? null : x.cat; if (key && cur && cur.key === key) { cur.more.push(x); continue; } cur = { key, x, more: [] }; out.push(cur); }
     return out.map(g => newsItem(g.x) + (g.more.length ? `<details class="nmore"><summary class="small">다른 구단 ${esc(g.x.cat)} 소식 ${g.more.length}건 더</summary>${g.more.map(y => newsItem(y)).join('')}</details>` : '')).join('');
   }
+  /* 이적 소문(rumors.js): 진행 중·최근 결과·등급별 적중률 */
+  function rumChip(p) { const r = L.rumActive ? L.rumActive(p.id) : null; return r ? ` <span class="chip warn" title="${esc(KO[r.a] || r.a)} 관심 소문(${L.rumCredName(r.cred)}) — 진행 중에는 관심 구단·원소속 구단이 트레이드 평가에서 5% 높게 봅니다">이적설 · ${esc(KO[r.a] || r.a)}</span>` : ''; }
+  function rumCard(mine) {
+    if (!L.rumors) return ''; const all = L.rumors(mine ? { mine: true } : null), open = all.filter(x => !x.res).slice(0, 8), done = all.filter(x => x.res).slice(0, 8), st = L.rumStats(), T = L.rumTerms();
+    if (!all.length) return '';
+    const where = r => r.kind === 'fa' ? 'FA' : esc(KO[r.from] || r.from), who = r => r.kind === 'fa' ? (r.bid || []).map(t => esc(KO[t] || t)).join('·') : esc(KO[r.a] || r.a);
+    const res = r => r.res === 'hit' ? '<span class="chip in">성사</span>' : r.res === 'other' ? `<span class="chip">다른 구단행${r.to ? ' · ' + esc(KO[r.to] || r.to) : ''}</span>` : '<span class="chip warn">무산</span>';
+    const row = r => `<tr><td class="l small">${r.y} ${r.ph === 'offseason' || r.kind === 'fa' ? '비시즌' : L.dateStr(r.d)}</td><td class="l"><span class="chip ${r.cred === 'hi' ? 'in' : r.cred === 'lo' ? '' : 'warn'}">${L.rumCredName(r.cred)}</span></td><td class="l"><a data-act="player" data-a="${r.pid}">${esc(r.name)}</a> <span class="muted small">${esc(r.pos)} · ${where(r)}</span></td><td class="l small">${who(r)}${r.kind === 'mine' ? ' → 우리 선수' : ''}</td><td class="l">${r.res ? res(r) : '<span class="chip">진행 중</span>'}</td></tr>`;
+    const hr = c => { const x = st[c]; return x.n ? `${Math.round(x.hit / x.n * 100)}% (${x.hit}/${x.n})` : '—'; };
+    return `<div class="card"><div class="row"><h2 style="margin:0">이적 소문</h2><span class="sp"></span><span class="small muted">적중률 유력 ${hr('hi')} · 관측 ${hr('mid')} · 추측 ${hr('lo')}</span></div>
+      <div class="small muted" style="margin:4px 0 6px">유력·관측 소문은 AI 구단이 실제로 검토하는 맞교환 후보와 FA 시장의 실제 입찰에서 나오고, 추측은 근거 없는 기사입니다. 관심 구단으로 옮기면 성사, 시즌 중 ${T.win}일(FA는 시장 마감)까지 그대로면 무산. 우리 선수 소문이 나면 그 선수 기분이 ${T.moodDays}일간 조금 나빠집니다(⚠ 게임 설정).</div>
+      <div class="tablewrap"><table><thead><tr><th class="l">때</th><th class="l">등급</th><th class="l">선수</th><th class="l">관심 구단</th><th class="l">결과</th></tr></thead><tbody>${open.concat(done).map(row).join('')}</tbody></table></div></div>`;
+  }
   function screenNews() {
     if (!L.lgNewsList) return ''; const cat = ui.newsCat || '', mine = !!ui.newsMine, all = L.lgNewsList({ cat, mine }), n = ui.newsN || 30;
     const chips = [['', '전체']].concat(NEWS_CAT.map(c => [c, c])).map(([k, t]) => `<button class="sm" aria-pressed="${cat === k}" data-act="newsCat" data-a="${k}">${t}</button>`).join('') + `<button class="sm" aria-pressed="${mine}" data-act="newsMine">우리 구단 관련</button>`;
@@ -447,7 +460,7 @@
     const subs = lead ? L.lgNewsList().slice(0, 20).filter(x => x !== lead && x.imp >= 2).slice(0, 3) : [];
     const rest = all.filter(x => x !== lead).slice(0, n);
     return `<div class="card"><div class="row"><h2 style="margin:0">리그 뉴스</h2><span class="sp"></span><span class="small muted">게임 속 기록으로 만든 가상 기사입니다</span></div><div class="chips" style="margin-top:8px">${chips}</div></div>
-      ${lead ? frontPage(lead, subs) : ''}${!cat && !mine ? frontsCard() + gameNewsCard() : ''}
+      ${lead ? frontPage(lead, subs) : ''}${!cat && !mine ? frontsCard() + gameNewsCard() : ''}${!cat || cat === '이적설' ? rumCard(mine) : ''}
       <div class="card">${rest.length ? newsGrouped(rest) : mascot(48, '아직 이 분류의 기사가 없습니다. 시즌이 진행되면 순위 변화·기록·트레이드·부상 소식이 쌓입니다.')}${all.length - (lead ? 1 : 0) > n ? '<div class="row" style="justify-content:center;margin-top:8px"><button class="sm" data-act="newsMore">기사 더 보기</button></div>' : ''}</div>`;
   }
   /* 소식(화면 정리): 이야기 중·언론·팬 반응·보고서·구단 소식·최근 처리한 소식을 한 카드에 접어 둔다 */
@@ -1328,6 +1341,7 @@
     const g = Math.round(p.grv || 0); if (mine && (g >= 20 || p.unrest)) out.push(meter('불만', p.unrest && L.unrestStageName ? L.unrestStageName(p.unrest.stage) : g, g, g >= 62 ? 'bad' : g >= 40 ? 'warn' : '', `불만 ${g}/100 — 50 면담 요구 · 62 이적 요청`));
     if (p.peak !== undefined && p.scout && p.age <= 27) { const o = L.ovr(p), c = Math.max(o, Math.round(p.scout.ceil)), dl = (p.devLog || []).filter(x => x.y >= L.S.year - 1).reduce((a, x) => a + x.v, 0);
       out.push(`<div class="smeter grow" title="${esc(`현재 OVR ${o} → 스카우트 추정 상한 ${c}(실제 정점은 다를 수 있음)${dl ? ` · 최근 상한 변화 ${dl > 0 ? '+' : ''}${Math.round(dl * 10) / 10}` : ''}`)}"><span class="sl">성장</span><span class="sb g"><i style="width:${Math.round(o / 85 * 100)}%"></i><u style="left:${Math.round(o / 85 * 100)}%;width:${Math.round((c - o) / 85 * 100)}%"></u></span><b>${o}→${c}${dl ? `<em class="${dl > 0 ? 'up' : 'dn'}">${dl > 0 ? '▲' : '▼'}</em>` : ''}</b></div>`); }
+    { const rc = rumChip(p); if (rc) out.push(rc.trim()); }
     return out.length ? `<div class="sstrip">${out.join('')}</div>` : '';
   }
   function moodChip(p) {
