@@ -1468,11 +1468,29 @@
     const tab = ui.carTab || 'sum', tabs = [['sum', '통산·평판'], ['goal', '장기 계획·업적'], ['annal', '감독 연대기']].map(([k, t]) => `<button role="tab" aria-selected="${tab === k}" data-act="carTab" data-a="${k}">${t}</button>`).join('');
     return `<div class="tabs" role="tablist" style="margin:0 0 8px">${tabs}</div>` + (tab === 'goal' ? chalPanel() : tab === 'annal' ? annalPanel() : careerCard() + repCard());
   }
+  /* 감독 계약(mgrcontract.js) */
+  function mgrKLine() {
+    if (!L.mgrKStatus) return ''; const k = L.mgrKStatus(), c = k.c; if (!c) return '';
+    const ev = L.S.events && L.S.events.list.find(e => e.status === 'open' && e.type === 'mgrk');
+    if (ev) return `<div class="small" style="margin-top:6px"><span class="chip warn">재계약 제의 도착</span> ${ev.data.base.yrs}년 ${ev.data.base.bonus + ev.data.base.sal * ev.data.base.yrs}억 — 오프시즌 화면의 결정 카드에서 답하세요(답하지 않으면 새 시즌 전에 수락으로 처리).</div>`;
+    const T = L.mgrKTerms(), out = k.tier === 'strong' ? `3년 제의 수준(${T.cutStrong} 이상)` : k.tier === 'ok' ? `2년 제의 수준(${T.cutOk}~${T.cutStrong - 1})` : `재계약 기준(${T.cutOk}) 미달`;
+    return `<div class="small" style="margin-top:6px">감독 계약 ${c.start}~${c.end} · 연봉 ${c.sal}억${k.last ? ` · <b>마지막 해</b> — 시즌 뒤 재계약 평가, 지금 신뢰도 ${f1(k.trust)}는 ${out}` : ` · 남은 시즌 ${k.left}`}</div>`;
+  }
+  function mgrKCard() {
+    if (!L.mgrKStatus) return ''; const k = L.mgrKStatus(), c = k.c, T = L.mgrKTerms(), S = L.S;
+    const rows = k.hist.slice().reverse().map(x => `<tr><td class="l">${teamTag(x.t)}</td><td class="l">${x.start}~${x.end}</td><td class="n">${x.yrs}년 ${x.total}억</td><td class="n small">${x.bonus}억 + ${x.sal}억×${x.yrs}</td><td class="l small">${esc(x.how)}${x.endHow ? ' → ' + esc(x.endHow) + (x.sev ? ` (잔여 연봉 ${x.sev}억)` : '') : ' · 진행 중'}</td></tr>`).join('');
+    const can = L.mgrResignCheck ? L.mgrResignCheck() : '';
+    const rs = S.phase !== 'offseason' ? '' : can ? `<div class="small muted" style="margin-top:6px">${esc(can)}</div>` : ui.resignAsk ? `<div class="row" style="margin-top:8px"><span class="small">정말 사퇴할까요? 남은 계약은 포기하고 다른 구단을 고릅니다(새 구단은 첫 계약 조건, 신뢰도 55).</span><span class="sp"></span><button class="sm" data-act="mgrResignNo">취소</button><button class="sm primary" data-act="mgrResign">사퇴</button></div>` : `<div class="row" style="margin-top:8px"><span class="sp"></span><button class="sm" data-act="mgrResignAsk">자진 사퇴…</button></div>`;
+    return `<div class="card"><h2>감독 계약</h2>${c ? `<div class="kpis small3"><div class="kpi"><div class="l">현재 계약</div><div class="v">${c.start}~${c.end}</div><div class="small muted">${esc(KO[c.t] || c.t)} · ${c.yrs}년 ${c.total}억</div></div><div class="kpi"><div class="l">연봉</div><div class="v">${c.sal}억</div><div class="small muted">계약금 ${c.bonus}억</div></div><div class="kpi"><div class="l">감독 수입 누계</div><div class="v">${k.earn}억</div><div class="small muted">계약금 + 지휘 시즌 연봉 + 잔여 연봉</div></div></div>` : ''}
+      ${mgrKLine()}
+      <div class="tablewrap" style="margin-top:8px"><table><thead><tr><th class="l">구단</th><th class="l">기간</th><th>총액</th><th>구성</th><th class="l">경위</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="small muted" style="margin-top:6px">재계약 평가: 계약 마지막 해 시즌 목표 평가 직후 이사회 신뢰도 ${T.cutStrong} 이상 또는 우승이면 3년(우승 ${T.champ.bonus}억 + ${T.champ.sal}억×3, 그 밖 ${T.strong.bonus}억 + ${T.strong.sal}억×3), ${T.cutOk} 이상이면 2년(${T.ok.bonus}억 + ${T.ok.sal}억×2), 미만이면 계약 만료. 기준 사례: 이범호 신임 2년 9억·재계약 3년 26억, 염경엽 재계약 3년 30억(보도). 금액·기준은 게임 설정 ⚠, 감독 연봉은 구단 재정에서 따로 빼지 않습니다.</div>${rs}</div>`;
+  }
   function careerCard() {
-    if (!L.mgrCareer) return ''; const c = L.mgrCareer(); if (!c.n) return `<div class="card"><h2>감독 커리어</h2><div class="small muted">첫 시즌이 끝나면 통산 기록이 쌓입니다.</div></div>`;
+    if (!L.mgrCareer) return ''; const c = L.mgrCareer(); if (!c.n) return `<div class="card"><h2>감독 커리어</h2><div class="small muted">첫 시즌이 끝나면 통산 기록이 쌓입니다.</div></div>` + mgrKCard();
     const rows = c.seasons.slice().reverse().slice(0, 8).map(x => `<tr><td class="l">${x.y}</td><td class="l">${x.t ? teamTag(x.t) : '<span class="muted">기록 없음</span>'}</td><td class="n">${x.w}-${x.l}${x.d ? '-' + x.d : ''}</td><td class="n">${x.rank}위</td><td class="l">${x.champ ? '🏆 우승' : x.ru ? '준우승' : x.rank <= 5 ? '가을야구' : ''}</td></tr>`).join('');
     const of = c.offers.filter(x => x.res); return `<div class="card"><h2>감독 커리어</h2><div class="kpis small3"><div class="kpi"><div class="l">통산</div><div class="v">${c.w}승 ${c.l}패${c.d ? ' ' + c.d + '무' : ''}</div></div><div class="kpi"><div class="l">승률 · 시즌</div><div class="v">${pct3(c.pct)} · ${c.n}</div></div><div class="kpi"><div class="l">가을야구 · 우승</div><div class="v">${c.post} · ${c.titles}</div></div></div>
-      <div class="tablewrap" style="margin-top:8px"><table><thead><tr><th class="l">시즌</th><th class="l">구단</th><th>승-패</th><th>순위</th><th class="l"></th></tr></thead><tbody>${rows}</tbody></table></div>${of.length ? `<div class="small muted" style="margin-top:6px">받은 감독 제의: ${of.map(x => `${x.y} ${esc(KO[x.t])}(${x.res === 'accept' ? '수락' : x.res === 'leverage' ? '협상 카드' : '거절'})`).join(' · ')}</div>` : ''}</div>`;
+      <div class="tablewrap" style="margin-top:8px"><table><thead><tr><th class="l">시즌</th><th class="l">구단</th><th>승-패</th><th>순위</th><th class="l"></th></tr></thead><tbody>${rows}</tbody></table></div>${of.length ? `<div class="small muted" style="margin-top:6px">받은 감독 제의: ${of.map(x => `${x.y} ${esc(KO[x.t])}(${x.res === 'accept' ? '수락' : x.res === 'leverage' ? '협상 카드' : '거절'})`).join(' · ')}</div>` : ''}</div>` + mgrKCard();
   }
   /* 라커룸 장면: 1군 선수 아바타(주장 C, 호조 ✨, 불만 ⛈, 부상 🩹), 친한 동료(같은 학교·입단 동기)는 붙어 앉는다. 눌러서 선수 상세 */
   /* 게임 전용 마스코트 '야구공 볼리'(실제 구단 마스코트가 아닌 창작 캐릭터): 첫 게임 안내·빈 화면에서 말을 건다 */
@@ -2054,12 +2072,12 @@
       <div class="tablewrap"><table><tbody>${row(`순위 ${gs.rank.goal}위 이내`, gs.played ? gs.rank.cur + '위' : '-', gs.rank.ok, `보수 ${gs.g.payRank}위 구단 기대`)}${row(`손익 ${f1(gs.profit.goal)}억 이상`, (gs.profit.cur >= 0 ? '+' : '') + f1(gs.profit.cur) + '억', gs.profit.ok, '예상 손익 기준(허용 적자 이내)')}${row(`25세 이하 ${gs.youth.goal}명 출전`, gs.youth.cur + '명', gs.youth.ok, '100타석 또는 50이닝 이상')}</tbody></table></div>
       ${o ? `<div class="kpis" style="margin-top:8px"><div class="kpi"><div class="l">가을야구(5위 이내) 확률</div><div class="v">${o.top5}%</div></div><div class="kpi"><div class="l">정규시즌 1위 확률</div><div class="v">${o.top1}%</div></div><div class="kpi"><div class="l">예상 최종 승수</div><div class="v">${o.exp}</div></div></div>` : ''}
       <div class="small" style="margin-top:6px">${esc(L.clubGoalNote(U()))}</div>
-      <div class="small muted" style="margin-top:6px">달성 시 신뢰도: 순위 목표 +3(2계단 이상 초과 +5), 육성 +2 / 순위 3계단 이상 미달 −3. 시즌 말 재정 결산과 함께 반영됩니다.</div>${risk}${mrepFold()}</div>`;
+      ${mgrKLine()}<div class="small muted" style="margin-top:6px">달성 시 신뢰도: 순위 목표 +3(2계단 이상 초과 +5), 육성 +2 / 순위 3계단 이상 미달 −3. 시즌 말 재정 결산과 함께 반영됩니다.</div>${risk}${mrepFold()}</div>`;
   }
   function firedModal() {
     const S = L.S, fr = S.fired; if (!fr || fr.done) return '';
     const st = L.standings(), opts = st.filter(x => x.team !== U());
-    return `<div class="modal-bg"><div class="modal" data-stop="1"><h2>감독 해임</h2><p>이사회 신뢰도 ${f1(fr.trust)} — ${KO[U()]} 구단이 감독 계약을 해지했습니다. 다른 구단을 맡아 커리어를 이어가세요.</p>
+    return `<div class="modal-bg"><div class="modal" data-stop="1"><h2>${esc(fr.why || '감독 해임')}</h2><p>${fr.why === '계약 만료' ? `이사회 신뢰도 ${f1(fr.trust)} — ${KO[U()]} 구단이 재계약을 제의하지 않아 계약이 끝났습니다.` : fr.why === '재계약 거절' ? `${KO[U()]} 구단의 재계약 제의를 거절했습니다.` : fr.why === '자진 사퇴' ? `${KO[U()]} 감독직에서 스스로 물러났습니다.` : `이사회 신뢰도 ${f1(fr.trust)} — ${KO[U()]} 구단이 감독 계약을 해지했습니다.`} 다른 구단을 맡아 커리어를 이어가세요.</p>
       <div class="tablewrap tall"><table><thead><tr><th class="l">구단</th><th>올 시즌</th><th>선수단 보수</th><th></th></tr></thead><tbody>${opts.map(x => `<tr><td class="l">${teamTag(x.team)}</td><td class="n">${x.rank}위 ${x.w}-${x.l}</td><td class="n">${f1(L.finPay(x.team))}억</td><td><button class="sm primary" data-act="takeOver" data-a="${x.team}">부임</button></td></tr>`).join('')}</tbody></table></div>
       <div class="small muted" style="margin-top:6px">새 구단의 라인업·로테이션은 자동 편성되고 이사회 신뢰도는 55에서 시작합니다. 지금까지의 기록·소식은 유지됩니다.</div></div></div>`;
   }
@@ -3856,6 +3874,9 @@
     releaseNow(a) { if (true) { const r = L.releasePlayer(a); if (!r.ok) toast(r.msg); else { toast(`${P(a).ko} 방출 — 위약금 ${f1(r.cost.total)}억`); ui.modal = null; ui.confirm = null; autosave(); } } render(); },
     autoLineup() { L.autoSettings(U(), 'lineup'); autosave(); render(); },
     retAll(a) { ui.retAll = a === '1'; render(); },
+    mgrResignAsk() { ui.resignAsk = true; render(); },
+    mgrResignNo() { ui.resignAsk = false; render(); },
+    mgrResign() { ui.resignAsk = false; const m = L.mgrResign(); toast(m || '자진 사퇴했습니다. 다음 구단을 고르세요.'); render(); },
     d2prot(a) { const m = L.d2ToggleProt(a); if (m) toast(m); render(); },
     d2wish(a) { const m = L.d2ToggleWish(a); if (m) toast(m); render(); },
     d2auto() { L.S.d2.prot = null; toast('보호선수를 평가 순으로 다시 정했습니다.'); render(); },
