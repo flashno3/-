@@ -10,12 +10,13 @@
   const { proto, rngFor, clamp, TRAITS, news } = LG.OFFC;
   const MAX_ACTIVE = 2, MIN_GAP = 12;
   /* 반복 억제(스토리 재검토 A): 같은 종류의 이야기는 시작한 해를 포함해 COOL 시즌 동안 다시 자연 발생하지 않고, 같은 선수가 같은 종류의 주인공이 되는 것은 PCOOL 시즌 동안 막는다(강제 시작·후일담은 예외). ⚠ 게임 설정 */
-  const COOL = { kind: 1, pid: 3 };
+  const COOL = { kind: 2, pid: 3 };   /* 이야기 종류가 13개로 늘어(B) 같은 종류는 두 시즌 쉬어 간다 */
   proto._arcCoolTerms = function () { return Object.assign({}, COOL, { kinds: Object.keys(DEFS).filter(k => !DEFS[k].followup).length }); };
   proto._arcCoolSet = function (v) { if (v.kind !== undefined) COOL.kind = v.kind; if (v.pid !== undefined) COOL.pid = v.pid; };
-  const kindOk = (L, k) => { const A = L.arcs(); let y = A.seen && A.seen[k]; for (const a of A.list) if (a.kind === k && !(y >= a.y)) y = a.y; return y === undefined || L.S.year - y > COOL.kind; };   /* 이전 저장(시작 기록 없음)은 남은 이야기 목록으로 보완 */
+  const kindOk = (L, k, relax) => { const A = L.arcs(); let y = A.seen && A.seen[k]; for (const a of A.list) if (a.kind === k && !(y >= a.y)) y = a.y; return y === undefined || L.S.year - y > (relax ? 1 : COOL.kind); };   /* 이전 저장(시작 기록 없음)은 남은 이야기 목록으로 보완 */
   const pidOk = (L, k, ctx) => { const A = L.arcs(); if (!ctx || !A.seenP) return true; for (const id of [ctx.pid, ctx.pid2]) { const y = id ? A.seenP[k + ':' + id] : undefined; if (y !== undefined && L.S.year - y <= COOL.pid) return false; } return true; };
   proto._arcCanStart = function (k) { return kindOk(this, k); };
+  proto._arcDefCan = function (k) { const d = DEFS[k]; return d && d.can ? d.can(this) : null; };   /* 조건 판정만(시작하지 않음) */
   proto.arcs = function () { const S = this.S; return S.arcs = S.arcs || { seq: 0, last: -99, list: [] }; };
   proto.arcById = function (id) { return this.arcs().list.find(a => a.id === id); };
   proto.arcsActive = function () { return this.arcs().list.filter(a => a.status === 'active'); };
@@ -435,7 +436,8 @@
     }
     if (act.length >= MAX_ACTIVE || d < 14 || d > 118 || d - A.last < MIN_GAP) return;
     const r = rngFor(S.seed, S.year, d, 9100); if (r.random() > 0.07) return;
-    const kinds = Object.keys(DEFS).filter(k => !DEFS[k].followup && !A.list.some(x => x.kind === k && x.y === S.year) && kindOk(this, k)).sort(() => r.random() - 0.5);   // 한 시즌에 같은 이야기는 한 번 + 반복 억제
+    const relax = d >= 60 && !A.list.some(x => x.y === S.year && x.kind !== 'echo');   /* 그 시즌 이야기가 하나도 없으면 60일차부터 쿨다운을 1시즌으로 완화(빈 시즌 방지) */
+    const kinds = Object.keys(DEFS).filter(k => !DEFS[k].followup && !A.list.some(x => x.kind === k && x.y === S.year) && kindOk(this, k, relax)).map(k => [k, Math.pow(r.random(), 1 / Math.max(0.1, this._arcWeight ? this._arcWeight(k) : 1))]).sort((u, v) => v[1] - u[1]).map(x => x[0]);   // 한 시즌에 같은 이야기는 한 번 + 반복 억제 + 팀 상황별 가중 순서(arcs3 _arcWeight)
     for (const k of kinds) { const ctx = DEFS[k].can(this); if (ctx && pidOk(this, k, ctx) && this.arcStart(k, false, ctx)) return; }
   };
   proto._arcResolve = function (e, k, auto) {
