@@ -13700,6 +13700,63 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   proto.pins = function () { const S = this.S, set = S.teams[S.userTeam].set; return (set.pins || []).filter(x => S.players[x] && S.players[x].team === S.userTeam); };
 });
 
+/* KBO 감독 모드: 은퇴·방출 근황(경쟁작 비교 차용 7)
+ *  - 새 시즌 시작 때 은퇴·이탈 선수는 저장에서 지워지므로(off_season.js), 지우기 직전에 짧은 기록(S.retLog)을 남긴다.
+ *  - 대상: KBO 1군 기록이 있는 선수(게임 안 시즌 기록 또는 실제 데이터 입단 정보). 미지명 후보·2군 전용 기록만 있는 선수는 빼고 최근 400명까지.
+ *  - 진로:
+ *    · 지도자 전향(lineage.js L3, 가상 선수): 코치 시장 → 구단 코치 → 감독까지 지금 상태를 그대로 보여준다.
+ *    · 실존 선수: '은퇴'만 기록한다 — 실존 인물의 미래 경력(해설·코치 등)은 만들지 않는다.
+ *    · 외국인: 'KBO를 떠남'.
+ *    · 가상 선수(코치가 아닌 경우): 해설위원 / 아마추어 지도자 / 스카우트 / 야구계를 떠남 중 하나(⚠ 게임 설정, 표시 전용 — 능력·재정·난수 흐름에 영향 없음).
+ *      해설위원은 KBO 8시즌 이상·전성기 OVR 60 이상만 후보. 정해진 난수열(시드·연도·선수)로 고르므로 다시 열어도 같다.
+ *  - 방출 뒤 한 시즌 미계약으로 은퇴한 경우 '방출 후 미계약' 표시. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) factory(require('./league.js'));
+  else factory(root.KBOLeague);
+})(typeof self !== 'undefined' ? self : this, function (LG) {
+  'use strict';
+  const { proto, rngFor } = LG.OFFC;
+  const MAX = 400;
+  const peakOf = (L, p) => { let m = 0; try { m = L.ovr(p); } catch (e) { m = 0; } for (const h of p.oh || []) if (h && h.o > m) m = h.o; return Math.round(m); };
+  proto._retPath = function (p, info) {
+    const S = this.S, ln = S.lineage || {}, cid = ln.coachFrom && ln.coachFrom[p.id];
+    if (cid) return { k: 'coach', cid };
+    if (p.foreign) return { k: 'leftF' };
+    if (!this.isVirtual || !this.isVirtual(p)) return { k: 'real' };
+    const r = rngFor(S.seed, S.year, 9750, parseInt(String(p.id).replace(/\D/g, '').slice(-7) || '0', 10)).random();
+    if (info.seasons >= 8 && info.peak >= 60 && r < 0.4) return { k: 'tv' };
+    if (info.seasons >= 3 && r < 0.7) return { k: 'amateur' };
+    if (info.seasons >= 3 && r < 0.85) return { k: 'scout' };
+    return { k: 'left' };
+  };
+  proto._retCapture = function () {
+    const S = this.S, log = S.retLog = S.retLog || [], have = new Set(log.map(x => x.id)), U = S.userTeam;
+    for (const id in S.players) {
+      const p = S.players[id]; if (!p || !(p.retired || p.team === 'RET') || have.has(id)) continue;
+      const kbo = (p.seasons || []).filter(x => x.t && x.t !== 'MIL' && x.t !== 'ABR' && !x.farmOnly); if (!kbo.length && !p.dh) continue;
+      const n = {}; for (const x of kbo) n[x.t] = (n[x.t] || 0) + 1; if (p.dh && p.dh.dt && !n[p.dh.dt]) n[p.dh.dt] = 0.5;
+      const alma = Object.keys(n).sort((a, b) => n[b] - n[a])[0] || null, last = kbo.length ? kbo[kbo.length - 1].t : (p.dh && p.dh.dt) || null;
+      const seasons = this.kboSeasons ? Math.max(kbo.length, this.kboSeasons(p)) : kbo.length, peak = peakOf(this, p), info = { seasons, peak };
+      const path = this._retPath(p, info);
+      log.push({ id, y: S.year, name: p.ko, age: p.age, pos: p.type === 'P' ? (p.role === 'SP' ? '선발' : '구원') : p.pos, alma, last, seasons, peak, real: !(this.isVirtual && this.isVirtual(p)), foreign: !!p.foreign,
+        cut: !!(p.faInfo && p.faInfo.cut), mine: kbo.some(x => x.t === U) || alma === U, mineT: U, hof: (S.hof || []).some(h => h.id === id), path });
+    }
+    if (log.length > MAX) log.splice(0, log.length - MAX);
+  };
+  { const o = proto.startNewSeason; proto.startNewSeason = function () { try { this._retCapture(); } catch (e) { /* 기록 실패는 진행에 영향 없음 */ } return o.apply(this, arguments); }; }
+  const PL = { real: '은퇴', leftF: 'KBO를 떠남', tv: '해설위원', amateur: '아마추어 지도자(고교·대학)', scout: '스카우트', left: '야구계를 떠남' };
+  /* 지금 근황: 코치 출신은 코치 기록(S.coach)에서 현재 상태를 읽는다 */
+  proto.retireeNews = function (mineOnly) {
+    const S = this.S, C = S.coach || { list: {}, market: [] }, KO0 = LG.OFFC.KO0 || {};
+    return (S.retLog || []).filter(x => !mineOnly || x.mine).slice().reverse().map(x => {
+      let now = PL[x.path.k] || '은퇴', kind = x.path.k; if (x.cut && (kind === 'real' || kind === 'leftF')) now = '방출 후 미계약';
+      if (x.path.k === 'coach') { const c = C.list[x.path.cid];
+        now = !c ? '코치 계약 종료' : c.mgrOf ? `${KO0[c.mgrOf] || c.mgrOf} 감독` : c.team ? `${KO0[c.team] || c.team} ${c.role} 코치` : (C.market || []).includes(c.id) ? `코치 시장(${c.role})` : '코치 계약 종료'; }
+      return Object.assign({}, x, { now, kind, note: x.path.k === 'coach' ? '지도자 계보' : ['tv', 'amateur', 'scout', 'left'].includes(x.path.k) ? '게임 설정 근황' : '' });
+    });
+  };
+});
+
 /* KBO 감독 모드: 상대 전력분석 리포트
  *  - 예상 선발: 상대 구단도 내 팀과 같은 규칙(로테이션 순서 · 4일 이상 휴식, league.js _aiRotPick)으로 선발을 정하므로, 지금 로테이션·휴식일로 앞으로의 선발을 그대로 계산한다.
  *    부상·트레이드·1군 변동으로 로테이션이 바뀌면 빗나갈 수 있다 → 처음 예상한 값을 저장해 두고 경기 뒤 실제 선발과 비교(적중 기록).
@@ -16496,9 +16553,18 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       <h3>영구결번 벽</h3>${jer ? `<div class="tjers">${jer}</div>` : '<div class="small muted">영구결번이 없습니다(확인된 범위).</div>'}
       <div class="tplaque small">${plaque}</div></div>`;
   }
+  /* 은퇴·방출 근황(retirees.js): 새 시즌 시작 때 남긴 은퇴 기록 + 코치 출신은 지금 상태. 실존 선수는 '은퇴'만 */
+  function retireeCard() {
+    if (!L.retireeNews) return ''; const all = ui.retAll === true, list = L.retireeNews(!all), shown = list.slice(0, 40);
+    const chip = x => x.now === '방출 후 미계약' ? 'bad' : x.kind === 'coach' ? 'ks' : ['tv', 'scout', 'amateur'].includes(x.kind) ? 'in' : '';
+    const rows = shown.map(x => `<tr><td class="n">${x.y}</td><td class="l"><b>${esc(x.name)}</b> <span class="muted small">${x.age}세 · ${esc(x.pos || '')}${x.foreign ? ' · 외국인' : ''}</span>${x.hof ? ' <span class="chip ks">명예의 전당</span>' : ''}</td><td class="l small">${esc(KO[x.alma] || x.alma || '—')}${x.last && x.last !== x.alma ? ` <span class="muted">(마지막 ${esc(KO[x.last] || x.last)})</span>` : ''}</td><td class="n">${x.seasons}</td><td class="l"><span class="chip ${chip(x)}">${esc(x.now)}</span>${x.cut && x.now !== '방출 후 미계약' ? ' <span class="chip bad">방출 후 미계약</span>' : ''}${x.note ? `<div class="small muted">${esc(x.note)}</div>` : ''}</td></tr>`).join('');
+    return `<div class="card"><div class="row"><h2 style="margin:0">은퇴·방출 근황</h2><span class="sp"></span><button class="sm ${all ? '' : 'primary'}" data-act="retAll" data-a="0">우리 구단 출신</button><button class="sm ${all ? 'primary' : ''}" data-act="retAll" data-a="1">리그 전체</button></div>
+      <div class="small muted" style="margin:4px 0 6px">게임 안에서 은퇴하거나 KBO를 떠난 선수입니다(최근 순, ${list.length}명${list.length > 40 ? ' 중 40명' : ''}). 코치가 된 선수는 지금 소속을 보여줍니다. 실존 선수는 은퇴만 기록하고 이후 경력은 만들지 않습니다. 가상 선수의 해설위원·아마추어 지도자·스카우트 근황은 표시용 게임 설정(⚠)입니다.</div>
+      ${rows ? `<div class="tablewrap"><table><thead><tr><th>연도</th><th class="l">선수</th><th class="l">친정</th><th>KBO 시즌</th><th class="l">근황</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="small muted">아직 기록이 없습니다. 시즌이 끝나고 새 시즌이 시작되면 그해 은퇴 선수가 기록됩니다.</div>'}</div>`;
+  }
   function histPanel() {
     const h = L.clubHistory(); const rows = h.rows.slice(0, 20).map(r => `<tr><td class="l">${r.year}</td><td>${r.rank}위</td><td>${r.w}승 ${r.l}패${r.d ? ' ' + r.d + '무' : ''}</td><td class="l">${r.champ ? `<span class="chip ks">우승${(() => { const k = L.titleStreak ? L.titleStreak(U(), r.year) : 1; return k >= 2 ? ' · ' + k + '연패' : ''; })()}</span>` : r.runner ? '<span class="chip in">준우승</span>' : r.rank <= 5 ? '<span class="chip">가을야구</span>' : ''}</td></tr>`).join('');
-    return trophyCard() + clubIntroCard() + legendCard() + abroadCard(true) + `<div class="card"><h2>${KO[U()]} 구단 역사 (이 게임의 시즌)</h2><div class="kpis"><div class="kpi"><div class="l">우승</div><div class="v">${h.titles}회</div></div><div class="kpi"><div class="l">준우승</div><div class="v">${h.runners}회</div></div><div class="kpi"><div class="l">가을야구</div><div class="v">${h.post}회</div></div>${(() => { const best = h.rows.filter(r => r.champ).reduce((m, r) => Math.max(m, L.titleStreak ? L.titleStreak(U(), r.year) : 1), 0); return best >= 2 ? `<div class="kpi"><div class="l">최장 연속 우승</div><div class="v">${best}연패</div></div>` : ''; })()}</div>${rows ? `<div class="tablewrap"><table><thead><tr><th class="l">시즌</th><th>순위</th><th>성적</th><th class="l">비고</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="small muted" style="margin-top:6px">완료된 시즌이 아직 없습니다. 이 게임에서 치른 시즌이 쌓입니다.</div>'}</div>
+    return trophyCard() + clubIntroCard() + legendCard() + retireeCard() + abroadCard(true) + `<div class="card"><h2>${KO[U()]} 구단 역사 (이 게임의 시즌)</h2><div class="kpis"><div class="kpi"><div class="l">우승</div><div class="v">${h.titles}회</div></div><div class="kpi"><div class="l">준우승</div><div class="v">${h.runners}회</div></div><div class="kpi"><div class="l">가을야구</div><div class="v">${h.post}회</div></div>${(() => { const best = h.rows.filter(r => r.champ).reduce((m, r) => Math.max(m, L.titleStreak ? L.titleStreak(U(), r.year) : 1), 0); return best >= 2 ? `<div class="kpi"><div class="l">최장 연속 우승</div><div class="v">${best}연패</div></div>` : ''; })()}</div>${rows ? `<div class="tablewrap"><table><thead><tr><th class="l">시즌</th><th>순위</th><th>성적</th><th class="l">비고</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="small muted" style="margin-top:6px">완료된 시즌이 아직 없습니다. 이 게임에서 치른 시즌이 쌓입니다.</div>'}</div>
       <div class="card"><h2>명예의 전당</h2>${h.hof.length ? h.hof.map(x => `<div class="stl"><span class="d">${x.y}</span><span><b>${esc(x.name)}</b> <span class="muted small">${esc(x.pos)} · 근속 ${x.tn}년${x.summary ? ' · ' + esc(x.summary) : ''}${x.awards.length ? ' · ' + esc(x.awards.join(', ')) : ''}</span></span></div>`).join('') : '<div class="small muted">우리 구단에서 6년 이상 뛰었거나 시상 경력이 있는 선수가 은퇴하면 헌액됩니다.</div>'}</div>
       <div class="card"><h2>구단 수상 기록</h2>${h.awards.length ? h.awards.slice(0, 30).map(x => `<div class="stl"><span class="d">${x.y}</span><span><b>${esc(x.label)}</b> ${esc(x.name)} <span class="muted small">${esc(x.txt || '')}</span></span></div>`).join('') : '<div class="small muted">아직 없습니다.</div>'}</div>`;
   }
@@ -18696,6 +18762,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     releaseAsk(a) { confirmRelease(a); },
     releaseNow(a) { if (true) { const r = L.releasePlayer(a); if (!r.ok) toast(r.msg); else { toast(`${P(a).ko} 방출 — 위약금 ${f1(r.cost.total)}억`); ui.modal = null; ui.confirm = null; autosave(); } } render(); },
     autoLineup() { L.autoSettings(U(), 'lineup'); autosave(); render(); },
+    retAll(a) { ui.retAll = a === '1'; render(); },
     trophySel(a) { ui.trophy = ui.trophy === a ? '' : a; render(); },
     lpin(a) { if (L.togglePin(a)) { autosave(); render(); } else toast('고정은 9명까지입니다.'); },
     autoPitch() { L.autoSettings(U(), 'rotation'); L.autoSettings(U(), 'bullpen'); autosave(); render(); },
