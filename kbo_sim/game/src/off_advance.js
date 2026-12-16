@@ -7,8 +7,8 @@
   const { proto, KO0, LIM_DEADLINE, news, rngFor } = LG.OFFC;
   /* ---------------- 다음 중요 순간까지 진행 ----------------
      내가 정한 조건 중 하나가 생기면 그날 멈춘다: 새 소식(결정 필요) · 내 1군 선수 부상 · 트레이드 마감 5일 전 · 가을야구 확률 구간 변화 · 시즌 목표(순위) 달성 여부 변화 · 월초 점검(선택). 내 경기 직접 지휘를 켜면 내 경기 직전에도 멈춘다. */
-  proto.stopOpts = function () { return Object.assign({ event: true, injury: true, deadline: true, odds: true, goal: true, month: false }, this.S.stopOpts || {}); };
-  proto.setStop = function (k, v) { if (!['event', 'injury', 'deadline', 'odds', 'goal', 'month'].includes(k)) return false; this.S.stopOpts = Object.assign({}, this.S.stopOpts, { [k]: !!v }); return true; };
+  proto.stopOpts = function () { return Object.assign({ event: true, injury: true, trade: true, deadline: true, odds: true, goal: true, month: false }, this.S.stopOpts || {}); };
+  proto.setStop = function (k, v) { if (!['event', 'injury', 'trade', 'deadline', 'odds', 'goal', 'month'].includes(k)) return false; this.S.stopOpts = Object.assign({}, this.S.stopOpts, { [k]: !!v }); return true; };
   proto._momState = function () { const S = this.S, t = S.userTeam, gs = this.goalStatus(); return { inj: this.players(t).filter(p => this.isInj(p) && p.inj && p.inj.generated).map(p => p.id), rankOk: gs ? gs.rank.ok : null, band: S._band === undefined ? null : S._band, ev: S.events ? S.events.seq : 0 }; };
   /* 중요 경기(직접 지휘 모드에서 멈출 경기): 30일차 이후 상대가 상위 3팀이거나 순위 차이가 2 이내인 순위 경쟁 맞대결 */
   proto._keyGame = function (g) {
@@ -32,6 +32,7 @@
       }
       const now = this._momState(), why = [];
       if (o.event && S.events && S.events.seq > before.ev) { const e = this.eventsOpen()[0]; why.push('새 소식' + (e ? `: ${e.title}` : '')); }
+      else if (o.trade && S.events && S.events.seq > before.ev) { const e = this.eventsOpen().find(x => x.type === 'trade' && +String(x.id).slice(1) > before.ev); if (e) why.push(`트레이드 제안: ${e.title}`); }   /* '새 소식'을 꺼도 트레이드 제안에서는 멈출 수 있다 */
       if (o.injury) { const nw = now.inj.filter(id => !before.inj.includes(id)); if (nw.length) why.push(`부상: ${nw.map(id => S.players[id].ko).join(', ')}`); }
       if (o.deadline && S.day === LIM_DEADLINE - 5) why.push('트레이드 마감 5일 전');
       if (o.month && S.day > 0 && this.dateOf(S.day - 1).getUTCMonth() !== this.dateOf(S.day).getUTCMonth()) why.push(`${this.dateOf(S.day).getUTCMonth() + 1}월 점검`);
@@ -72,7 +73,8 @@
   proto.seasonMarks = function () {
     const S = this.S, len = (S.schedule && S.schedule.length) || 144, out = [], sep = Date.UTC(S.year, 8, 1) / 864e5;
     if (this.allStarBreakDay) out.push({ d: this.allStarBreakDay(), k: 'as', t: '올스타 휴식기' });
-    out.push({ d: LIM_DEADLINE, k: 'dl', t: '트레이드 마감' }); if (this.draftDayIdx) out.push({ d: this.draftDayIdx(), k: 'dr', t: '신인 드래프트' });
+    out.push({ d: LIM_DEADLINE, k: 'dl', t: '트레이드 마감' });
+    { const a15 = Date.UTC(S.year, 7, 15) / 864e5; let k = -1; for (let d = 0; d < len; d++) { if (this.dateOf(d).getTime() / 864e5 <= a15) k = d; else break; } if (k >= 0) out.push({ d: k, k: 'f15', t: '외국인 포스트시즌 출전 등록 마감(8/15)' }); }   /* scout.js postDeadline 과 같은 날짜: 8/15 이후 영입 외국인은 포스트시즌 출전 불가 */ if (this.draftDayIdx) out.push({ d: this.draftDayIdx(), k: 'dr', t: '신인 드래프트' });
     for (let d = 0; d < len; d++) if (this.dateOf(d).getTime() / 864e5 >= sep) { out.push({ d, k: 'sep', t: '9월 확대 엔트리(34명)' }); break; }
     out.push({ d: len - 1, k: 'end', t: '정규시즌 종료' });
     return { len, marks: out.sort((a, b) => a.d - b.d) };

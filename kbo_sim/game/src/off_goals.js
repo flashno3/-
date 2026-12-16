@@ -48,7 +48,10 @@
     const qB = bat.filter(x => x.PA >= 3.1 * games), qP = pit.filter(x => x.outs >= games * 3 * 0.9), by = (arr, f) => arr.slice().sort((a, b) => f(b) - f(a));
     const mvp = bat.map(x => ({ x, v: x.val })).concat(pit.map(x => ({ x, v: x.val }))).sort((a, b) => b.v - a.v);
     const titles = [['타율왕', by(qB, x => x.avg)], ['홈런왕', by(bat, x => x.HR)], ['타점왕', by(bat, x => x.RBI)], ['도루왕', by(bat, x => x.SB)], ['최저 RA9', by(qP, x => -x.ra9)], ['탈삼진왕', by(pit, x => x.K)]].concat(decOk ? [['다승왕', by(pit, x => x.W)], ['세이브왕', by(pit, x => x.SV)], ['홀드왕', by(pit, x => x.HLD)]] : []);
-    const gg = [], used = new Set(), okB = bat.filter(x => x.PA >= 3.1 * games * 0.7), okP = pit.filter(x => x.outs >= games * 3 * 0.9 * 0.7), pk = (arr, pred) => arr.filter(x => pred(x.p) && !used.has(x.p.id)).sort((a, b) => b.val - a.val);
+    /* 골든글러브 후보 자격(KBO 공식, https://koreabaseball.com/Player/Awards/GoldenGlove.aspx): 투수 = 규정이닝 또는 10승·30세이브·30홀드 이상(시즌 중에는 144경기 기준 비율로 환산),
+     *  정규시즌 개인 타이틀 1위는 기준과 무관하게 후보. 야수 720수비이닝·지명타자 297타석(규정타석 2/3)은 포지션별 수비이닝을 집계하지 않아 주 포지션 + 타석으로 근사(⚠: 야수 규정의 70%, 지명타자 2/3) */
+    const g144 = games / 144, tIds = new Set(titles.map(x => x[1][0] && x[1][0].p.id).filter(Boolean)), qPA = 3.1 * games;
+    const gg = [], used = new Set(), okB = bat.filter(x => x.PA >= qPA * (x.p.pos === 'DH' ? 2 / 3 : 0.7) || (games > 0 && tIds.has(x.p.id))), okP = pit.filter(x => x.outs >= games * 3 * 0.9 || (decOk && games > 0 && (x.W >= 10 * g144 || x.SV >= 30 * g144 || x.HLD >= 30 * g144)) || (games > 0 && tIds.has(x.p.id))), pk = (arr, pred) => arr.filter(x => pred(x.p) && !used.has(x.p.id)).sort((a, b) => b.val - a.val);
     const put = (lab, list, cnt) => { for (const x of list.slice(0, cnt)) used.add(x.p.id); gg.push({ lab, list, n: cnt }); };
     put('투수', pk(okP, p => true), 1);
     for (const [lab, pr, cnt] of [['포수', p => p.pos === 'C', 1], ['1루수', p => p.pos === '1B', 1], ['2루수', p => p.pos === '2B', 1], ['3루수', p => p.pos === '3B', 1], ['유격수', p => p.pos === 'SS', 1], ['외야수', p => ['LF', 'CF', 'RF'].includes(p.pos), 3]]) put(lab, pk(okB, pr), cnt);

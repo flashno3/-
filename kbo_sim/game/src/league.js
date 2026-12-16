@@ -168,8 +168,8 @@
     /* 컨디션(분위기)·운영 방침: 내 팀 선수의 경기 능력치에 반영(엔진 입력만 바꾸므로 시뮬레이션 규칙은 그대로).
        mood: 선수 개별(-3~+3, 기한 있음) + 팀 분위기. 1단계 ≈ OVR 0.55 */
     moodOf(p) { const S = this.S, m = p.mood && S.day < p.mood.until ? p.mood.v : 0, tm = S.teamMood && S.day < S.teamMood.until && p.team === S.userTeam ? S.teamMood.v : 0, cb = p.team === S.userTeam && this.capBonus ? this.capBonus() : 0, cl = p.team === S.userTeam && /^post/.test(S.phase) && this.traitOf && this.traitOf(p) === 'clutch' ? 1 : 0, ch = p.team === S.userTeam && this.chemMood ? this.chemMood() : 0; return clamp(m + tm + cb + cl + ch, -4, 4); }   // ch: 라커룸 분위기(62 이상 +1 · 35 이하 −1)
-    policy() { const P = this.S.policy || {}; return { pitch: P.pitch || 'normal', run: P.run || 'normal' }; }
-    setPolicy(k, v) { const ok = { pitch: ['save', 'normal', 'push'], run: ['low', 'normal', 'high'] }; if (!ok[k] || !ok[k].includes(v)) return false; this.S.policy = Object.assign({ pitch: 'normal', run: 'normal' }, this.S.policy, { [k]: v }); this.invalidate(); return true; }
+    policy() { const P = this.S.policy || {}; return { pitch: P.pitch || 'normal', run: P.run || 'normal', rest: P.rest || 'star' }; }
+    setPolicy(k, v) { const ok = { pitch: ['save', 'normal', 'push'], run: ['low', 'normal', 'high'], rest: ['star', 'bal', 'rest'] }; if (!ok[k] || !ok[k].includes(v)) return false; this.S.policy = Object.assign({ pitch: 'normal', run: 'normal' }, this.S.policy, { [k]: v }); this.invalidate(); return true; }
     _modRates(p) {
       const S = this.S; if (p.team !== S.userTeam) return p.unrest && p.unrest.stage === 'slack' ? this._shifted(p, -0.12) : p.p; const m = this.moodOf(p), pol = this.policy(), ds = (this._decShift ? this._decShift(p) : 0) + 0.07 * m; let q = ds ? this._shifted(p, ds) : p.p;   // 컨디션 1단계 = 0.07(43단계에서 0.04 → 0.07, ⚠ 결정 영향력 강화) + 감독 결정 보정(decide.js)
       if (p.type === 'B' && pol.run !== 'normal') q = Object.assign({}, q, { sba: q.sba * (pol.run === 'high' ? 1.5 : 0.6) });
@@ -372,11 +372,11 @@
     hitters(t, activeOnly) { return this.players(t).filter(p => p.type === 'B' && (!activeOnly || p.active)); }
     pitchers(t, activeOnly) { return this.players(t).filter(p => p.type === 'P' && (!activeOnly || p.active)); }
     /* 주어진 타자 풀에서 최적 라인업(포지션 배정+타순). 9자리를 한 번에 최적화(동적계획법) */
-    bestLineup(pool) {
-      const slots = ORDER.concat(['DH']), score = (p, pos) => this.posScore(p, pos);
+    bestLineup(pool, pins) {   /* pins: 반드시 넣을 선수 id(자동 배치 고정, 최대 9명) — 넣을 선수만 정하고 수비 위치·타순은 같은 규칙으로 고른다 */
+      const pin = new Set((pins || []).filter(id => pool.some(p => p.id === id)).slice(0, 9)), slots = ORDER.concat(['DH']), score = (p, pos) => this.posScore(p, pos) + (pin.has(p.id) ? 1e4 : 0);
       let cand = pool.slice();
       if (cand.length > 15) {   // 후보가 많으면 각 포지션 최적 선수는 반드시 포함하고 나머지는 종합 점수순
-        const must = new Set(); for (const q of slots) must.add(cand.slice().sort((a, b) => score(b, q) - score(a, q))[0]);
+        const must = new Set(cand.filter(p => pin.has(p.id))); for (const q of slots) must.add(cand.slice().sort((a, b) => score(b, q) - score(a, q))[0]);
         const rest = cand.filter(p => !must.has(p)).map(p => ({ p, v: Math.max(...slots.map(q => score(p, q))) })).sort((a, b) => b.v - a.v).map(x => x.p);
         cand = [...must, ...rest].slice(0, 15);
       }
@@ -425,7 +425,7 @@
     }
     autoSettings(t, only) {
       const T = this.S.teams[t], set = T.set, H = this.hitters(t, true), P = this.pitchers(t, true);
-      if (!only || only === 'lineup') set.lineup = this.bestLineup(H);
+      if (!only || only === 'lineup') set.lineup = this.bestLineup(H, t === this.S.userTeam ? set.pins : null);
       if (!only || only === 'rotation') {
         const sp = P.filter(p => p.role === 'SP').sort((a, b) => this._runsP(b) - this._runsP(a)); const others = P.filter(p => p.role !== 'SP').sort((a, b) => b.stamina - a.stamina);
         set.rotation = sp.concat(others).slice(0, 5).map(p => p.id); set.rotIdx = 0;
@@ -879,6 +879,7 @@
       const userStaff = new E.StaffState(this.pitchers(t, true).map(p => E.pitById[p.id]), r, E.pitById[prep.sp.id], null, myFat);
       const oa = this._aiStaff(opp, d, E), oppStaff = new E.StaffState(E.staff(opp, 1 + d), r, oa.sp, oa.fat);
       { const pr = S.presets; if (!prep.override && pr && pr.on && oppStaff.sp) { const hd = oppStaff.sp.hand === 'L' ? 'L' : 'R', pl = pr[hd]; if (this._presetOk(pl)) { prep.spec = pl.map(x => ({ ...x })); ul = E.makeLineup(prep.spec); prep.presetUsed = hd === 'L' ? '좌투 상대' : '우투 상대'; } } }   // 상대 선발 손에 맞춘 프리셋 라인업
+      if (!prep.override && this._restPick) { const rs = this._restPick(prep.spec); if (rs.length) { ul = E.makeLineup(prep.spec); prep.rested = rs; } }   /* 휴식 정책(restpol.js): 연속 선발 한도를 넘은 주전은 오늘 쉬고 같은 위치 최적 후보가 나선다(저장 라인업은 그대로) */
       const lineups = {}, staff = {}, penal = {}; lineups[userSide] = ul; lineups[oppSide] = { L: ol[0], assign: ol[1] }; staff[userSide] = userStaff; staff[oppSide] = oppStaff; penal[userSide] = true;
       const ctx = { auto: true, userSide, league: this, prep, g, idx, oppAi: oa };
       const live = new E.LiveGame({ home, away, lineups, staff, rng: r, maxInn: 11, penal, fatigue: true, hook: { [userSide]: (game, ss) => { ss.o += 3; } } });
@@ -1061,7 +1062,7 @@
       const tr = E.tracking().pit, trB = E.tracking().bat || {};   // 이 경기 기록(리캡용)
       for (const p of this.pitchers(t)) { const c = tr[p.id]; if (c && (c.outs > 0 || c.BF > 0)) { if ((p.fat || 0) >= 35) p.fatUse = Math.max(p.fatUse || 0, p.fat); if (c.outs > 0) p.fat = Math.min(100, (p.fat || 0) + 5 + 5 * c.outs); } }   // 1이닝(3아웃) = 20, 3일 연투하면 휴식 필요 · 지친 채(35 이상) 던지면 부상 위험 기록(fatUse)
       if (ctx.oppAi) { const o = ctx.oppAi, used = live.staff[ctx.userSide === 'home' ? 'away' : 'home'].sp; if (used && (!o.sp || used.id !== o.sp.id)) { o.sp = used; o.ri = null; } this._aiAfter(o, d, tr); }   // 상대 선발·구원도 같은 규칙으로
-      for (const x of ctx.prep.spec) { const q = S.players[x.id]; if (q) this.learnPosition(q, x.pos); }
+      for (const x of ctx.prep.spec) { const q = S.players[x.id]; if (q) this.learnPosition(q, x.pos); } if (this._restAfter) this._restAfter(ctx.prep.spec);
       const sp = ctx.prep.sp; sp.lastStart = d; const set = S.teams[t].set; set.rotIdx = (ctx.prep.rotIdx + 1) % set.rotation.length;
       this.mergeTracking();
       this.commit(live.home, live.away, rh, ra, { user: true, inns: live.inns, spH: live.staff.home.sp.name, spA: live.staff.away.sp.name, subs: { home: live.subs.home.length, away: live.subs.away.length } });
