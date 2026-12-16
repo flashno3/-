@@ -406,10 +406,12 @@
         /* 개막 전(2027 시작 FA 기간) 마감 때 새로 계약한 외국인은 1군 명단에 넣고 1군을 다시 짠다(외국인은 1군 등록이 기본 — 오프시즌에는 새 시즌 준비 때 재편) */
         const nf = this.foreignOf(t).filter(p => !f0.has(p.id)); if (nf.length && S.phase !== 'offseason') { for (const p of nf) p.reg1 = true; const rp = this.startPool(t); this.autoActive(t, rp.length >= ACTIVE_MAX ? rp : null); this.assignUsage(t); } }
       // 연봉 하한(2027~) 미달이면 하한을 넘길 때까지 FA를 영입한다(미달 시 기금 납부를 피하려고)
-      { const fl = this.cbtFloor(); if (fl !== null) for (let k = 0; k < 6 && this.cbtPay(t) < fl * 1.03 && S.teams[t].ids.length < ROSTER_MAX; k++) {
+      /* 기준은 다음 정산 시즌: 오프시즌 마감이면 다음 해 하한(매년 +5%)·다음 해 신인 제외 합계로 본다(올해 하한으로 맞추면 새 시즌에 다시 미달이던 문제) */
+      { const nx = S.phase === 'offseason', fl = this.cbtFloor(S.year + (nx ? 1 : 0)), pay = () => this.cbtPay(t, nx); if (fl !== null) for (let k = 0; k < 6 && pay() < fl * 1.03 && S.teams[t].ids.length < ROSTER_MAX; k++) {
         let dl = null; const p = this.faList().filter(x => !x.foreign && !(x.faInfo && x.faInfo.grade && x.faInfo.from !== t && this._faCount(t) >= this.faExtLimit())).sort((a, b) => this.war(b) - this.war(a)).find(x => { dl = this._aiDeal(t, x); return !!dl; }); if (!p) break;
         this._doSign(t, p, dl.years, dl.salary, dl.bonus);   // 연봉 하한 미달 팀의 보강 영입(계약금 포함)
-      } }
+      }
+      if (fl !== null && pay() < fl * 1.03) this._aiFloorRaise(t, fl * 1.03, nx); }
       // 핵심 포지션(포수·유격수·중견수·2루수·3루수)에 주포지션 선수가 2명 미만이면 보강
       for (const pos of ['C', 'SS', 'CF', '2B', '3B']) {
         while (this.hitters(t).filter(x => x.pos === pos).length < 2) {
@@ -535,6 +537,19 @@
     this.invalidate(); return k;
   };
   /* FA 마감(개막 전): 입찰 중인 계약을 확정하고 AI가 남은 FA·로스터를 정리한다 */
+  /* 연봉 하한 보강 영입으로도 모자라면(값싼 FA는 상위 40명 합계를 거의 못 올린다) 자기 선수 연봉을 같은 비율로 올려 하한을 맞춘다 — 기금(미달분 30~100%)을 내느니 선수에게 쓴다는 가정(⚠ 게임 설정).
+   *  대상: 상위 40명 중 FA 다년계약 환산(contract.cbt)이 없는 국내 선수, 예외 선수(래리 버드) 제외. 인상분은 S.cbt.raise 에 기록 */
+  proto._aiFloorRaise = function (t, target, nx) {
+    const S = this.S, y = S.year + (nx ? 1 : 0), K = (S.calib && S.calib.cbtK) || 1; let tot = 0;
+    for (let it = 0; it < 4; it++) {
+      const gap = target - this.cbtPay(t, nx); if (gap <= 0.005) break; const exc = this.cbtExc ? this.cbtExc(t) : null;
+      const top = this.players(t).filter(p => p.rookie !== y && !p.foreign).sort((a, b) => this.cbtVal(b) - this.cbtVal(a)).slice(0, 40), adj = top.filter(p => p.contract && p.contract.cbt === undefined && (!exc || p.id !== exc.id));
+      const sum = adj.reduce((a, p) => a + p.contract.salary, 0); if (sum <= 0) break; const fct = 1 + gap / (K * sum) + 0.002;
+      for (const p of adj) { const v = Math.ceil(p.contract.salary * fct * 100) / 100; tot += v - p.contract.salary; p.contract.salary = v; }
+    }
+    if (tot > 0) { S.cbt = S.cbt || { over: {}, under: {}, drop: {}, fees: {}, log: [] }; const R = S.cbt.raise = S.cbt.raise || {}; (R[y] = R[y] || {})[t] = Math.round(((R[y][t] || 0) + tot) * 100) / 100; }
+    return tot;
+  };
   proto.closeFA = function () {
     const S = this.S, m = S.faMkt;
     if (m && !m.closed) { this._resolveBids(m.day, true); this.finishFA(); for (const t of TEAMS) if (t !== S.userTeam && S.phase !== 'offseason' && this.players(t).filter(p => p.active).length !== ACTIVE_MAX) this.ensureActive(t); m.closed = true; for (const id in m.pend) delete m.pend[id]; this.invalidate(); }
