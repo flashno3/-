@@ -4,6 +4,7 @@
 })(typeof self !== 'undefined' ? self : this, function (LG, Engine) {
   'use strict';
   /* [오프시즌 분할] FA 제도·보상·시장·협상 — 원본 offseason.js 순서 그대로. 공용 심볼은 off_common.js(LG.OFFC). */
+  const { TIERS } = LG.OFFC;
   const { proto, TEAMS, clamp, rngFor, slotPrior, undebLR, gauss, FOREIGN_NEW, FOREIGN_RAISE, ACTIVE_MAX, ROSTER_MIN, news, KO0, FA_REG_DAYS, EXT_LIMIT, ROSTER_MAX, LIM_DEADLINE, FA_END, BONUS_SHARE } = LG.OFFC;
   /* ---------- FA ---------- */
 
@@ -45,8 +46,28 @@
     this._rk = { key, n: Object.keys(S.players).length, team, league }; return this._rk;
   };
   /* 새 게임: 자격 연수·연봉 이력·외국인 슬롯 초기화(데이터가 없는 부분은 나이로 추정) */
+  /* 시작 정점 상한(2026-12-16): 사전분포 × 현재 OVR 로 뽑은 실제 젊은 선수(18~25세) 정점은 같은 나이 상위 20명 평균 52.6~58.0 으로,
+   * 지금 전성기(26~30세) 실제 OVR 상위 20명 42.8~48.8 보다 약 10 높아 이 세대가 전성기에 닿으면 나이당 OVR 50+ 가 실제의 3.6배가 되고(리그 수준 맞춤 끔),
+   * 그 초과분을 리그 수준 맞춤이 모든 선수에게서 깎아 스타가 사라졌다. → 같은 나이·투타의 i번째 정점을 '전성기 5개 나이를 합친 OVR 순위의 5i번째'로 상한
+   * (1위 = 다섯 나이 중 최고 선수, 2위 = 합친 순위 6번째 …: 평균으로 묶으면 세대 최상위 편차가 사라져 문동주급 정점까지 눌림). 내리기만 하고 현재 OVR·평가 하한 아래로는 내리지 않음. 순위는 같은 나이 국내 선수 전체(정점 없으면 OVR) 기준. ⚠ 세대 간 재능 분포가 같다는 가정 */
+  proto._peakCapInit = function (list) {
+    const S = this.S; if (!list || !list.length) return 0; const ids = new Set(list.map(p => p.id)); let n = 0;
+    const D = Object.values(S.players).filter(p => (p.team in S.teams || p.team === 'MIL') && !p.foreign), val = p => p.peak !== undefined ? p.peak : this.ovr(p);
+    for (const t of ['B', 'P']) {
+      const ls = []; for (let a = 26; a <= 30; a++) ls.push(D.filter(p => p.type === t && p.age === a).map(p => this.ovr(p)).sort((x, y) => y - x));
+      const pool = [].concat(...ls).sort((x, y) => y - x), na = ls.filter(l => l.length).length, cap = []; for (let i = 0; na && na * i < pool.length; i++) cap.push(pool[na * i]);   // i번째 상한 = 다섯 나이를 합친 순위에서 (나이 수 × i)번째 — 세대마다 최상위가 다른 폭(최고 세대 수준)은 남긴다
+      if (!cap.length) continue;
+      for (let a = 18; a <= 25; a++) D.filter(p => p.type === t && p.age === a).sort((x, y) => val(y) - val(x)).forEach((p, i) => {
+        if (!ids.has(p.id)) return; const fl = p.eval && p.eval.floor ? TIERS[{ A: 0, B: 1, C: 2, D: 3, E: 4 }[p.eval.floor]] : null, lo = Math.max(this.ovr(p), fl ? fl[2] : 0);   // 보도·스카우트 평가 하한 등급 아래로는 내리지 않음
+        const ov = this.ovr(p), np = Math.round(Math.max(lo, Math.min(p.peak, cap[Math.min(i, cap.length - 1)])) * 10) / 10, d = np - p.peak; if (d >= 0) return;
+        p.peak = np; if (p.scout) p.scout.ceil = clamp(Math.round((p.scout.ceil + d) * 10) / 10, 25, 85); p.pot = clamp((np - ov) / 30, 0, 1.4); n++;
+      });
+    }
+    S.pkCap = n; return n;
+  };
   proto._initFARules = function () {
     const S = this.S; if (this._histInit) this._histInit();   // 성적 이력(2018~2026) → 시즌 OVR 환산·나이 곡선
+    const pkInit = [];   // 이번에 정점을 새로 매긴 실제 젊은 선수(전성기 분포 상한 대상)
     for (const p of Object.values(S.players)) {
       if (p.fa) continue;
       const age26 = p.age - 1, played = (p.PA || 0) + (p.IP || 0) * 1.5;
@@ -75,10 +96,11 @@
         const ulr = p.eval ? null : undebLR(p, dh); if (ulr) for (let i = 0; i < pri.length; i++) pri[i] *= ulr[i];   // 그 나이까지 1군 미데뷔면 실제 미데뷔 선수들의 최종 등급 분포로 보정(보도·스카우트 평가가 있으면 그쪽 우선)
         const pk0 = this._posteriorPeak(rr, ov, p.age, pri, smp), pk = clamp(Math.max(Math.min(pk0, ov), pk0 + (this.histPeakAdj ? this.histPeakAdj(p) : 0)), 25, 85);   // + 연도별 성적 추세(보통 선수보다 빨리 크면 ↑). 내리는 보정은 현재 OVR 아래로 가지 않음
         if (p.eval) { if (p.eval.role === 'SP') p.role = 'SP'; if (p.eval.plan) p.dev = { plan: p.eval.plan, auto: false }; }
-        p.peak = pk; p.scout = { o: ov, ceil: clamp(pk + gauss(rr, 0, 3 + 9 * Math.exp(-ss / 2)), 25, 85) }; p.pot = clamp((pk - ov) / 30, 0, 1.4);   // 프로 경험이 길수록 스카우트 평가 오차가 줄어든다
+        pkInit.push(p); p.peak = pk; p.scout = { o: ov, ceil: clamp(pk + gauss(rr, 0, 3 + 9 * Math.exp(-ss / 2)), 25, 85) }; p.pot = clamp((pk - ov) / 30, 0, 1.4);   // 프로 경험이 길수록 스카우트 평가 오차가 줄어든다
       }
       if (p.foreign) p.contract.years = 1;
     }
+    this._peakCapInit(pkInit);
     if (this._initReserve27) this._initReserve27();   // 보류선수 명단 제외 → 자유계약(외국인 이동 전에)
     this._initForeign();
   };
@@ -518,7 +540,7 @@
     if (m && !m.closed) { this._resolveBids(m.day, true); this.finishFA(); for (const t of TEAMS) if (t !== S.userTeam && S.phase !== 'offseason' && this.players(t).filter(p => p.active).length !== ACTIVE_MAX) this.ensureActive(t); m.closed = true; for (const id in m.pend) delete m.pend[id]; this.invalidate(); }
     else if (!m) this.finishFA();
     if (S.phase !== 'offseason') S.faMkt = null;
-    if (S.phase !== 'offseason' && S.calib && !S.calib.baseFix) { S.calib.base = this.talentLevel(); S.calib.baseFix = S.year; }   // 시작 FA 종료 = AI 구단이 빈 외국인 자리를 채운 뒤: 리그 기준선을 이때 다시 잡는다(생성 시 기준선엔 미계약 외국인 자리가 비어 있어 첫 시즌 정규화가 전원을 과하게 깎았음)
+    if (S.phase !== 'offseason' && S.calib && !S.calib.baseFix) { S.calib.base = this.talentLevel(); S.calib.baseSd = this.talentSpread(); S.calib.baseFix = S.year; }   // 시작 FA 종료 = AI 구단이 빈 외국인 자리를 채운 뒤: 리그 기준선을 이때 다시 잡는다(생성 시 기준선엔 미계약 외국인 자리가 비어 있어 첫 시즌 정규화가 전원을 과하게 깎았음)
     this._excAtFAEnd();
   };
 

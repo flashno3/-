@@ -64,7 +64,8 @@ const nofa=L.faList().find(p=>!p.foreign&&!(p.faInfo&&p.faInfo.grade));if(nofa){
  console.log('AI 계약금 계약',signed.map(p=>p.ko+'('+p.contract.years+'년 '+p.contract.total+'억)').join(', '));}
 // 7) 잠재력: 절대 정점 기준 등급, 문동주 등 주요 1차 지명 선수의 정점이 현재 OVR 이상, 시드와 무관하게 E가 되지 않음
 {const res=[];for(const seed of [1,2,3,4,5,6,7,8,9,10,11,12]){const Lx=League.create(base,'Lions',seed),p=Object.values(Lx.S.players).find(q=>q.ko==='문동주');res.push(Lx.potLetter(p));ok(p.peak>=Lx.ovr(p),'정점 ≥ 현재 OVR');}
- ok(res.every(x=>x==='A'||x==='B'||x==='C')&&res.filter(x=>x!=='C').length>=8,'문동주 잠재력 '+res.join(''));
+ /* B 이상 4/12 이상: 시작 정점 상한(전성기 분포, 2026-12-16) 뒤 같은 나이 투수 순위에 따라 상한 53~67 — 예전 8/12 는 부풀려진 정점 기준 */
+ ok(res.every(x=>x==='A'||x==='B'||x==='C')&&res.filter(x=>x!=='C').length>=4,'문동주 잠재력 '+res.join(''));
  const kdy=Object.values(S.players).find(q=>q.ko==='김도영');ok(L.potLetter(kdy)==='A','김도영(OVR 79) 잠재력 A');
  const young=Object.values(S.players).filter(p=>p.age<=25&&p.peak!==undefined&&p.team!=='DRAFT'&&!p.draft);ok(young.length>200&&young.every(p=>p.peak>=L.ovr(p)-0.01&&p.scout&&p.scout.ceil>=25),'젊은 선수 정점 ≥ OVR '+young.length);
  const rk=Object.values(S.players).filter(p=>p.draft&&p.draft.round===1&&p.peak!==undefined);const reg=rk.filter(p=>p.peak>=57).length/rk.length;ok(rk.length>=8&&reg<=0.6,'2027 1라운드 신인 주전급 이상 비율 '+reg.toFixed(2));}

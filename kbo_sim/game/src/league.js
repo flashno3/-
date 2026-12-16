@@ -191,7 +191,32 @@
       const g = p => (p.grw && p.grw.y === S.year - 1 && !p.retired && p.team !== 'RET' ? p.grw.g : 0), cur0 = this.talentLevel(), t1 = this.talentLevel(p => -g(p)), lam = {};
       for (const k of ['B', 'P']) { const ex = cur0[k] - base[k], room = cur0[k] - t1[k]; lam[k] = ex > 0 && room > 1e-9 ? clamp(ex / room, 0, 1) : 0; }
       if (lam.B || lam.P) for (const id in S.players) { const p = S.players[id], v = g(p) * (p.type === 'B' ? lam.B : lam.P); if (v > 0) p.p = this._shifted(p, -v); }
-      const u = this._normalizeUniform(); return { B: u.B, P: u.P, trim: { B: Math.round(lam.B * 1000) / 1000, P: Math.round(lam.P * 1000) / 1000 } };
+      const k = this._normalizeSpread(), u = this._normalizeUniform(); return { B: u.B, P: u.P, trim: { B: Math.round(lam.B * 1000) / 1000, P: Math.round(lam.P * 1000) / 1000 }, spread: k };
+    }
+    /* 주전(구단별 최적 라인업 9명 · 선발 5 + 구원 8)의 득점 가치 평균·표준편차 — talentLevel 과 같은 선수 선택 */
+    _starterRuns() {
+      const B = [], P = [];
+      for (const t of TEAMS) {
+        for (const x of this.bestLineup(this.hitters(t))) B.push(this._runsBS(this.S.players[x.id], 0));
+        const ps = this.pitchers(t).slice().sort((a, b) => this._runsPS(b, 0) - this._runsPS(a, 0)), sp = ps.filter(p => p.role === 'SP' || p.stamina >= 52).slice(0, 5), si = new Set(sp.map(p => p.id));
+        sp.forEach(p => P.push(this._runsPS(p, 0))); ps.filter(p => !si.has(p.id)).slice(0, 8).forEach(p => P.push(this._runsPS(p, 0)));
+      }
+      const st = a => { const m = a.reduce((x, y) => x + y, 0) / a.length; return { m, sd: Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length) }; };
+      return { B: st(B), P: st(P) };
+    }
+    talentSpread() { const r = this._starterRuns(); return { B: r.B.sd, P: r.P.sd }; }
+    /* 능력 폭 유지(2026-12-16): 평균만 맞추면 해마다 주전 사이 격차가 줄어 OVR 65+ 가 사라진다 → 주전 득점 가치의 표준편차를 시작 값(2024~26 실제 성적 기반 명단)으로
+     * 되돌린다. 평균(주전 평균) 기준 편차를 k배(한 해 1/1.12~1.12) — 잘하는 선수는 더 잘하게, 못하는 선수는 더 못하게 같은 비율. ⚠ 리그 능력 폭이 해마다 비슷하다는 가정 */
+    _normalizeSpread() {
+      const S = this.S, C = S.calib; if (!C.base) return null;
+      if (!C.baseSd) { C.baseSd = this.talentSpread(); return null; }   // 예전 저장 파일: 지금 폭을 기준으로 삼는다
+      const now = this._starterRuns(), out = {};
+      for (const t of ['B', 'P']) {
+        const k = now[t].sd > 1e-9 ? clamp(C.baseSd[t] / now[t].sd, 1 / 1.12, 1.12) : 1; out[t] = Math.round(k * 1000) / 1000; if (Math.abs(k - 1) < 0.005) continue;
+        const m = now[t].m, f = t === 'B' ? (p, x) => this._runsBS(p, x) : (p, x) => this._runsPS(p, x);
+        for (const id in S.players) { const p = S.players[id]; if (p.type !== t || p.retired || p.team === 'RET') continue; const r0 = f(p, 0), d = (f(p, 0.2) - r0) / 0.2; if (!(d > 1e-6)) continue; const s = (k - 1) * (r0 - m) / d; if (Math.abs(s) > 1e-4) p.p = this._shifted(p, clamp(s, -1.5, 1.5)); }
+      }
+      this.invalidate(); return out;
     }
     _normalizeUniform() {
       const S = this.S, base = S.calib.base; if (!base) return { B: 0, P: 0 };
