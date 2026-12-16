@@ -1111,6 +1111,17 @@ def load_alltime():
         assert [x[2] for x in c['list']]==sorted([x[2] for x in c['list']],reverse=True), k
     return out
 ALLTIME=load_alltime()
+# 영구결번 선수 KBO 정규시즌 통산(공식 기록실): game/data/kbo_retired_numbers_2026.csv — game/tools/alltime/retired_export.py
+def load_retired():
+    import csv
+    fp=D+'game/data/kbo_retired_numbers_2026.csv'
+    if not os.path.exists(fp): return {}
+    out={}
+    for r in csv.DictReader(l for l in open(fp,encoding='utf-8') if not l.startswith('#')):
+        k=r['kind']; keep=['AVG','H','HR','RBI','SB'] if k=='B' else ['ERA','W','L','SV','HLD','IP','SO']
+        out.setdefault(r['team'],{})[r['no']]=dict(name=r['name'],kind=k,first=int(r['first']),last=int(r['last']),club=int(r['clubSeasons']),G=int(r['G']),url=r['url'],**{x:r[x] for x in keep})
+    return out
+RETCAREER=load_retired()
 RENAMED={('Giants','나종덕','67539'):('나균안','Gyun-an Na 나균안')}
 for p in players:
     k=(p['team'],p['ko'],p.get('kid'))
@@ -1140,7 +1151,7 @@ def load_stadium():   # 구장 소유·사용권·분담·대관 수익권·일�
     assert len(out)==10
     return out
 STADIUM26=load_stadium()
-out={'stadium2026':STADIUM26,'alltime':ALLTIME,'awards':AWARDS,'schoolHome':SCHOOLHOME,'coaches':COACHES,'finance':FINANCE,'faclass2027':FACLASS,'facomp2027':FACOMP,'foreign2027':FOREIGN27,'draft2027':DRAFT,'teams':TEAMS,'players':players,'league_bat':R['league_bat'],'team_def':R['team_def'],'pf':PK['pf_by_team'],
+out={'stadium2026':STADIUM26,'alltime':ALLTIME,'retCareer':RETCAREER,'awards':AWARDS,'schoolHome':SCHOOLHOME,'coaches':COACHES,'finance':FINANCE,'faclass2027':FACLASS,'facomp2027':FACOMP,'foreign2027':FOREIGN27,'draft2027':DRAFT,'teams':TEAMS,'players':players,'league_bat':R['league_bat'],'team_def':R['team_def'],'pf':PK['pf_by_team'],
  'fielding':{'lg':F['lg'],'team_avg_range':F['team_avg_range']},
  'scale':{'B':scale(regB,['k','bb','hr','babip','xbh','sba'],lambda r:r['PA']),'P':scale(regP,['k','bb','hr','babip'],lambda r:r['TBF'])}}
 os.makedirs(D+'game/src',exist_ok=True)

@@ -1472,3 +1472,4 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 .tjer span { font-size: 11px; }
 .tjer.game { border-color: var(--gold); } .tjer.game b { color: var(--gold); }
 .tplaque { margin-top: 10px; background: var(--gold-soft); border: 1px solid var(--gold); border-radius: 8px; padding: 8px 10px; }
+.tjer i { font-style: normal; font-size: 10px; color: var(--muted); }

@@ -22,6 +22,16 @@
     Lions: { founded: 1982, city: '대구', lineage: [[1982, '삼성 라이온즈']], note: '1982년 원년 구단. 구단명이 바뀐 적 없다.', titles: [1985, 2002, 2005, 2006, 2011, 2012, 2013, 2014, 2026], yv: false, runner: [1982], ret: [[22, '이만수', null], [10, '양준혁', 2010], [36, '이승엽', 2017], [21, '오승환', 2025]], retNote: '오승환 21번은 구단 4번째·투수 첫 영구결번.', src: '매일신문·뉴시스(오승환)·보도(2026 통산 9번째 우승)' }
   };
   LG.CLUBS = CLUBS;
+  /* 영구결번 선수 KBO 정규시즌 통산(공식 기록실, gamedata.retCareer ← game/data/kbo_retired_numbers_2026.csv). KBO 밖 기록은 넣지 않는다 */
+  let RC = null; try { if (typeof KBO_BASE !== 'undefined' && KBO_BASE.retCareer) RC = KBO_BASE.retCareer; } catch (e) { /* 브라우저 전역 없음 */ }
+  if (!RC && typeof require === 'function') try { RC = require('./gamedata.json').retCareer || null; } catch (e) { /* 데이터 없음 */ }
+  proto.retCareer = function (t, no) { const c = RC && RC[t]; return c ? c[String(no)] || null : null; };
+  proto.retCareerLine = function (t, no) {
+    const r = this.retCareer(t, no); if (!r) return null; const n = v => Number(v).toLocaleString('ko-KR');
+    const stat = r.kind === 'B' ? `${n(r.G)}경기 타율 ${String(r.AVG).replace(/^0/, '')} · ${n(r.H)}안타 · ${n(r.HR)}홈런 · ${n(r.RBI)}타점 · ${n(r.SB)}도루`
+      : `${n(r.G)}경기 ${r.W}승 ${r.L}패 ${r.SV}세이브${+r.HLD ? ' ' + r.HLD + '홀드' : ''} · 평균자책점 ${r.ERA} · ${r.IP}이닝 · ${n(r.SO)}탈삼진`;
+    return { stat, span: `KBO ${r.first}~${r.last}${r.club ? ` · 이 구단 ${r.club}시즌` : ''}`, url: r.url, kind: r.kind };
+  };
   const sumTitles = (L, t) => { const c = CLUBS[t]; return { real: c ? c.titles.slice() : [], game: (L.S.history || []).filter(h => h.champion === t).map(h => h.year) }; };
   proto.clubTitleYears = function (t) { const x = sumTitles(this, t); return x.real.concat(x.game.filter(y => !x.real.includes(y))).sort((a, b) => a - b); };
   proto.clubProfile = function (t) {
