@@ -6562,8 +6562,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       watch: {
         act: 2, title: '카운트다운', run(L, a) {
           const p = P(L, a.pid), v = L.careerTotal(p, a.mem.c), n = a.mem.tries = (a.mem.tries || 0) + 1;
-          if (v >= a.mem.goal) { if (a.mem.event) tmood(L, 1, 14); adj(p, 2); addLoy(L, p, 'milestone', 2, '대기록을 함께 축하한 기억'); return fin(L, a, 'milestone', 'ok', `${p.ko}이(가) 통산 ${a.mem.lab} ${a.mem.goal}을(를) 달성했습니다(현재 ${v}).${a.mem.event ? ' 기념 행사로 선수단 분위기가 올랐습니다(팀 컨디션 +1, 14일).' : ''} 충성도 +2.`, { goal: a.mem.goal, lab: a.mem.lab, done: true }); }
-          if (n >= 4 || L.isInj(p)) { if (a.g.press >= 55) mood(L, p, -1, 14); return fin(L, a, 'milestone', 'mixed', `${p.ko}의 통산 ${a.mem.lab} ${a.mem.goal}은(는) 아직입니다(현재 ${v}, ${a.mem.goal - v} 남음). 기록은 다음 기회로.${a.g.press >= 55 ? ' 부담이 쌓여 컨디션 −1(14일).' : ''}`, { goal: a.mem.goal, lab: a.mem.lab, done: false }); }
+          if (v >= a.mem.goal) { if (a.mem.event) tmood(L, 1, 14); adj(p, 2); addLoy(L, p, 'milestone', 2, '대기록을 함께 축하한 기억'); return fin(L, a, 'milestone', 'ok', `${p.ko}이(가) 통산 ${a.mem.lab} ${a.mem.goal}을(를) 달성했습니다(현재 ${v}).${a.mem.event ? ' 기념 행사로 선수단 분위기가 올랐습니다(팀 컨디션 +1, 14일).' : ''} 충성도 +2.`, { goal: a.mem.goal, lab: a.mem.lab, c: a.mem.c, done: true }); }
+          if (n >= 4 || L.isInj(p)) { if (a.g.press >= 55) mood(L, p, -1, 14); return fin(L, a, 'milestone', 'mixed', `${p.ko}의 통산 ${a.mem.lab} ${a.mem.goal}은(는) 아직입니다(현재 ${v}, ${a.mem.goal - v} 남음). 기록은 다음 기회로.${a.g.press >= 55 ? ' 부담이 쌓여 컨디션 −1(14일).' : ''}`, { goal: a.mem.goal, lab: a.mem.lab, c: a.mem.c, done: false }); }
           return { g: { press: 5 }, next: 'watch', wait: 6, msg: `${p.ko}, 통산 ${a.mem.lab} ${a.mem.goal}까지 ${a.mem.goal - v} 남았습니다.` };
         }
       }
@@ -8120,7 +8120,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   };
 });
 
-/* 리그 뉴스(47단계): 리그 전체의 주요 사건을 분류·제목·본문이 있는 기사로 쌓는다(S.lgnews, 최근 400건).
+/* 리그 뉴스(47단계): 리그 전체의 주요 사건을 분류·제목·본문이 있는 기사로 쌓는다(S.lgnews, 최근 480건).
  *  매일: 선두 변화 · 연승·연패(5·8·10) · 기록 달성(홈런 20·30·40, 안타 150·200, 타점 100, 도루 30·50, 탈삼진 150·200) · 주전급 장기 부상 · 7일마다 파워랭킹 · 28일마다 수상 레이스.
  *  사건 훅: 구단 간 트레이드 · FA 계약 · 감독 교체 · 가을야구 확정·탈락 · 포스트시즌 시리즈·우승 · 국제대회. 기사 문장은 게임 기록으로 만든 가상 기사. */
 (function (root, factory) {
@@ -8134,7 +8134,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   proto.lgNews = function (cat, head, body, o) {
     const S = this.S, o2 = o || {}, L = S.lgnews = S.lgnews || [], last = L[0]; if (last && last.head === head && last.y === S.year) return last;
     const it = { id: (S.lgnewsSeq = (S.lgnewsSeq || 0) + 1), y: S.year, d: S.day, ph: S.phase, cat, head, body: body || '', teams: o2.teams || [], pid: o2.pid || null, imp: o2.imp || 1 };
-    L.unshift(it); if (L.length > 400) L.length = 400; return it;   /* 경기 기사(하루 약 2건)가 늘어 300 → 400 */
+    L.unshift(it); if (L.length > 480) L.length = 480; return it;   /* 경기 기사(하루 약 2건)가 늘어 300 → 400, 리그 연재(시즌 30~45건)가 더해져 → 480 */
   };
   proto.lgNewsList = function (f) { const S = this.S, me = S.userTeam; return (S.lgnews || []).filter(x => (!f || !f.cat || x.cat === f.cat) && (!f || !f.mine || x.teams.includes(me))); };
   const statB = (S, id) => S.stats.bat[id] || {}, hits = b => (b['1B'] || 0) + (b['2B'] || 0) + (b['3B'] || 0) + (b.HR || 0);
@@ -14687,6 +14687,198 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   { const o = proto.startNewSeason; proto.startNewSeason = function () { const r = o.apply(this, arguments); this._evMemPrune(); return r; }; }
 });
 
+/* 장기 기억(스토리 재검토 D): 지난 시즌의 선택이 몇 시즌 뒤의 장면을 바꾼다. 모든 문장은 기록(arcMem·arcLoy·evMem)에 있는 사실만 쓴다.
+ *  - 후일담 확장: 「그때의 일」(echo)이 새 이야기 6종(대기록·신인왕·2차 드래프트·주장·프랜차이즈·옛 동료 코치)의 결말을 다음 시즌에 이어 받는다. 결말·선택에 따라 장면과 선택지가 다르다.
+ *  - 작별 인사: 오프시즌에 팀을 떠난 선수(FA·트레이드·방출·2차 드래프트, 은퇴 제외)가 기억에 남은 일을 한 줄 남긴다(가장 큰 기억 1건 + 외면 횟수 같은 기록).
+ *  - 재회: 떠난 선수가 다른 팀 유니폼을 입고 처음 우리와 맞붙는 날(시즌마다 1회) 소식으로 알린다.
+ *  - 은퇴 소감: 은퇴식 카드에 우리 팀에서 겪은 이야기(제목·연도)와 기억을 붙인다. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) factory(require('./league.js'));
+  else factory(root.KBOLeague);
+})(typeof self !== 'undefined' ? self : this, function (LG) {
+  'use strict';
+  const { proto, rngFor, clamp, news, KO0, TRAITS } = LG.OFFC;
+  const P = (L, id) => L.S.players[id];
+  const mood = (L, p, v, days) => { if (p) { p.mood = { v, until: L.S.day + days }; L.invalidate(); } };
+  const addLoy = (L, p, key, v, text) => { if (!p) return; p.arcLoy = (p.arcLoy || []).filter(x => !(x.k === key && x.y === L.S.year && x.t === text)); p.arcLoy.push({ k: key, v, t: text, y: L.S.year }); };
+  const voice = (L, p, m) => m[L.traitOf(p)] || m.def;
+  const NEW = ['milestone', 'rookie', 'd2', 'captain', 'franchise', 'mentor'];
+  const TITLE = { ace: '에이스의 팔꿈치', battery: '배터리의 갈등', rising: '떠오르는 유망주', vet: '베테랑의 마지막 시즌', contract: '계약의 계절', prospect: '유망주의 성장통', foreign: '외국인 선수', milestone: '대기록 카운트다운', rookie: '신인왕 레이스', homecoming: '친정팀 맞대결', d2: '2차 드래프트 이적생의 재기', captain: '주장 선임', franchise: '프랜차이즈 스타의 고민', mentor: '옛 동료가 코치로' };
+  proto.memTerms = function () { return { keys: NEW.slice(), titles: Object.assign({}, TITLE) }; };
+
+  /* ---------- 1) 후일담 확장 ---------- */
+  const D = proto._arcDefs(), E = D.echo, oCan = E.can, oStart = E.start;
+  const pickNew = (L, p) => { const S = L.S, m = p.arcMem || {}; for (const key of NEW) { const e = m[key]; if (!e || e.echoed || e.y >= S.year) continue;
+      if (key === 'milestone' && (e.done || !e.c || L.careerTotal(p, e.c) >= e.goal)) { e.echoed = true; continue; } if (key === 'captain' && S.captain !== p.id) { e.echoed = true; continue; }
+      if (key === 'mentor' && !(L.S.coach && L.coachesOf(S.userTeam).some(c => c && c.id === e.coach))) { e.echoed = true; continue; }
+      return key; } return null; };
+  E.can = function (L) { const c = oCan.call(this, L); if (c) return c; const A = L.arcs();
+    for (const p of L.players(L.S.userTeam)) { if (A.list.some(x => x.kind === 'echo' && x.status === 'active' && x.pid === p.id)) continue; const key = pickNew(L, p); if (key) return { pid: p.id, key }; } return null; };
+  E.start = function (L, a, ctx) { if (!NEW.includes(ctx.key)) return oStart.call(this, L, a, ctx); a.mem.key = ctx.key; L._arcGo(a, 'echo2', 0); a.wait = L.S.day; };
+  const scene = (L, p, key, m) => {
+    const yr = L.S.year - m.y, ago = yr === 1 ? '작년' : `${yr}년 전`;
+    if (key === 'milestone') return { v: 'again', title: '다시 대기록 앞에서', text: `${ago} 통산 ${m.lab} ${m.goal}을(를) 눈앞에서 놓친 ${p.ko}이(가) 새 시즌을 맞았습니다(현재 ${L.careerTotal(p, m.c)}, ${m.goal - L.careerTotal(p, m.c)} 남음). ${voice(L, p, { clutch: '"올해는 꼭 채우겠습니다."', shy: '"…그때 생각이 자꾸 납니다."', def: '"올해는 마음 편히 하겠습니다."' })}`, choices: [{ k: 'calm', label: '기록 얘기는 꺼내지 않는다', hint: '컨디션 +1(30일)' }, { k: 'goal', label: '올해 목표로 함께 못 박는다', hint: '컨디션 +2(20일) 뒤 부담 — 충성도 +1' }], def: 'calm' };
+    if (key === 'rookie') return m.lead ? { v: 'soph', title: '2년차 징크스', text: `${ago} 신인왕 레이스 선두를 달렸던 ${p.ko}. 올해는 상대 분석이 끝났다는 말이 나옵니다.`, choices: [{ k: 'shield', label: '기대치를 낮춰 준다', hint: '컨디션 +1(40일)' }, { k: 'push', label: '더 큰 역할을 맡긴다', hint: '컨디션 +2(20일) · 충성도 +2' }], def: 'shield' }
+      : { v: 'chip', title: '못다 한 레이스', text: `${ago} 신인왕 레이스에서 밀렸던 ${p.ko}이(가) 이를 악물었습니다.`, choices: [{ k: 'trust', label: '믿는다고 말해 준다', hint: '컨디션 +1(40일) · 충성도 +2' }, { k: 'plain', label: '평소대로', hint: '변화 없음' }], def: 'plain' };
+    if (key === 'd2') return m.revive ? { v: 'settled', title: '자리 잡은 이적생', text: `${ago} 2차 드래프트로 와서 살아난 ${p.ko}. 이제는 우리 팀 사람입니다.`, choices: [{ k: 'role', label: '역할을 키워 준다', hint: '컨디션 +2(30일) · 충성도 +2' }, { k: 'plain', label: '지금처럼', hint: '변화 없음' }], def: 'plain' }
+      : { v: 'last', title: '마지막 기회', text: `${ago} 반등하지 못한 ${p.ko}(2차 드래프트 이적)이 한 번 더 기회를 달라고 합니다.`, choices: [{ k: 'chance', label: '한 번 더 믿는다', hint: '컨디션 +1(30일) · 충성도 +3' }, { k: 'plain', label: '실력으로 증명하라고 한다', hint: '변화 없음' }], def: 'plain' };
+    if (key === 'captain') return { v: 'cap2', title: '주장 2년차', text: `${ago} 주장이 된 ${p.ko}(${TRAITS[L.traitOf(p)] || '-'}). 올해도 완장을 찹니다.`, choices: [{ k: 'back', label: '주장에게 힘을 실어 준다', hint: '팀 컨디션 +1(14일)' }, { k: 'plain', label: '그대로', hint: '변화 없음' }], def: 'plain' };
+    if (key === 'franchise') return m.heart >= 60 ? { v: 'stayed', title: '남은 이유', text: `${ago} 흔들리던 ${p.ko}이(가) 팀에 남았습니다(그때 잔류 마음 ${Math.round(m.heart)}${m.promise ? ', 보강 약속' : ''}).`, choices: [{ k: 'thank', label: '고마움을 전한다', hint: '컨디션 +1(40일) · 충성도 +2' }, { k: 'plain', label: '평소대로', hint: '변화 없음' }], def: 'plain' }
+      : { v: 'cold', title: '식은 마음', text: `${ago} 마음이 멀어졌던 ${p.ko}(그때 잔류 마음 ${Math.round(m.heart)})이(가) 아직 팀에 있습니다.`, choices: [{ k: 'talk', label: '직접 이야기를 나눈다', hint: '50%: 충성도 +3 / 실패: 변화 없음' }, { k: 'plain', label: '시간에 맡긴다', hint: '변화 없음' }], def: 'plain' };
+    return { v: 'mentor2', title: '사제의 두 번째 해', text: `${ago} 옛 동료 코치의 지도를 받았던 ${p.ko}. 올해도 같은 코치가 함께합니다.`, choices: [{ k: 'again', label: '다시 전담 지도를 맡긴다(0.2억)', hint: '컨디션 +2(30일)' }, { k: 'plain', label: '평소대로', hint: '변화 없음' }], def: 'plain' };
+  };
+  E.stages.echo2 = {
+    enter(L, a) { const p = P(L, a.pid), key = a.mem.key, m = p.arcMem[key], v = scene(L, p, key, m); a.mem.v = v.v; L._arcLog(a, `${L.S.year - m.y}년 전 이야기 「${TITLE[key]}」가 되살아났습니다: ${p.ko}.`);
+      L._arcEvent(a, { title: v.title, ttl: 10, def: v.def, rec: v.choices[0].k, text: v.text, choices: v.choices }); },
+    resolve(L, a, k) {
+      const S = L.S, p = P(L, a.pid), key = a.mem.key, m = p.arcMem[key], f = S.fin && S.fin.teams[S.userTeam], r = rngFor(S.seed, S.year, S.day, 9640).random(); let txt = '', tone = 'ok'; m.echoed = true;
+      switch (a.mem.v + ':' + k) {
+        case 'again:calm': mood(L, p, 1, 30); txt = `${p.ko}에게 기록 얘기를 꺼내지 않기로 했습니다(컨디션 +1, 30일).`; break;
+        case 'again:goal': mood(L, p, 2, 20); p.loyAdj = clamp((p.loyAdj || 0) + 1, -15, 15); txt = `올해 목표로 못 박았습니다(컨디션 +2·20일, 충성도 +1).`; break;
+        case 'soph:shield': mood(L, p, 1, 40); txt = `기대치를 낮춰 줬습니다(컨디션 +1, 40일).`; break;
+        case 'soph:push': mood(L, p, 2, 20); addLoy(L, p, 'rookie', 2, '2년차에 큰 역할을 맡겨 준 기억'); txt = `더 큰 역할을 맡겼습니다(컨디션 +2·20일, 충성도 +2).`; break;
+        case 'chip:trust': mood(L, p, 1, 40); addLoy(L, p, 'rookie', 2, '레이스에서 밀린 뒤 믿어 준 기억'); txt = `믿음을 전했습니다(컨디션 +1·40일, 충성도 +2).`; break;
+        case 'settled:role': mood(L, p, 2, 30); addLoy(L, p, 'd2', 2, '자리 잡은 뒤 역할을 키워 준 기억'); txt = `역할을 키워 줬습니다(컨디션 +2·30일, 충성도 +2).`; break;
+        case 'last:chance': mood(L, p, 1, 30); addLoy(L, p, 'd2', 3, '한 번 더 믿어 준 기억'); txt = `한 번 더 믿기로 했습니다(컨디션 +1·30일, 충성도 +3).`; break;
+        case 'cap2:back': S.teamMood = { v: 1, until: S.day + 14 }; L.invalidate(); txt = `주장에게 힘을 실었습니다(팀 컨디션 +1, 14일).`; break;
+        case 'stayed:thank': mood(L, p, 1, 40); addLoy(L, p, 'franchise', 2, '남아 준 데 대한 감사'); txt = `고마움을 전했습니다(컨디션 +1·40일, 충성도 +2).`; break;
+        case 'cold:talk': if (r < 0.5) { addLoy(L, p, 'franchise', 3, '식은 마음을 다시 데워 준 대화'); txt = `${p.ko}의 마음이 조금 풀렸습니다(충성도 +3).`; } else { tone = 'mixed'; txt = `대화를 나눴지만 마음은 쉽게 돌아오지 않았습니다.`; } break;
+        case 'mentor2:again': if (f) f.evCost = Math.round(((f.evCost || 0) + 0.2) * 10) / 10; mood(L, p, 2, 30); txt = `다시 전담 지도를 맡겼습니다(컨디션 +2, 30일).`; break;
+        default: tone = 'mixed'; txt = '평소대로 시즌을 이어 갑니다.';
+      }
+      L.note(p, `이야기 「그때의 일」(${TITLE[key]} 후일담): ${txt}`); L._arcEnd(a, txt, tone); return txt;
+    }
+  };
+
+  /* ---------- 2) 기억 요약(사실만) ---------- */
+  proto.memOf = function (p) {
+    const out = [], am = p.arcMem || {};
+    for (const k of Object.keys(am)) if (TITLE[k] && am[k] && am[k].y) out.push({ kind: 'arc', k, y: am[k].y, t: TITLE[k] });
+    const loy = (p.arcLoy || []).slice().sort((a, b) => Math.abs(b.v) - Math.abs(a.v))[0] || null;
+    const ev = this.evMemOf ? this.evMemOf(p.id) : [], neg = ev.filter(x => ['ignore', 'leave', 'stand', 'refuse', 'deny', 'cold'].includes(x.k)).length;
+    return { arcs: out.sort((a, b) => a.y - b.y), loy, evN: ev.length, neg };
+  };
+  const hasMem = (L, p) => { const m = L.memOf(p); return m.arcs.length || m.loy || m.evN; };
+
+  /* ---------- 3) 작별 인사·재회 ---------- */
+  { const o = proto.startOffseason; proto.startOffseason = function () { const r = o.apply(this, arguments); try { const S = this.S; S.memSnap = { y: S.year, ids: this.players(S.userTeam).filter(p => hasMem(this, p)).map(p => p.id) }; } catch (x) { /* 진행 우선 */ } return r; }; }
+  proto._memFarewell = function () {
+    const S = this.S, snap = S.memSnap; if (!snap || snap.done) return []; snap.done = true; const out = [];
+    for (const id of snap.ids) { const p = P(this, id); if (!p || p.retired || p.team === S.userTeam || !KO0[p.team]) continue;
+      const m = this.memOf(p), arcs = m.arcs.map(x => `「${x.t}」(${x.y})`).join(' · ');
+      const line = m.loy ? (m.loy.v > 0 ? `"${m.loy.t}… 잊지 않겠습니다."` : `"${m.loy.t}… 솔직히 서운했습니다."`) : voice(this, p, { leader: '"함께해서 영광이었습니다."', shy: '"…감사했습니다."', def: '"그동안 감사했습니다."' });
+      const txt = `${p.ko}, ${KO0[p.team]}로 떠나며: ${line}${arcs ? ` (함께한 이야기 ${arcs})` : ''}${m.neg >= 2 ? ` — 면담·요청을 ${m.neg}번 외면당한 기록이 남아 있습니다.` : ''}`;
+      news(this, txt); if (this.story) this.story('memory', txt, 2); this.note(p, `작별: ${txt}`);
+      const L2 = (S.memLeft = S.memLeft || []); L2.push({ pid: p.id, y: snap.y, to: p.team, v: m.loy ? m.loy.v : 0 }); if (L2.length > 30) L2.shift(); out.push(p.id); }
+    return out;
+  };
+  { const o = proto.startNewSeason; proto.startNewSeason = function () { try { this._memFarewell(); } catch (x) { /* 진행 우선 */ } return o.apply(this, arguments); }; }
+  proto._memReunion = function (d) {
+    const S = this.S, t = S.userTeam, g = (S.schedule[d] || []).find(x => x[0] === t || x[1] === t); if (!g || !S.memLeft) return null; const opp = g[0] === t ? g[1] : g[0];
+    const out = []; for (const x of S.memLeft) { const p = P(this, x.pid); if (!p || p.retired || p.team !== opp || x.met === S.year || S.year <= x.y) continue; x.met = S.year;
+      out.push(`${x.y}년 오프시즌에 떠난 ${p.ko}${x.v > 0 ? '(떠날 때 좋은 기억을 남긴 선수)' : x.v < 0 ? '(떠날 때 서운함을 남긴 선수)' : ''}`); }
+    if (!out.length) return null; const txt = `오늘 ${KO0[opp]}전 — ${out.join(', ')}이(가) 상대 팀으로 처음 우리를 만납니다.`; news(this, txt); return txt;
+  };
+  { const o = proto.playDay; proto.playDay = function () { try { const S = this.S; if (S.phase === 'regular' && !(S.memRe && S.memRe === S.year * 1000 + S.day)) { S.memRe = S.year * 1000 + S.day; this._memReunion(S.day); } } catch (x) { /* 진행 우선 */ } return o.apply(this, arguments); }; }
+
+  /* ---------- 4) 은퇴 소감 ---------- */
+  { const o = proto._evAdd; proto._evAdd = function (e) {
+    if (e && e.type === 'retcer' && e.data && typeof e.text === 'string') { const p = P(this, e.data.pid); if (p) { const m = this.memOf(p); const parts = [];
+      if (m.arcs.length) parts.push(`함께 겪은 이야기: ${m.arcs.map(x => `「${x.t}」(${x.y})`).join(' · ')}`);
+      if (m.loy) parts.push(`가장 오래 남은 기억: ${m.loy.t}`);
+      if (parts.length) e.text += `\n🎙 은퇴 소감 — ${parts.join(' / ')}`; } }
+    return o.call(this, e);
+  }; }
+});
+
+/* 리그 서사(스토리 재검토 E): 다른 구단 이야기를 회차가 이어지는 '연재' 기사로 쌓는다(S.lgs). 기사 문장은 모두 게임 기록(순위·최근 성적·통산 기록·계약·감독 교체 기록)에서 만든다.
+ *  - 감독 거취: 9위 이하·승률 .420 미만(40일차 이후)인 구단 → 2주마다 최근 성적 회차 → 반등(5위와 5경기 이내)하면 마무리, 아니면 오프시즌 실제 감독 교체 기록(lineage mgrLog)으로 결말.
+ *  - 대기록 카운트다운: 다른 구단 선수의 큰 이정표(MAJOR) 또는 역대 순위권 진입 기록이 2%(최소 5) 이내 → 남은 수가 반으로 줄 때 회차 → 달성 날짜·상대로 결말. 동시에 3개까지.
+ *    우리 팀과 붙기 전날 2개 이내면 결정 카드(선수·시즌당 1번).
+ *  - 순위 싸움: 90일차 이후 1·2위 또는 5·6위 승차 1.5경기 이내 → 주 1회 회차 → 승차 4경기 이상이면 마무리.
+ *  - FA 거취: 60일차 이후 계약 마지막 해·FA 자격·리그 상위 30 OVR의 다른 구단 선수 → 오프시즌 실제 계약(소속 변화)으로 결말. FA 시장이 열리면 우리 수신함에 알림.
+ *  연재 기사 분류는 '연재'. 효과가 있는 것은 대기록 결정 카드뿐(팀 컨디션 ±1, 2일) ⚠ 가정. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) factory(require('./league.js'));
+  else factory(root.KBOLeague);
+})(typeof self !== 'undefined' ? self : this, function (LG) {
+  'use strict';
+  const { proto, TEAMS, KO0, news } = LG.OFFC;
+  const jo = (n, a, b) => { const c = String(n).charCodeAt(String(n).length - 1); return n + ((c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28) ? a : b); };
+  const MAJOR = { H: 2000, HR: 300, RBI: 1500, SB: 400, W: 150, SV: 200, HLD: 150, SO: 1500 };   /* 연재로 다룰 큰 이정표(그 밖에는 역대 순위권 진입 기록만) ⚠ 가정 */
+  const K = { chaseMax: 3, mgrRank: 9, mgrPct: 0.42, mgrFrom: 40, mgrGap: 14, raceFrom: 90, raceGap: 1.5, raceEnd: 4, chaseFrom: 5, faFrom: 60, faTop: 30, keepY: 3 };
+  proto.lgsTerms = function () { return Object.assign({}, K); };
+  proto.lgs = function () { const S = this.S; S.lgs = S.lgs || { list: [] }; return S.lgs; };
+  proto.lgsList = function (open) { return this.lgs().list.filter(x => !open || !x.done); };
+  const gbOf = (a, b) => ((a.w - a.l) - (b.w - b.l)) / 2;
+  const recent = (S, t, n) => { const g = S.results.filter(x => x.home === t || x.away === t).slice(-n); let w = 0, l = 0; for (const x of g) { const my = x.home === t ? x.rh : x.ra, op = x.home === t ? x.ra : x.rh; if (my > op) w++; else if (my < op) l++; } return { w, l, n: g.length }; };
+  /* 연재 한 회 */
+  proto._lgsEp = function (th, head, body, end) {
+    const S = this.S; th.ep = (th.ep || 0) + 1; th.last = S.day; th.lastY = S.year; th.log.push({ y: S.year, d: S.day, h: head }); if (end) { th.done = true; th.end = { y: S.year, d: S.day, text: head }; }
+    this.lgNews && this.lgNews('연재', `[연재 · ${th.title} ${th.ep}회] ${head}`, body, { teams: th.teams || [], pid: th.pid || null, imp: end ? 2 : 1 });
+    return th;
+  };
+  proto._lgsOpen = function (key, o) { const L = this.lgs(); let th = L.list.find(x => x.key === key && !x.done); if (th) return null; th = Object.assign({ key, y: this.S.year, d0: this.S.day, ep: 0, log: [], done: false }, o); L.list.unshift(th); if (L.list.length > 60) { const i = L.list.map(x => x.done).lastIndexOf(true); if (i >= 0) L.list.splice(i, 1); } return th; };
+  const openOf = (L, key) => L.lgs().list.find(x => x.key === key && !x.done);
+
+  /* ---------- 매일 ---------- */
+  proto._lgsDay = function (d) {
+    const S = this.S; if (S.phase !== 'regular' || !S.schedule[d]) return; const st = this.standings(), me = S.userTeam;
+    /* 1) 감독 거취 */
+    if (d >= K.mgrFrom && d % 7 === 0) for (const r of st) { if (r.team === me) continue; const g = r.w + r.l, pct = g ? r.w / g : 0.5, key = 'mgr:' + r.team + ':' + S.year, th = openOf(this, key);
+      if (!th && r.rank >= K.mgrRank && pct < K.mgrPct && !this.lgs().list.some(y => y.key === key)) { const n = this._lgsOpen(key, { kind: 'mgr', t: r.team, title: `${KO0[r.team]} 감독 거취`, teams: [r.team] }); if (n) { const m = S.coach && S.coach.mgr && S.coach.mgr[r.team]; n.mgr = m ? m.name : null; this._lgsEp(n, `${KO0[r.team]}, ${r.rank}위(${r.w}승 ${r.l}패) — 사령탑 거취에 시선`, `${jo(KO0[r.team], '이', '가')} 승률 ${pct.toFixed(3)}로 ${r.rank}위에 머물고 있습니다.${n.mgr ? ` ${n.mgr} 감독 체제의 반등이 필요합니다.` : ''}`); } }
+      else if (th && d - th.last >= K.mgrGap) { const rc = recent(S, r.team, 14), fifth = st[4]; if (r.rank <= 7 && gbOf(fifth, r) <= 5) this._lgsEp(th, `${KO0[r.team]} 반등 — 최근 14경기 ${rc.w}승 ${rc.l}패, ${r.rank}위`, `${jo(KO0[r.team], '이', '가')} 5위와 ${gbOf(fifth, r).toFixed(1)}경기 차로 따라붙었습니다. 거취 논란은 일단 잦아들었습니다.`, true);
+        else this._lgsEp(th, rc.w > rc.l ? `${KO0[r.team]}, 최근 14경기 ${rc.w}승 ${rc.l}패 상승세 — 아직 ${r.rank}위` : `${KO0[r.team]} 반등 실패 — 최근 14경기 ${rc.w}승 ${rc.l}패, ${r.rank}위`, `시즌 ${r.w}승 ${r.l}패. 5위와 ${gbOf(fifth, r).toFixed(1)}경기 차. 시즌 뒤 결정에 관심이 모입니다.`); } }
+    /* 2) 대기록 카운트다운(다른 구단) */
+    if (this.atChase) { const CH = d % 3 ? [] : this.atChase().filter(x => x.kind === 'ms' && x.team !== me && KO0[x.team] && (x.nth || x.goal >= (MAJOR[x.c] || 1e9))), nOpen = () => this.lgsList(true).filter(y => y.kind === 'chase').length;
+      for (const x of CH) { const key = `chase:${x.id}:${x.c}:${x.goal}`, th = openOf(this, key), lim = Math.max(K.chaseFrom, Math.round(x.goal * 0.02));
+        if (!th && x.left <= lim && nOpen() < K.chaseMax && !this.lgs().list.some(y => y.key === key)) { const n = this._lgsOpen(key, { kind: 'chase', pid: x.id, c: x.c, goal: x.goal, lab: x.lab, title: `${x.name} 통산 ${x.lab} ${x.goal}`, teams: [x.team], left: x.left }); if (n) this._lgsEp(n, `${KO0[x.team]} ${x.name}, 통산 ${x.lab} ${x.goal}까지 ${x.left}`, `현재 통산 ${x.v}. ${x.nth ? `달성하면 KBO 역대 ${x.nth}번째입니다.` : ''}`); }
+        else if (th && x.left < th.left && x.left <= Math.ceil(th.left / 2)) { th.left = x.left; this._lgsEp(th, `${x.name}, 통산 ${x.lab} ${x.goal}까지 ${x.left}`, `현재 통산 ${x.v}.`); } }
+      for (const th of this.lgsList(true).filter(x => x.kind === 'chase')) { const p = S.players[th.pid]; if (!p || p.retired) { th.done = true; continue; } const v = this.careerTotal(p, th.c);
+        if (v >= th.goal) { const vs = (S.results || []).filter(r => r.day === S.day - 1 && (r.home === p.team || r.away === p.team))[0], opp = vs ? (vs.home === p.team ? vs.away : vs.home) : null; th.endVs = opp; th.endGd = vs ? vs.day : null;
+          this._lgsEp(th, `${KO0[p.team]} ${p.ko}, 통산 ${th.lab} ${th.goal} 달성${opp === me ? ' — 우리 팀 상대로' : ''}`, `${S.year}시즌 ${this.dateStr(Math.max(0, S.day - 1))}${opp ? ` ${KO0[opp]}전` : ''}에서 대기록을 세웠습니다(통산 ${v}).`, true); if (opp === me) news(this, `상대 ${p.ko}이(가) 우리를 상대로 통산 ${th.lab} ${th.goal}을(를) 달성했습니다.`); }
+        else th.left = th.goal - v; } }
+    /* 3) 순위 싸움 */
+    if (d >= K.raceFrom && d % 7 === 0) for (const [a, b, lab] of [[0, 1, '선두 싸움'], [4, 5, '5위 싸움']]) { const A = st[a], B = st[b]; if (!A || !B) continue; const gap = gbOf(A, B), key = `race:${lab}:${S.year}`, th = openOf(this, key);
+      if (!th && gap <= K.raceGap) { const n = this._lgsOpen(key, { kind: 'race', title: `${S.year} ${lab}`, teams: [A.team, B.team] }); if (n) this._lgsEp(n, `${KO0[A.team]}·${KO0[B.team]}, 승차 ${gap.toFixed(1)}`, `${a + 1}위 ${KO0[A.team]}(${A.w}-${A.l}), ${b + 1}위 ${KO0[B.team]}(${B.w}-${B.l}).${[A.team, B.team].includes(me) ? ' 우리 팀이 걸린 싸움입니다.' : ''}`); }
+      else if (th) { th.teams = [A.team, B.team]; if (gap >= K.raceEnd) this._lgsEp(th, `${KO0[A.team]}, ${KO0[B.team]}에 ${gap.toFixed(1)}경기 앞서며 한발 앞으로`, `${a + 1}위 ${KO0[A.team]}(${A.w}-${A.l}), ${b + 1}위 ${KO0[B.team]}(${B.w}-${B.l}).`, true); else this._lgsEp(th, `${KO0[A.team]}·${KO0[B.team]}, 승차 ${gap.toFixed(1)}`, `${a + 1}위 ${KO0[A.team]}(${A.w}-${A.l}), ${b + 1}위 ${KO0[B.team]}(${B.w}-${B.l}).`); } }
+    /* 4) FA 거취 */
+    if (d >= K.faFrom && d % 14 === 0) { const all = TEAMS.filter(t => t !== me).flatMap(t => this.players(t)).filter(p => !p.foreign && p.contract && p.contract.years <= 1 && this.faEligible && (this.faEligible(p) || (p.fa && p.fa.svc + 1 >= this.faReq(p))));
+      const top = Object.values(S.players).filter(p => p.team in S.teams && !p.retired).map(p => this.ovr(p)).sort((a, b) => b - a)[K.faTop - 1] || 99;
+      for (const p of all.filter(p => this.ovr(p) >= top).slice(0, 2)) { const key = 'fa:' + p.id + ':' + S.year; if (this.lgs().list.some(x => x.key === key)) continue; const n = this._lgsOpen(key, { kind: 'fa', pid: p.id, from: p.team, title: `FA 앞둔 ${p.ko}`, teams: [p.team] }); if (n) this._lgsEp(n, `${KO0[p.team]} ${p.ko}(${p.age}세), 시즌 뒤 FA — 거취 관심`, `계약 마지막 해입니다. OVR ${this.ovr(p)}, 구단 ${this._cerTenure ? this._cerTenure(p, p.team) : '?'}시즌.`); } }
+  };
+  /* 대기록 결정 카드(우리 팀이 걸릴 때만) */
+  proto._lgsEvent = function (th, p, gd) {
+    return this._evAdd({ type: 'lgs', ttl: 2, def: 'quiet', rec: 'quiet', data: { key: th.key, pid: p.id, opp: p.team, goal: th.goal, gd }, title: `상대 ${p.ko}, 대기록 도전`,
+      text: `다음 경기(${this.dateStr(gd)}) 상대 ${KO0[p.team]}의 ${p.ko}이(가) 통산 ${th.lab} ${th.goal}까지 ${th.left} 남았습니다. 기자들이 우리 쪽 반응을 묻습니다.`,
+      choices: [{ k: 'press', label: '"우리 상대로는 안 된다"', hint: '팀 컨디션 +1(2일) · 그 경기에서 달성되면 팀 컨디션 −1(2일)' }, { k: 'quiet', label: '담담하게 넘긴다', hint: '변화 없음' }] });
+  };
+  { const o = proto.resolveEvent; proto.resolveEvent = function (id, k, auto) {
+    const S = this.S, e = ((S.events || {}).list || []).find(x => x.id === id); if (!e || e.type !== 'lgs' || e.status !== 'open') return o.apply(this, arguments);
+    let res = '담담하게 넘겼습니다.'; if (k === 'press') { S.teamMood = { v: 1, until: S.day + 2 }; this.invalidate(); e.data.press = S.year * 1000 + S.day; res = '선수단에 각오를 다졌습니다(팀 컨디션 +1, 2일).'; }
+    e.status = 'done'; e.choice = k; e.result = res; e.auto = !!auto; news(this, `${e.title}: ${res}`); return { ok: true, msg: res };
+  }; }
+  /* 다음 경기일에 우리와 붙는 상대 선수가 2개 이내면 결정 카드(경기 전에 고를 수 있게 전날 경기 뒤에 연다) */
+  proto._lgsWarn = function (d) { const S = this.S, me = S.userTeam; if (S.phase !== 'regular' || !S.schedule[d] || this.eventsOpen().some(e => e.type === 'lgs')) return null;
+    for (const th of this.lgsList(true).filter(x => x.kind === 'chase')) { const p = S.players[th.pid]; if (!p || p.retired) continue; const left = th.goal - this.careerTotal(p, th.c); if (left < 1 || left > 2) continue; th.left = left;
+      if (!S.schedule[d].some(x => (x[0] === me || x[1] === me) && (x[0] === p.team || x[1] === p.team)) || th.warnY === S.year) continue; th.warnY = S.year; return this._lgsEvent(th, p, d); }
+    return null; };
+  /* 각오를 밝힌 경기에서 대기록이 나오면 역효과 */
+  proto._lgsPressCheck = function () { const S = this.S; for (const e of ((S.events || {}).list || [])) { if (e.type !== 'lgs' || !e.data.press || e.data.pressDone || e.year !== S.year || S.day <= e.data.gd) continue; const p = S.players[e.data.pid], th = this.lgs().list.find(x => x.key === e.data.key); e.data.pressDone = true; if (!p || !th) continue;
+      if (th.done && th.endVs === S.userTeam && th.endGd === e.data.gd) { S.teamMood = { v: -1, until: S.day + 2 }; this.invalidate(); news(this, `${p.ko}이(가) 끝내 우리를 상대로 대기록을 세웠습니다. 큰소리친 만큼 분위기가 가라앉습니다(팀 컨디션 −1, 2일).`); } } };
+  { const o = proto.playDay; proto.playDay = function () { const S = this.S, d = S.day; try { if (!(S.lgsDay === S.year * 1000 + d)) { S.lgsDay = S.year * 1000 + d; this._lgsDay(d); } this._lgsPressCheck(); } catch (x) { /* 기사 실패는 진행에 영향 없음 */ } const r = o.apply(this, arguments); try { if (this.S.day !== d) this._lgsWarn(this.S.day); } catch (x) { /* 진행 우선 */ } return r; }; }
+  /* ---------- 오프시즌 결말 ---------- */
+  { const o = proto._aiMgrChange; if (o) proto._aiMgrChange = function () { const r = o.apply(this, arguments); try { const S = this.S, log = (S.lineage || {}).mgrLog || [];
+      for (const th of this.lgsList(true).filter(x => x.kind === 'mgr')) { const ch = log.find(x => x.y === S.year && x.t === th.t);
+        if (ch) this._lgsEp(th, `${KO0[th.t]}, 결국 감독 교체 — ${ch.old || '전임'} → ${ch.name}`, `시즌 중 ${th.ep}회에 걸쳐 이어진 부진 끝에 사령탑이 바뀌었습니다.`, true);
+        else this._lgsEp(th, `${KO0[th.t]}, ${th.mgr ? th.mgr + ' 감독 ' : ''}재신임`, `부진에도 구단은 현 체제를 이어 가기로 했습니다.`, true); } } catch (x) { /* 진행 우선 */ } return r; }; }
+  proto._lgsFaEnd = function () { const S = this.S; for (const th of this.lgsList(true).filter(x => x.kind === 'fa')) { const p = S.players[th.pid]; if (!p) { th.done = true; continue; }
+      if (p.retired) this._lgsEp(th, `${p.ko}, 현역 은퇴`, '', true); else if (p.team === th.from) this._lgsEp(th, `${p.ko}, ${KO0[th.from]} 잔류`, `원소속팀에 남았습니다.`, true); else if (KO0[p.team]) this._lgsEp(th, `${p.ko}, ${KO0[p.team]}행${p.team === S.userTeam ? ' — 우리 유니폼' : ''}`, `${KO0[th.from]}를 떠나 ${KO0[p.team]}에서 새 출발합니다.`, true); else th.done = true; } };
+  { const o = proto.startNewSeason; proto.startNewSeason = function () { try { this._lgsFaEnd(); for (const th of this.lgsList(true)) if (th.kind === 'race' || th.kind === 'chase' && !this.S.players[th.pid]) th.done = true; const L = this.lgs(); L.list = L.list.filter(x => !x.done || this.S.year - (x.end ? x.end.y : x.y) < K.keepY); } catch (x) { /* 진행 우선 */ } return o.apply(this, arguments); }; }
+  { const o = proto.startOffseason; proto.startOffseason = function () { const r = o.apply(this, arguments); try { for (const th of this.lgsList(true).filter(x => x.kind === 'race')) { th.done = true; th.end = { y: this.S.year, d: this.S.day, text: '정규시즌 종료' }; }
+      const fa = this.lgsList(true).filter(x => x.kind === 'fa').map(x => this.S.players[x.pid]).filter(Boolean); if (fa.length) news(this, `연재 중이던 FA 대어: ${fa.map(p => `${p.ko}(${KO0[p.team] || ''})`).join(', ')} — FA 시장에서 직접 영입을 노려 볼 수 있습니다.`); } catch (x) { /* 진행 우선 */ } return r; }; }
+});
+
 /* KBO 감독 모드: 상대 전력분석 리포트
  *  - 예상 선발: 상대 구단도 내 팀과 같은 규칙(로테이션 순서 · 4일 이상 휴식, league.js _aiRotPick)으로 선발을 정하므로, 지금 로테이션·휴식일로 앞으로의 선발을 그대로 계산한다.
  *    부상·트레이드·1군 변동으로 로테이션이 바뀌면 빗나갈 수 있다 → 처음 예상한 값을 저장해 두고 경기 뒤 실제 선발과 비교(적중 기록).
@@ -16241,7 +16433,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     return `${screenPhaseBanner()}${act}${extra || ''}<div class="dash"><div class="dcol">${pv}${nxt}${allStarCard()}${newsCard(news)}</div><div class="dcol">${kp}${goalCard()}${injCard()}<div class="card"><div class="row"><h2 style="margin:0">순위</h2><span class="sp"></span><button class="sm" data-act="go" data-a="standings">전체 순위·기록</button></div><div class="tablewrap"><table><tbody>${rows}</tbody></table></div></div></div></div>`;
   }
   /* 리그 뉴스(47단계): 리그 전체 주요 사건을 기사 형식으로 — 분류 필터·우리 구단 관련·주요 기사 */
-  const NEWS_CAT = ['경기', '순위', '기록', '드래프트', '규정', '수상 레이스', '라이벌', '트레이드', '이적설', 'FA', '우천 취소', '부상', '감독', '연승·연패', '파워랭킹', '포스트시즌', '국제대회'];
+  const NEWS_CAT = ['경기', '순위', '기록', '드래프트', '규정', '수상 레이스', '라이벌', '트레이드', '이적설', 'FA', '연재', '우천 취소', '부상', '감독', '연승·연패', '파워랭킹', '포스트시즌', '국제대회'];
   const newsWhen = x => x.ph === 'regular' || x.ph === 'preseason' ? `${x.y} ${L.dateStr(Math.min(x.d, 143))}` : x.ph === 'offseason' ? `${x.y} 오프시즌` : x.ph && x.ph.startsWith('post') ? `${x.y} 가을야구` : `${x.y}`;
   const newsLogos = x => (x.teams || []).filter(t => t in KO).slice(0, 2).map(t => logo(t, 22)).join('');
   /* 경기 기사: 스코어 줄 · 가상 코멘트 · 가상 팬 반응(기사 id로 고정 — 다시 그려도 같은 내용, 저장하지 않음) */

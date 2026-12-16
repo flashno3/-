@@ -25,7 +25,7 @@ for (const seed of [3, 9]) {
     if (r.res === 'miss') ok(r.to === r.from || (r.kind === 'fa' && r.to === 'FA') || r.to === null || !(r.to in S.teams), `무산 = 그대로 (${r.name} ${r.to})`); }
   const st = L.rumStats(); for (const c of ['hi', 'mid', 'lo']) ok(st[c].hit + st[c].other + st[c].miss === st[c].n && st[c].n === all.filter(r => r.cred === c).length, '적중률 합계');
   kinds.push(...all.map(r => r.kind + r.cred));
-  ok(L.lgNewsList({ cat: '이적설' }).some(x => x.rum === all[0].id && x.pid === all[0].pid), '최근 소문의 이적설 기사(리그 뉴스는 최근 400건만 보관)');
+  ok(L.lgNewsList({ cat: '이적설' }).some(x => x.rum === all[0].id && x.pid === all[0].pid), '최근 소문의 이적설 기사(리그 뉴스는 최근 480건만 보관)');
   /* 결정성·저장 */
   const B = League.load(midSave); season(B); const C = League.load(midSave); season(C); ok(JSON.stringify(B.S.rum) === JSON.stringify(C.S.rum), '같은 상태 같은 소문');
   ok(JSON.stringify(League.load(L.save()).S.rum) === JSON.stringify(S.rum), '저장/불러오기');

@@ -1,4 +1,4 @@
-/* 리그 뉴스(47단계): 리그 전체의 주요 사건을 분류·제목·본문이 있는 기사로 쌓는다(S.lgnews, 최근 400건).
+/* 리그 뉴스(47단계): 리그 전체의 주요 사건을 분류·제목·본문이 있는 기사로 쌓는다(S.lgnews, 최근 480건).
  *  매일: 선두 변화 · 연승·연패(5·8·10) · 기록 달성(홈런 20·30·40, 안타 150·200, 타점 100, 도루 30·50, 탈삼진 150·200) · 주전급 장기 부상 · 7일마다 파워랭킹 · 28일마다 수상 레이스.
  *  사건 훅: 구단 간 트레이드 · FA 계약 · 감독 교체 · 가을야구 확정·탈락 · 포스트시즌 시리즈·우승 · 국제대회. 기사 문장은 게임 기록으로 만든 가상 기사. */
 (function (root, factory) {
@@ -12,7 +12,7 @@
   proto.lgNews = function (cat, head, body, o) {
     const S = this.S, o2 = o || {}, L = S.lgnews = S.lgnews || [], last = L[0]; if (last && last.head === head && last.y === S.year) return last;
     const it = { id: (S.lgnewsSeq = (S.lgnewsSeq || 0) + 1), y: S.year, d: S.day, ph: S.phase, cat, head, body: body || '', teams: o2.teams || [], pid: o2.pid || null, imp: o2.imp || 1 };
-    L.unshift(it); if (L.length > 400) L.length = 400; return it;   /* 경기 기사(하루 약 2건)가 늘어 300 → 400 */
+    L.unshift(it); if (L.length > 480) L.length = 480; return it;   /* 경기 기사(하루 약 2건)가 늘어 300 → 400, 리그 연재(시즌 30~45건)가 더해져 → 480 */
   };
   proto.lgNewsList = function (f) { const S = this.S, me = S.userTeam; return (S.lgnews || []).filter(x => (!f || !f.cat || x.cat === f.cat) && (!f || !f.mine || x.teams.includes(me))); };
   const statB = (S, id) => S.stats.bat[id] || {}, hits = b => (b['1B'] || 0) + (b['2B'] || 0) + (b['3B'] || 0) + (b.HR || 0);

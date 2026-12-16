@@ -61,8 +61,8 @@
       watch: {
         act: 2, title: '카운트다운', run(L, a) {
           const p = P(L, a.pid), v = L.careerTotal(p, a.mem.c), n = a.mem.tries = (a.mem.tries || 0) + 1;
-          if (v >= a.mem.goal) { if (a.mem.event) tmood(L, 1, 14); adj(p, 2); addLoy(L, p, 'milestone', 2, '대기록을 함께 축하한 기억'); return fin(L, a, 'milestone', 'ok', `${p.ko}이(가) 통산 ${a.mem.lab} ${a.mem.goal}을(를) 달성했습니다(현재 ${v}).${a.mem.event ? ' 기념 행사로 선수단 분위기가 올랐습니다(팀 컨디션 +1, 14일).' : ''} 충성도 +2.`, { goal: a.mem.goal, lab: a.mem.lab, done: true }); }
-          if (n >= 4 || L.isInj(p)) { if (a.g.press >= 55) mood(L, p, -1, 14); return fin(L, a, 'milestone', 'mixed', `${p.ko}의 통산 ${a.mem.lab} ${a.mem.goal}은(는) 아직입니다(현재 ${v}, ${a.mem.goal - v} 남음). 기록은 다음 기회로.${a.g.press >= 55 ? ' 부담이 쌓여 컨디션 −1(14일).' : ''}`, { goal: a.mem.goal, lab: a.mem.lab, done: false }); }
+          if (v >= a.mem.goal) { if (a.mem.event) tmood(L, 1, 14); adj(p, 2); addLoy(L, p, 'milestone', 2, '대기록을 함께 축하한 기억'); return fin(L, a, 'milestone', 'ok', `${p.ko}이(가) 통산 ${a.mem.lab} ${a.mem.goal}을(를) 달성했습니다(현재 ${v}).${a.mem.event ? ' 기념 행사로 선수단 분위기가 올랐습니다(팀 컨디션 +1, 14일).' : ''} 충성도 +2.`, { goal: a.mem.goal, lab: a.mem.lab, c: a.mem.c, done: true }); }
+          if (n >= 4 || L.isInj(p)) { if (a.g.press >= 55) mood(L, p, -1, 14); return fin(L, a, 'milestone', 'mixed', `${p.ko}의 통산 ${a.mem.lab} ${a.mem.goal}은(는) 아직입니다(현재 ${v}, ${a.mem.goal - v} 남음). 기록은 다음 기회로.${a.g.press >= 55 ? ' 부담이 쌓여 컨디션 −1(14일).' : ''}`, { goal: a.mem.goal, lab: a.mem.lab, c: a.mem.c, done: false }); }
           return { g: { press: 5 }, next: 'watch', wait: 6, msg: `${p.ko}, 통산 ${a.mem.lab} ${a.mem.goal}까지 ${a.mem.goal - v} 남았습니다.` };
         }
       }
