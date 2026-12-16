@@ -16,11 +16,11 @@ const mk=(seed,team)=>{const L=League.create(base,team||'Lions',seed);L.faAdvanc
  const inj=L.players(t).find(p=>!p.active&&p.type==='B'&&L.isInj(p));if(inj)ok(/부상/.test(L.swapActive(inj.id,dn.id)),'부상 선수 콜업 거부');
  const cs=L.players(t).filter(p=>p.active&&p.pos==='C');if(cs.length===2){const nc=L.players(t).find(p=>!p.active&&p.type==='B'&&p.pos!=='C'&&!L.isInj(p));ok(/포수/.test(L.swapActive(nc.id,cs[0].id)),'포수 2명 미만 방지')}}
 // 3) 부상 복귀 이벤트
-{const L=mk(5),S=L.S,t=S.userTeam;const p=L.players(t).find(q=>!q.active&&q.type==='B'&&!L.isInj(q)&&!q.foreign);
+{const L=mk(5),S=L.S,t=S.userTeam;S.injAuto='off';const p=L.players(t).find(q=>!q.active&&q.type==='B'&&!L.isInj(q)&&!q.foreign);
  p.inj={dx:'테스트 부상',since:'',ret:'2000-01-01',retN:0,apply:true,generated:false};ok(!L.isInj(p),'복귀 조건');S.phase='regular';L._injuryDay(S.day);
  const ev=L.eventsOpen().find(e=>e.type==='return'&&e.data.pid===p.id);ok(ev&&ev.choices.map(c=>c.k).join()==='callup,stay'&&['callup','stay'].includes(ev.rec),'복귀 결정 카드 '+(ev&&ev.rec));
  // 가득 찬 엔트리: 교체 필요 신호
- const full=L.players(t).filter(q=>q.active).length;ok(full===29,'엔트리 가득');const r1=L.resolveEvent(ev.id,'callup');ok(!r1.ok&&r1.need==='swap'&&ev.status==='open','가득 차면 교체 선택 필요');
+ L.ensureActive(t);const full=L.players(t).filter(q=>q.active).length;ok(full===29,'엔트리 가득');const r1=L.resolveEvent(ev.id,'callup');ok(!r1.ok&&r1.need==='swap'&&ev.status==='open','가득 차면 교체 선택 필요');
  const dn=L.downCandidates(p.id).find(c=>!c.block).p;ok(L.swapActive(p.id,dn.id)===null,'교체 콜업');L.resolveEvent(ev.id,'stay');
  // 자리 있으면 바로 콜업
  const q=L.players(t).find(x=>!x.active&&x.type==='B'&&!L.isInj(x)&&!x.foreign&&x.id!==p.id);q.inj={dx:'t',since:'',ret:'2000-01-01',retN:0,apply:true,generated:false};const d2=L.players(t).filter(x=>x.active&&x.type==='B')[5];L.moveActive(d2.id,false);L._injuryDay(S.day);const ev2=L.eventsOpen().find(e=>e.type==='return'&&e.data.pid===q.id);const r2=L.resolveEvent(ev2.id,'callup');ok(r2.ok&&q.active,'자리가 있으면 바로 콜업');}
@@ -40,7 +40,7 @@ const mk=(seed,team)=>{const L=League.create(base,team||'Lions',seed);L.faAdvanc
  const all=[...set().rotation,set().bullpen.closer,...set().bullpen.setup,...set().bullpen.middle,...set().bullpen.long];ok(new Set(all).size===all.length,'투수진 중복 없음');
  const farm=L.players(t).find(p=>!p.active&&p.type==='P');ok(typeof L.assignPitcher('rot',0,farm.id)==='string'&&typeof L.replaceLineup(0,farm.id)==='string','2군 선수는 거부');}
 // 6) 할 일 함: 추천대로 모두 처리
-{const L=mk(8),S=L.S,t=S.userTeam;S.phase='regular';const a=L._evAdd({type:'sponsor',title:'t',data:{amt:3},text:'',choices:[{k:'accept'},{k:'decline'}],def:'decline'}),b=L._evAdd({type:'promo',title:'t',data:{cost:1},text:'',choices:[{k:'go'},{k:'skip'}],def:'skip',rec:'go'});
+{const L=mk(8),S=L.S,t=S.userTeam;S.phase='regular';S.injAuto='off';const a=L._evAdd({type:'sponsor',title:'t',data:{amt:3},text:'',choices:[{k:'accept'},{k:'decline'}],def:'decline'}),b=L._evAdd({type:'promo',title:'t',data:{cost:1},text:'',choices:[{k:'go'},{k:'skip'}],def:'skip',rec:'go'});
  const p=L.players(t).find(q=>!q.active&&q.type==='B'&&!L.isInj(q)&&!q.foreign);L._returnEvent(p);const n0=L.eventsOpen().length;ok(n0>=3,'열린 소식 '+n0);const out=L.resolveAllRecommended();ok(out.length===n0&&L.eventsOpen().length===0&&out.some(x=>x.k==='go'),'모두 처리 '+out.map(x=>x.k).join());
  ok(S.fin.teams[t].evCost>=1,'추천 선택(팬 이벤트) 효과 반영');}
 console.log('entry tests ok',n);

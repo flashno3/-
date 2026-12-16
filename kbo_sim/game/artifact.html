@@ -5816,6 +5816,13 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   'use strict';
   const { proto, rngFor, clamp, TRAITS, news } = LG.OFFC;
   const MAX_ACTIVE = 2, MIN_GAP = 12;
+  /* 반복 억제(스토리 재검토 A): 같은 종류의 이야기는 시작한 해를 포함해 COOL 시즌 동안 다시 자연 발생하지 않고, 같은 선수가 같은 종류의 주인공이 되는 것은 PCOOL 시즌 동안 막는다(강제 시작·후일담은 예외). ⚠ 게임 설정 */
+  const COOL = { kind: 1, pid: 3 };
+  proto._arcCoolTerms = function () { return Object.assign({}, COOL, { kinds: Object.keys(DEFS).filter(k => !DEFS[k].followup).length }); };
+  proto._arcCoolSet = function (v) { if (v.kind !== undefined) COOL.kind = v.kind; if (v.pid !== undefined) COOL.pid = v.pid; };
+  const kindOk = (L, k) => { const A = L.arcs(); let y = A.seen && A.seen[k]; for (const a of A.list) if (a.kind === k && !(y >= a.y)) y = a.y; return y === undefined || L.S.year - y > COOL.kind; };   /* 이전 저장(시작 기록 없음)은 남은 이야기 목록으로 보완 */
+  const pidOk = (L, k, ctx) => { const A = L.arcs(); if (!ctx || !A.seenP) return true; for (const id of [ctx.pid, ctx.pid2]) { const y = id ? A.seenP[k + ':' + id] : undefined; if (y !== undefined && L.S.year - y <= COOL.pid) return false; } return true; };
+  proto._arcCanStart = function (k) { return kindOk(this, k); };
   proto.arcs = function () { const S = this.S; return S.arcs = S.arcs || { seq: 0, last: -99, list: [] }; };
   proto.arcById = function (id) { return this.arcs().list.find(a => a.id === id); };
   proto.arcsActive = function () { return this.arcs().list.filter(a => a.status === 'active'); };
@@ -6217,6 +6224,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   proto.arcStart = function (kind, force, given) {
     const S = this.S, def = DEFS[kind], A = this.arcs(); if (!def) return null; const ctx = given || def.can(this); if (!ctx) return null;
     const a = { id: 'A' + (++A.seq), kind, title: def.title, status: 'active', y: S.year, d0: S.day, stage: null, wait: null, ev: null, pid: ctx.pid, pid2: ctx.pid2, mem: {}, log: [] }; A.list.unshift(a); A.last = S.day;
+    (A.seen = A.seen || {})[kind] = S.year; A.seenP = A.seenP || {}; for (const id of [ctx.pid, ctx.pid2]) if (id) A.seenP[kind + ':' + id] = S.year;   /* 반복 억제 기록(목록 40개 제한과 무관하게 보존) */
     if (A.list.length > 40) A.list.length = 40; def.start(this, a, ctx); return a;
   };
   proto._arcDay = function (d) {
@@ -6230,12 +6238,12 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const act = A.list.filter(x => x.status === 'active');
     if (act.length < MAX_ACTIVE && d >= 8 && d <= 80 && !act.some(x => x.kind === 'echo') && rngFor(S.seed, S.year, d, 9101).random() < 0.2 && this.arcStart('echo')) return;   // 지난 시즌 이야기의 후일담이 먼저 돌아온다
     if (act.length < MAX_ACTIVE && d >= 14 && d <= 118) {   // 반응형 시작: 게임 상황이 맞으면(연패·부상·성적 등) 그 이야기가 시작된다
-      for (const k of Object.keys(DEFS)) { const df = DEFS[k]; if (!df.trig || A.list.some(x => x.kind === k && x.y === S.year) || act.length >= MAX_ACTIVE) continue; if (rngFor(S.seed, S.year, d, 9150 + k.length).random() > 0.35) continue; const ctx = df.trig(this); if (ctx && this.arcStart(k, false, ctx)) return; }
+      for (const k of Object.keys(DEFS)) { const df = DEFS[k]; if (!df.trig || A.list.some(x => x.kind === k && x.y === S.year) || !kindOk(this, k) || act.length >= MAX_ACTIVE) continue; if (rngFor(S.seed, S.year, d, 9150 + k.length).random() > 0.35) continue; const ctx = df.trig(this); if (ctx && pidOk(this, k, ctx) && this.arcStart(k, false, ctx)) return; }
     }
     if (act.length >= MAX_ACTIVE || d < 14 || d > 118 || d - A.last < MIN_GAP) return;
     const r = rngFor(S.seed, S.year, d, 9100); if (r.random() > 0.07) return;
-    const kinds = Object.keys(DEFS).filter(k => !DEFS[k].followup && !A.list.some(x => x.kind === k && x.y === S.year)).sort(() => r.random() - 0.5);   // 한 시즌에 같은 이야기는 한 번
-    for (const k of kinds) if (this.arcStart(k)) return;
+    const kinds = Object.keys(DEFS).filter(k => !DEFS[k].followup && !A.list.some(x => x.kind === k && x.y === S.year) && kindOk(this, k)).sort(() => r.random() - 0.5);   // 한 시즌에 같은 이야기는 한 번 + 반복 억제
+    for (const k of kinds) { const ctx = DEFS[k].can(this); if (ctx && pidOk(this, k, ctx) && this.arcStart(k, false, ctx)) return; }
   };
   proto._arcResolve = function (e, k, auto) {
     const a = this.arcById(e.data.arc); if (!a || a.status !== 'active') return '이야기가 이미 끝났습니다.';
@@ -14330,6 +14338,72 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     return r; }; }
 });
 
+/* KBO 감독 모드: 이야기 다양화·선택 기억(스토리 재검토 A)
+ *  - 선택 기억: 선수(또는 상대 구단)에 걸린 이벤트를 처리하면 종류·선택·날짜를 남긴다(S.evMem, 종류·대상별 최근 6건, 5시즌 보관).
+ *    같은 대상에게 같은 종류의 일이 다시 생기면 본문 끝에 '지난번 선택'과 '올 시즌 몇 번째'를 덧붙인다(기록에 있는 사실만).
+ *  - 문구 변형: 반복이 잦은 이벤트(휴식·부진·출전 불만·빈볼 시비·부상 복귀·병역)의 첫 문장을 여러 변형 중에서 고르고, 직전에 쓴 변형은 피한다.
+ *    변형은 상황을 꾸미는 도입 문장일 뿐 수치·결과·선택지는 원래 이벤트 그대로다.
+ *  - 업무 알림 정리: 부상 복귀 선수가 1군 최약체보다 낫지 않으면(추천이 '2군 조절') 결정 카드 대신 소식 한 줄로 알린다(기본 선택과 같은 결과).
+ *    1군 콜업이 추천되는 경우만 결정 카드로 남는다. 부상 자동 관리를 '직접'으로 두면 예전처럼 모든 복귀가 결정 카드로 온다. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) factory(require('./league.js'));
+  else factory(root.KBOLeague);
+})(typeof self !== 'undefined' ? self : this, function (LG) {
+  'use strict';
+  const { proto, rngFor, news, KO0 } = LG.OFFC;
+  const K = { keep: 6, years: 5 };
+  const LEAD = {
+    'dec:rest': ['트레이너가 출전 기록표를 들고 감독실을 찾았습니다.', '코칭스태프 회의에서 휴식 이야기가 나왔습니다.', '연속 출장이 길어지자 수석코치가 의견을 묻습니다.', '경기 전 브리핑에서 체력 관리 안건이 올라왔습니다.'],
+    slump: ['최근 경기 기록지가 감독실에 올라왔습니다.', '코칭스태프가 최근 경기 영상을 다시 돌려 봤습니다.', '기자들이 부진 이유를 묻기 시작했습니다.', '전력분석팀이 최근 흐름을 보고했습니다.'],
+    grievance: ['퓨처스 감독이 면담 요청을 전해 왔습니다.', '매니저를 통해 면담 요청이 들어왔습니다.', '2군 훈련장에서 면담 요청서가 올라왔습니다.'],
+    feud: ['더그아웃에서 고성이 오갔습니다.', '양 팀 벤치가 서로를 노려봅니다.', '심판진이 양 팀 더그아웃에 주의를 줬습니다.'],
+    return: ['재활 담당이 복귀 소견서를 보냈습니다.', '의무팀이 복귀 가능 판정을 내렸습니다.', '트레이닝 파트가 복귀 보고를 올렸습니다.'],
+    military: ['운영팀이 병역 일정 검토를 요청했습니다.', '선수 측이 입대 시기 상담을 요청했습니다.', '단장실에서 병역 계획 보고가 올라왔습니다.']
+  };
+  const keyOf = e => e.type === 'dec' ? 'dec:' + ((e.data && e.data.kind) || '') : e.type;
+  const whoOf = e => e.data ? (e.data.pid || (e.data.opp ? 'T:' + e.data.opp : null)) : null;
+  const hash = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 9973; return h; };
+  proto.storyTerms = function () { return { keep: K.keep, years: K.years, lead: Object.keys(LEAD) }; };
+  proto._evMemAll = function () { const S = this.S; return S.evMem = S.evMem || {}; };
+  proto.evMem = function (key, who) { const M = this._evMemAll(); return ((M[key] || {})[who] || []).slice(); };
+  proto.evMemOf = function (pid) { const M = this._evMemAll(), out = []; for (const k of Object.keys(M)) for (const x of (M[k][pid] || [])) out.push(Object.assign({ key: k }, x)); return out.sort((a, b) => b.y - a.y || b.d - a.d); };
+  const dstr = (L, y, d) => y === L.S.year && d !== undefined && L.S.phase !== 'offseason' ? L.dateStr(Math.min(d, L.S.schedule.length - 1)) : `${y}년`;
+  /* 기억 줄: 지난 기록이 있으면 그때의 선택(실제 기록) */
+  proto._evMemLine = function (key, who) {
+    const m = this.evMem(key, who); if (!m.length) return '';
+    const last = m[m.length - 1], nY = m.filter(x => x.y === this.S.year).length;
+    return `\n📎 지난번(${dstr(this, last.y, last.d)}): '${last.label}'${nY ? ` · 올 시즌 ${nY + 1}번째` : m.length >= 2 ? ` · 통산 ${m.length + 1}번째` : ''}`;
+  };
+  /* 도입 문장: 직전에 쓴 변형은 피한다 */
+  proto._evLead = function (key, salt) {
+    const vs = LEAD[key]; if (!vs) return ''; const S = this.S, last = (S.evLead = S.evLead || {})[key];
+    let i = Math.floor(rngFor(S.seed, S.year, S.day, 7300 + hash(key) + (salt || 0)).random() * vs.length); if (vs.length > 1 && i === last) i = (i + 1) % vs.length;
+    S.evLead[key] = i; return vs[i] + ' ';
+  };
+  { const o = proto._evAdd; proto._evAdd = function (e) {
+    const key = keyOf(e), who = whoOf(e);
+    if (e.type === 'return' && e.rec === 'stay' && e.data && this.S.players[e.data.pid] && this.injAuto && this.injAuto() !== 'off') {   /* 업무 알림 정리: 추천이 '2군 조절'이면 카드 대신 소식 한 줄(기본 선택과 같은 결과) */
+      const p = this.S.players[e.data.pid]; news(this, `${p.ko} 부상 복귀 — 1군 최약체보다 낫지 않아 2군에서 컨디션을 조절합니다(직접 콜업 가능).`);
+      (this.S.retQuiet = this.S.retQuiet || []).push({ y: this.S.year, d: this.S.day, pid: p.id }); if (this.S.retQuiet.length > 40) this.S.retQuiet.shift();
+      return { id: null, quiet: true, type: 'return', data: e.data, status: 'done' };
+    }
+    if (LEAD[key] && typeof e.text === 'string') e.text = this._evLead(key, hash(who || '')) + e.text;
+    if (who && typeof e.text === 'string') e.text += this._evMemLine(key, who);
+    return o.call(this, e);
+  }; }
+  /* 선택 기록: 처리 성공 시 */
+  { const o = proto.resolveEvent; proto.resolveEvent = function (id, k) {
+    const S = this.S, e = ((S.events || {}).list || []).find(x => x.id === id && x.status === 'open'), r = o.apply(this, arguments);
+    try { if (e && r && r.ok !== false && e.status !== 'open') { const who = whoOf(e); if (who) { const key = keyOf(e), M = this._evMemAll(), k0 = k === undefined || k === null ? e.def : k, c0 = (e.choices || []).find(x => x.k === k0), kk = c0 && typeof c0.req === 'string' && c0.req ? e.def : k0, c = (e.choices || []).find(x => x.k === kk);   /* 잠긴 선택지를 자동 처리하면 원본처럼 기본값으로 기록 */
+      const arr = ((M[key] = M[key] || {})[who] = M[key][who] || []); if (c && c.label) { arr.push({ y: S.year, d: S.day, k: c.k, label: c.label }); while (arr.length > K.keep) arr.shift(); } } } } catch (x) { /* 진행 우선 */ }
+    return r;
+  }; }
+  /* 오래된 기억 정리(새 시즌) */
+  proto._evMemPrune = function () { const M = this._evMemAll(), y = this.S.year;
+    for (const k of Object.keys(M)) { for (const w of Object.keys(M[k])) { M[k][w] = M[k][w].filter(x => y - x.y < K.years); if (!M[k][w].length) delete M[k][w]; } if (!Object.keys(M[k]).length) delete M[k]; } };
+  { const o = proto.startNewSeason; proto.startNewSeason = function () { const r = o.apply(this, arguments); this._evMemPrune(); return r; }; }
+});
+
 /* KBO 감독 모드: 상대 전력분석 리포트
  *  - 예상 선발: 상대 구단도 내 팀과 같은 규칙(로테이션 순서 · 4일 이상 휴식, league.js _aiRotPick)으로 선발을 정하므로, 지금 로테이션·휴식일로 앞으로의 선발을 그대로 계산한다.
  *    부상·트레이드·1군 변동으로 로테이션이 바뀌면 빗나갈 수 있다 → 처음 예상한 값을 저장해 두고 경기 뒤 실제 선발과 비교(적중 기록).
@@ -16780,7 +16854,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     return `<div class="tabs" role="tablist">${tabs.map(t => `<button role="tab" aria-selected="${ui.market === t[0]}" data-act="mtab" data-a="${t[0]}">${t[1]}</button>`).join('')}</div>${ui.market === 'trade' ? screenTrade() : screenFA()}`;
   }
   function injAutoCard() {   // 부상 자동 관리(내 팀)
-    const m = L.injAuto(), opt = [['off', '직접'], ['fill', '자동 대체'], ['full', '대체+복귀']], desc = { off: '부상자가 생기면 직접 콜업·교체합니다.', fill: '부상으로 비는 1군 자리를 같은 유형(같은 포지션 우선)의 건강한 2군 선수로 자동 채웁니다.', full: '자동 대체에 더해, 복귀한 선수가 1군 최저 선수보다 낫다면 자동으로 1군에 올립니다(복귀 알림 없이).' }[m];
+    const m = L.injAuto(), opt = [['off', '직접'], ['fill', '자동 대체'], ['full', '대체+복귀']], desc = { off: '부상자가 생기면 직접 콜업·교체합니다. 모든 복귀 선수를 결정 카드로 묻습니다.', fill: '부상으로 비는 1군 자리를 같은 유형(같은 포지션 우선)의 건강한 2군 선수로 자동 채웁니다. 복귀 선수가 1군 최저 선수보다 낫지 않으면 결정 카드 없이 소식으로만 알립니다.', full: '자동 대체에 더해, 복귀한 선수가 1군 최저 선수보다 낫다면 자동으로 1군에 올립니다(복귀 알림 없이).' }[m];
     return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:6px"><b>부상 자동 관리</b><span class="sp"></span>${opt.map(([k, t]) => `<button class="sm ${m === k ? 'primary' : ''}" data-act="injAuto" data-a="${k}">${t}</button>`).join('')}</div><div class="small muted" style="margin-top:4px">${desc} 결과는 구단 소식에 남고, 라인업·로테이션은 자동 보정됩니다.</div></div>`;
   }
   function playerRow(p, checked, act, extra) {

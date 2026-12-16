@@ -9,6 +9,13 @@
   'use strict';
   const { proto, rngFor, clamp, TRAITS, news } = LG.OFFC;
   const MAX_ACTIVE = 2, MIN_GAP = 12;
+  /* 반복 억제(스토리 재검토 A): 같은 종류의 이야기는 시작한 해를 포함해 COOL 시즌 동안 다시 자연 발생하지 않고, 같은 선수가 같은 종류의 주인공이 되는 것은 PCOOL 시즌 동안 막는다(강제 시작·후일담은 예외). ⚠ 게임 설정 */
+  const COOL = { kind: 1, pid: 3 };
+  proto._arcCoolTerms = function () { return Object.assign({}, COOL, { kinds: Object.keys(DEFS).filter(k => !DEFS[k].followup).length }); };
+  proto._arcCoolSet = function (v) { if (v.kind !== undefined) COOL.kind = v.kind; if (v.pid !== undefined) COOL.pid = v.pid; };
+  const kindOk = (L, k) => { const A = L.arcs(); let y = A.seen && A.seen[k]; for (const a of A.list) if (a.kind === k && !(y >= a.y)) y = a.y; return y === undefined || L.S.year - y > COOL.kind; };   /* 이전 저장(시작 기록 없음)은 남은 이야기 목록으로 보완 */
+  const pidOk = (L, k, ctx) => { const A = L.arcs(); if (!ctx || !A.seenP) return true; for (const id of [ctx.pid, ctx.pid2]) { const y = id ? A.seenP[k + ':' + id] : undefined; if (y !== undefined && L.S.year - y <= COOL.pid) return false; } return true; };
+  proto._arcCanStart = function (k) { return kindOk(this, k); };
   proto.arcs = function () { const S = this.S; return S.arcs = S.arcs || { seq: 0, last: -99, list: [] }; };
   proto.arcById = function (id) { return this.arcs().list.find(a => a.id === id); };
   proto.arcsActive = function () { return this.arcs().list.filter(a => a.status === 'active'); };
@@ -410,6 +417,7 @@
   proto.arcStart = function (kind, force, given) {
     const S = this.S, def = DEFS[kind], A = this.arcs(); if (!def) return null; const ctx = given || def.can(this); if (!ctx) return null;
     const a = { id: 'A' + (++A.seq), kind, title: def.title, status: 'active', y: S.year, d0: S.day, stage: null, wait: null, ev: null, pid: ctx.pid, pid2: ctx.pid2, mem: {}, log: [] }; A.list.unshift(a); A.last = S.day;
+    (A.seen = A.seen || {})[kind] = S.year; A.seenP = A.seenP || {}; for (const id of [ctx.pid, ctx.pid2]) if (id) A.seenP[kind + ':' + id] = S.year;   /* 반복 억제 기록(목록 40개 제한과 무관하게 보존) */
     if (A.list.length > 40) A.list.length = 40; def.start(this, a, ctx); return a;
   };
   proto._arcDay = function (d) {
@@ -423,12 +431,12 @@
     const act = A.list.filter(x => x.status === 'active');
     if (act.length < MAX_ACTIVE && d >= 8 && d <= 80 && !act.some(x => x.kind === 'echo') && rngFor(S.seed, S.year, d, 9101).random() < 0.2 && this.arcStart('echo')) return;   // 지난 시즌 이야기의 후일담이 먼저 돌아온다
     if (act.length < MAX_ACTIVE && d >= 14 && d <= 118) {   // 반응형 시작: 게임 상황이 맞으면(연패·부상·성적 등) 그 이야기가 시작된다
-      for (const k of Object.keys(DEFS)) { const df = DEFS[k]; if (!df.trig || A.list.some(x => x.kind === k && x.y === S.year) || act.length >= MAX_ACTIVE) continue; if (rngFor(S.seed, S.year, d, 9150 + k.length).random() > 0.35) continue; const ctx = df.trig(this); if (ctx && this.arcStart(k, false, ctx)) return; }
+      for (const k of Object.keys(DEFS)) { const df = DEFS[k]; if (!df.trig || A.list.some(x => x.kind === k && x.y === S.year) || !kindOk(this, k) || act.length >= MAX_ACTIVE) continue; if (rngFor(S.seed, S.year, d, 9150 + k.length).random() > 0.35) continue; const ctx = df.trig(this); if (ctx && pidOk(this, k, ctx) && this.arcStart(k, false, ctx)) return; }
     }
     if (act.length >= MAX_ACTIVE || d < 14 || d > 118 || d - A.last < MIN_GAP) return;
     const r = rngFor(S.seed, S.year, d, 9100); if (r.random() > 0.07) return;
-    const kinds = Object.keys(DEFS).filter(k => !DEFS[k].followup && !A.list.some(x => x.kind === k && x.y === S.year)).sort(() => r.random() - 0.5);   // 한 시즌에 같은 이야기는 한 번
-    for (const k of kinds) if (this.arcStart(k)) return;
+    const kinds = Object.keys(DEFS).filter(k => !DEFS[k].followup && !A.list.some(x => x.kind === k && x.y === S.year) && kindOk(this, k)).sort(() => r.random() - 0.5);   // 한 시즌에 같은 이야기는 한 번 + 반복 억제
+    for (const k of kinds) { const ctx = DEFS[k].can(this); if (ctx && pidOk(this, k, ctx) && this.arcStart(k, false, ctx)) return; }
   };
   proto._arcResolve = function (e, k, auto) {
     const a = this.arcById(e.data.arc); if (!a || a.status !== 'active') return '이야기가 이미 끝났습니다.';
