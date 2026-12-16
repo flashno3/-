@@ -40,4 +40,21 @@ const T = League.prototype.storyTerms.call({});
   const st = A.list.slice(0, A.list.length - n0).filter(a => kinds.includes(a.kind)); ok(st.length === 0, '쿨다운 종류 시작 안 함 ' + st.map(a => a.kind));
   S.evMem = { slump: { P1: [{ y: S.year - 9, d: 1, k: 'wait', label: '기다린다' }], P2: [{ y: S.year, d: 3, k: 'coach', label: '집중 지도' }] }, feud: { 'T:Bears': [{ y: S.year - 8, d: 1, k: 'calm', label: 'x' }] } };
   L._evMemPrune(); ok(!S.evMem.slump.P1 && S.evMem.slump.P2 && !S.evMem.feud, '오래된 기억 정리 ' + JSON.stringify(S.evMem)); }
+// 6) (C) 확률 범위: 실제 값은 항상 범위 안, 수정치(±%)는 그대로, 정확 모드, 결정성
+{ const L = mk(8), S = L.S; S.phase = 'regular'; const w = L.oddsWidth(); ok(w >= 10 && w <= 25, '범위 폭 ' + w);
+  for (let v = 0; v <= 100; v++) for (const salt of [1, 77, 501]) { const [lo, hi] = L.oddsRange(v, salt); ok(lo <= v && v <= hi && lo >= 0 && hi <= 100 && hi - lo <= w + 5, `범위 ${v} → ${lo}~${hi}`); }
+  ok(L.oddsRange(0, 3)[1] === 0 && L.oddsRange(100, 3)[0] === 100, '0%·100%는 그대로');
+  const t = L._oddsText('성공 62% · 부상 위험 −20% · 관중 −1.5% · 60%: 둘 다 +1', 9); ok(/성공 \d+~\d+%/.test(t) && t.includes('부상 위험 −20%') && t.includes('관중 −1.5%') && /\d+~\d+%: 둘 다/.test(t), '범위 변환 ' + t);
+  ok(L._oddsText('성공 62%', 9) === L._oddsText('성공 62%', 9), '결정적');
+  S.coach && L.coachesOf && 0;
+  const p = L.players(S.userTeam).find(q => !q.active && !q.foreign); const e = L._evAdd({ type: 'grievance', title: 'g', data: { pid: p.id }, text: 'x', choices: [{ k: 'talk', label: '면담', hint: '성공 62% — 성공 시 충성도 +1' }, { k: 'ignore', label: '무시', hint: '충성도 −6' }], def: 'ignore' });
+  ok(/성공 \d+~\d+%/.test(e.choices[0].hint) && e.choices[1].hint === '충성도 −6', '카드 힌트 범위 ' + e.choices[0].hint);
+  const m = e.choices[0].hint.match(/(\d+)~(\d+)%/); ok(+m[1] <= 62 && 62 <= +m[2], '실제 62%가 범위 안');
+  S.oddsExact = true; const e2 = L._evAdd({ type: 'grievance', title: 'g', data: { pid: p.id }, text: 'x', choices: [{ k: 'talk', label: '면담', hint: '성공 62%' }], def: 'talk' }); ok(e2.choices[0].hint === '성공 62%', '정확 모드'); S.oddsExact = false;
+  for (const x of L.eventsOpen()) L.resolveEvent(x.id, x.def, true); }
+// 7) (C) 같은 선수에게 같은 외면 선택 반복 → 두 번째부터 충성도 −1·반응 줄
+{ const L = mk(9), S = L.S; S.phase = 'regular'; const p = L.players(S.userTeam).find(q => !q.active && !q.foreign); const mkG = () => L._evAdd({ type: 'grievance', title: 'g', data: { pid: p.id }, text: 'x', choices: [{ k: 'talk', label: '면담' }, { k: 'ignore', label: '무시한다' }], def: 'ignore' });
+  const a0 = p.loyAdj || 0; const e1 = mkG(); L.resolveEvent(e1.id, 'ignore'); const a1 = p.loyAdj || 0; ok(a1 === Math.max(-15, a0 - 6), '첫 번째는 원래 효과만 ' + a0 + '→' + a1); ok(!/같은 대응이 반복/.test(e1.result), '첫 번째 반응 줄 없음');
+  const e2 = mkG(); const r = L.resolveEvent(e2.id, 'ignore'); const a2 = p.loyAdj || 0; ok(a2 === Math.max(-15, a1 - 7), '두 번째는 −6 −1 ' + a1 + '→' + a2); ok(/같은 대응이 반복/.test(e2.result) && /같은 대응이 반복/.test(r.msg) && S.evRepeat.some(x => x.pid === p.id), '반응 줄·기록');
+  const q = L.players(S.userTeam).filter(x => !x.active && !x.foreign)[1]; const e3 = L._evAdd({ type: 'grievance', title: 'g', data: { pid: q.id }, text: 'x', choices: [{ k: 'talk', label: '면담' }, { k: 'ignore', label: '무시한다' }], def: 'ignore' }); L.resolveEvent(e3.id, 'ignore'); ok(!/같은 대응이 반복/.test(e3.result), '다른 선수는 별개'); }
 console.log('evmem tests ok', n);

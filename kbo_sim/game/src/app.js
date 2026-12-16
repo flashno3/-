@@ -2649,6 +2649,10 @@
       ${moreTip('재계약: 우리 국내 선수 상위 26번째 OVR을 기준선으로(윈나우 −2, 36세 이상 +3, 리빌딩은 31세 이상 +4·26세 이하 −4), 경쟁균형세 상한 안에서. 외국인: 다른 구단 외국인 평균 OVR −2(윈나우 −3) 이상이면 유지, 아니면 시장에서 스카우트 추정치가 높은 후보로 교체·아시아쿼터 채움. FA: 예산 안에서 윈나우 5명·균형 3명·리빌딩 2명(29세 이하)까지 기본 제시안으로 경쟁 입찰(개장 때, 마감 때 한 번 더) — 연봉 총액이 리그 평균의 1.25배(윈나우)·1.1배(균형)·0.95배(리빌딩)를 넘으면 보류, 연봉이 경쟁균형세 하한에 못 미치면 하한까지 보강. 드래프트: 빅보드 순 자동 지명. 로스터: 최소 인원 보강, FA 마감 뒤 보유 인원을 118명(한도 130 − 드래프트·외국인 교체 자리 12)으로 맞추며 위약금이 적고 시장 가치가 낮은 선수부터 방출(24세 이하 유망주 제외). 1군 엔트리: 개막 때 AI 구단과 같은 기준(최적 라인업·포수 2·벤치·선발 5·구원)으로 1군 재편 — 영입 선수는 2군으로 들어오므로 켜 두지 않으면 직접 올려야 합니다. 시즌 중에도 9월 확대 엔트리·한도 복귀·전역 때 재편하고, 부상 처리는 ‘대체+복귀’로 동작합니다. 처리 시점: 오프시즌 시작·드래프트·FA 개장·FA 마감·개막(1군 엔트리는 시즌 중에도). ⚠ 기준값은 게임 설정입니다.')}
       ${byArea.length ? `<details class="dmore gmrep" ${compact ? '' : 'open'}><summary>단장 보고서 · ${rep.y} 시즌 준비 (${rep.items.length}건)</summary><div class="dfull">${byArea.map(([k, it]) => `<div class="small" style="margin:4px 0"><b>${A[k]}</b>${it.map(x => `<div>· ${esc(x.text)}</div>`).join('')}</div>`).join('')}</div></details>` : ''}</div>`;
   }
+  function oddsCard() {   /* 결정 카드 확률 표시(story.js): 범위(총괄 코치 수준에 따라 폭) 또는 정확한 숫자 */
+    const ex = !!L.S.oddsExact, w = L.oddsWidth ? L.oddsWidth() : 15;
+    return `<div class="card"><h2>결정 카드 확률 표시</h2><div class="row small">${[['range', '범위로 보기(기본)'], ['exact', '정확한 숫자']].map(([k, t]) => `<button class="sm ${(ex ? 'exact' : 'range') === k ? 'primary' : ''}" data-act="oddsSet" data-a="${k}">${t}</button>`).join('')}</div><div class="small muted">범위로 보면 성공·재발 확률이 '55~70%'처럼 나옵니다. 실제 확률은 항상 범위 안에 있고, 범위 폭은 총괄 코치 수준에 따라 달라집니다(지금 ${w}%p). 새로 열리는 결정부터 적용됩니다.</div></div>`;
+  }
   function prefCard() {
     const fs = pref('fs', 'm'), fv = favs().map(P).filter(Boolean);
     return `<div class="card"><h2>화면 설정</h2><div class="row small">화면 테마 ${[['light', '라이트(기본)'], ['dark', '다크'], ['auto', '기기 설정 따름']].map(([k, t]) => `<button class="sm ${pref('theme', 'light') === k ? 'primary' : ''}" data-act="themeSet" data-a="${k}">${t}</button>`).join('')}</div><div class="row small">글자 크기 ${[['s', '작게'], ['m', '보통'], ['l', '크게'], ['xl', '더 크게']].map(([k, t]) => `<button class="sm ${fs === k ? 'primary' : ''}" data-act="fontSz" data-a="${k}">${t}</button>`).join('')}</div>
@@ -2663,7 +2667,7 @@
     const r = ui.integ; return `<div class="card"><div class="row"><h2 style="margin:0">데이터 점검</h2><span class="sp"></span><button class="sm primary" data-act="integrityRun">지금 점검</button></div><div class="small muted" style="margin-top:4px">같은 선수가 두 번 들어 있는지(개명·동명이인), 한 선수가 두 팀에 있는지, 계약·외국인 슬롯·엔트리에 이상이 없는지 검사합니다.</div>${r ? (r.errors.length || r.warns.length ? `<div style="margin-top:8px">${r.errors.map(e => `<div class="small neg">⚠ ${esc(e.text)}</div>`).join('')}${r.warns.map(e => `<div class="small muted">· ${esc(e.text)}</div>`).join('')}</div>` : '') + `<div class="small ${r.errors.length ? 'neg' : 'pos'}" style="margin-top:6px">${r.errors.length ? `오류 ${r.errors.length}건` : '이상 없음'} · 점검한 선수 ${r.checked}명${r.warns.length ? ` · 확인 필요 ${r.warns.length}건` : ''}</div>` : ''}</div>`;
   }
   function screenSave() {
-    return prefCard() + gmCard(true) + integrityCard() + `<div class="card"><h2>저장·불러오기</h2><p class="small muted">진행 상황은 자동 저장됩니다(이 브라우저에만 보관). 아래 텍스트로 백업하거나 다른 곳에서 불러올 수 있습니다.</p>
+    return prefCard() + oddsCard() + gmCard(true) + integrityCard() + `<div class="card"><h2>저장·불러오기</h2><p class="small muted">진행 상황은 자동 저장됩니다(이 브라우저에만 보관). 아래 텍스트로 백업하거나 다른 곳에서 불러올 수 있습니다.</p>
       <div class="row"><button class="primary" data-act="saveNow">지금 저장</button><button data-act="exportSave">백업 텍스트 만들기</button><button class="warn" data-act="newGameMenu">새 게임(팀 다시 선택)</button></div>
       <textarea id="saveText" placeholder="여기에 백업 텍스트를 붙여넣고 [불러오기]를 누르세요">${esc(ui.saveText)}</textarea><div class="row"><button data-act="importSave">불러오기</button></div></div>`;
   }
@@ -3957,6 +3961,7 @@
     swapClose() { ui.swap = null; render(); },
     chgConfirm() { L.confirmChanges(); toast('변경을 확정했습니다.'); autosave(); render(); },
     chgRevert() { if (L.revertToBase()) { toast('변경을 모두 취소했습니다.'); autosave(); } render(); },
+    oddsSet(a) { L.S.oddsExact = a === 'exact'; toast(a === 'exact' ? '결정 카드에 정확한 확률을 보여 줍니다(새 결정부터).' : '결정 카드 확률을 범위로 보여 줍니다(새 결정부터).'); autosave(); render(); },
     inboxAll() { const r = L.resolveAllRecommended(); toast(`${r.length}건을 추천대로 처리했습니다.`); autosave(); render(); },
     undo() { const lab = L.undo(); toast(lab ? `되돌림: ${lab}` : '되돌릴 변경이 없습니다.'); if (lab) autosave(); render(); },
     presetSave(a) { L.pushUndo('라인업 프리셋'); if (L.savePreset(a)) { toast(`현재 라인업을 ${a === 'L' ? '좌투' : '우투'} 상대 프리셋으로 저장했습니다.`); autosave(); } render(); },
