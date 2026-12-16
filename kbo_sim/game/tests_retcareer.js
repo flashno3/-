@@ -10,4 +10,5 @@ for (const t in C) for (const [no, nm] of C[t].ret) {
   for (const k of COL[r.kind]) { const c = AT[k === 'SO' ? 'SO' : k]; if (!c) continue; const x = c.list.find(y => y[1] === nm && +y[2] === +String(r[k]).replace(/,/g, '')); const any = c.list.find(y => y[1] === nm); if (any) ok(x, `${nm} ${k}: 통산 순위 데이터와 일치 (${r[k]} vs ${any[2]})`); }
 }
 ok(tot === 18, '실제 영구결번 18명 전원');
+for (const t in C) for (const [no, nm, y] of C[t].ret) { const r = L.retCareer(t, no); ok(Number.isInteger(y) && y <= 2026 && y >= r.last - 1, `${nm}: 지정 연도 ${y} (마지막 시즌 ${r.last})`); }
 console.log('retcareer tests ok', n);
