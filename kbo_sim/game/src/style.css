@@ -1513,3 +1513,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 .bgm { margin-bottom: 8px; } .bgbar { height: 8px; border-radius: 4px; background: var(--surface2); border: 1px solid var(--line); overflow: hidden; margin-top: 3px; } .bgbar i { display: block; height: 100%; background: var(--accent); }
 .bgnews { margin-top: 10px; padding: 10px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--line); }
 @media (max-width: 760px) { .bgwrap { grid-template-columns: 1fr; } }
+
+/* 구단 SNS(가상) */
+.snsp { border-top: 1px solid var(--line); padding: 8px 0; } .snsp:first-of-type { margin-top: 6px; }
+.snsh { display: flex; align-items: center; gap: 6px; } .snsh .logo { height: 22px; }
+.snst { margin: 4px 0 2px; line-height: 1.45; } .snstag { color: var(--accent); font-size: 12px; } .snsc { margin-top: 3px; padding-left: 8px; border-left: 2px solid var(--line); }

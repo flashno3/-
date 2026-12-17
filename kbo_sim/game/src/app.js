@@ -476,14 +476,26 @@
       <div class="small muted" style="margin:4px 0 6px">유력·관측 소문은 AI 구단이 실제로 검토하는 맞교환 후보와 FA 시장의 실제 입찰에서 나오고, 추측은 근거 없는 기사입니다. 관심 구단으로 옮기면 성사, 시즌 중 ${T.win}일(FA는 시장 마감)까지 그대로면 무산. 우리 선수 소문이 나면 그 선수 기분이 ${T.moodDays}일간 조금 나빠집니다(⚠ 게임 설정).</div>
       <div class="tablewrap"><table><thead><tr><th class="l">때</th><th class="l">등급</th><th class="l">선수</th><th class="l">관심 구단</th><th class="l">결과</th></tr></thead><tbody>${open.concat(done).map(row).join('')}</tbody></table></div></div>`;
   }
+  const SNS_CM = { win: ['오늘 경기 최고였다', '이 맛에 야구 본다', '다음 경기도 이렇게만'], walk: ['끝내기는 못 참지', '집에서 소리 질렀다', '끝까지 본 보람'], loss: ['다음엔 이기자', '그래도 응원합니다', '내일은 다르겠지'], draw: ['아쉽지만 지지는 않았다', '긴 경기 수고했어요'],
+    record: ['역사의 한 장면', '축하합니다!', '레전드의 길'], sign: ['환영합니다!', '잘 부탁해요', '기대가 크다'], trade: ['새 팀에서 잘하길', '이적 환영', '아쉽지만 응원'], inj: ['쾌유를 빕니다', '무리하지 말고 확실히', '빨리 돌아와요'], back: ['돌아와서 반가워요', '기다리고 있었다'], hello: ['새 감독님 환영합니다', '올 시즌 기대합니다'] };
+  function snsCard(full) {   /* 구단 공식 SNS(가상, sns.js): 기록된 우리 구단 소식에서만 만든 게시물 */
+    if (!L.snsFeed) return ''; const ps = L.snsFeed(full ? 40 : 3), fol = L.snsFollowers(), nf = v => v >= 10000 ? (v / 10000).toFixed(1).replace(/\.0$/, '') + '만' : v.toLocaleString();
+    const old = ps.length ? ps[ps.length - 1].fol : fol, dlt = fol - old, t = U();
+    const post = x => `<div class="snsp"><div class="snsh">${logo(t, 22)}<b>${KO[t]} 공식</b> <span class="small muted">· ${x.y} ${L.dateStr(Math.min(x.d, 143))}</span></div><div class="snst">${esc(x.text).replace(/\n/g, '<br>')} <span class="snstag">${esc(x.tag)}</span></div>
+      <div class="small muted snsm">♥ ${nf(x.likes)} · 💬 ${nf(x.cm)}</div>${full ? `<div class="small snsc">${(SNS_CM[x.kind] || []).filter((_, i) => (parseInt(x.id, 36) >>> i) % 2 === 0).slice(0, 2).map((c, i) => `<span class="muted">${esc(NICK0[(parseInt(x.id, 36) + i) % NICK0.length])}</span> ${esc(c)}`).join('<br>')}</div>` : ''}</div>`;
+    return `<div class="card"><div class="row"><h2 style="margin:0">구단 SNS</h2><span class="sp"></span><span class="small muted">팔로워 <b>${nf(fol)}</b>${dlt ? ` <span class="${dlt > 0 ? 'pos' : 'neg'}">${dlt > 0 ? '+' : ''}${nf(dlt)}</span>` : ''} (가상)</span></div>
+      <div class="small muted" style="margin-top:4px">우리 구단 기록(경기 결과·기록·영입·부상·복귀)으로 만든 가상 게시물입니다. 팔로워는 팬층(골수·일반·신규)에서 계산하고, 반응 수는 게시 시점에 고정됩니다. 경기·재정에는 영향이 없습니다.</div>
+      ${ps.length ? ps.map(post).join('') : '<div class="small muted" style="margin-top:8px">아직 게시물이 없습니다. 경기를 치르면 결과가 올라옵니다.</div>'}${!full && ps.length ? '<div class="row" style="justify-content:flex-end;margin-top:6px"><button class="sm" data-act="newsCat" data-a="SNS">SNS 전체 보기</button></div>' : ''}</div>`;
+  }
   function screenNews() {
+    if (ui.newsCat === 'SNS') return `<div class="card"><div class="row"><h2 style="margin:0">리그 뉴스</h2></div><div class="chips" style="margin-top:8px"><button class="sm" data-act="newsCat" data-a="">← 뉴스로</button><button class="sm" aria-pressed="true">구단 SNS</button></div></div>${snsCard(true)}`;
     if (!L.lgNewsList) return ''; const cat = ui.newsCat || '', mine = !!ui.newsMine, all = L.lgNewsList({ cat, mine }), n = ui.newsN || 30;
-    const chips = [['', '전체']].concat(NEWS_CAT.map(c => [c, c])).map(([k, t]) => `<button class="sm" aria-pressed="${cat === k}" data-act="newsCat" data-a="${k}">${t}</button>`).join('') + `<button class="sm" aria-pressed="${mine}" data-act="newsMine">우리 구단 관련</button>`;
+    const chips = [['', '전체']].concat(NEWS_CAT.map(c => [c, c])).map(([k, t]) => `<button class="sm" aria-pressed="${cat === k}" data-act="newsCat" data-a="${k}">${t}</button>`).join('') + `<button class="sm" aria-pressed="${mine}" data-act="newsMine">우리 구단 관련</button>` + `<button class="sm" data-act="newsCat" data-a="SNS">구단 SNS</button>`;
     const lead = !cat && !mine ? (L.lgNewsList().slice(0, 15).find(x => x.imp >= 3) || L.lgNewsList()[0]) : null;
     const subs = lead ? L.lgNewsList().slice(0, 20).filter(x => x !== lead && x.imp >= 2).slice(0, 3) : [];
     const rest = all.filter(x => x !== lead).slice(0, n);
     return `<div class="card"><div class="row"><h2 style="margin:0">리그 뉴스</h2><span class="sp"></span><span class="small muted">게임 속 기록으로 만든 가상 기사입니다</span></div><div class="chips" style="margin-top:8px">${chips}</div></div>
-      ${lead ? frontPage(lead, subs) : ''}${!cat && !mine ? frontsCard() + gameNewsCard() : ''}${!cat || cat === '이적설' ? rumCard(mine) : ''}
+      ${lead ? frontPage(lead, subs) : ''}${!cat && !mine ? frontsCard() + snsCard(false) + gameNewsCard() : ''}${!cat || cat === '이적설' ? rumCard(mine) : ''}
       <div class="card">${rest.length ? newsGrouped(rest) : mascot(48, '아직 이 분류의 기사가 없습니다. 시즌이 진행되면 순위 변화·기록·트레이드·부상 소식이 쌓입니다.')}${all.length - (lead ? 1 : 0) > n ? '<div class="row" style="justify-content:center;margin-top:8px"><button class="sm" data-act="newsMore">기사 더 보기</button></div>' : ''}</div>`;
   }
   /* 소식(화면 정리): 이야기 중·언론·팬 반응·보고서·구단 소식·최근 처리한 소식을 한 카드에 접어 둔다 */
