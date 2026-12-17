@@ -11,9 +11,11 @@ async function run(vp,label,team){
   const click=async s=>pg.evaluate(s=>{const e=document.querySelector(s);if(e&&!e.disabled){e.dispatchEvent(new MouseEvent('click',{bubbles:true}));return true}return false},s);
   const text=async()=>pg.evaluate(()=>document.body.innerText);
   const sweep=async(tag)=>{const t=await text();const m=t.match(BAD);ok(!m,`${label} ${tag}: 화면에 오류 문자열 ${m?m[0]:''}${m?' … '+JSON.stringify(t.slice(Math.max(0,t.indexOf(m[0])-160),t.indexOf(m[0])+60)):''}`);const w=await pg.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);ok(w<=2,`${label} ${tag}: 가로 넘침 ${w}px`)};
-  const NAVK={'이적시장':['market'],'로스터':['roster'],'라인업':['lineup'],'투수진':['pitching'],'훈련':['train'],'분위기':['mood'],'일정·결과':['schedule'],'순위·기록':['standings'],'선수 기록':['standings','records'],'팀 정보':['teams'],'스토리·앨범':['story'],'국제대회':['intl'],'재정':['finance'],'투자 센터':['invest'],'코치진':['coach'],'스카우팅':['scout'],'홈':['home'],'퓨처스':['farm'],'의료센터':['medical']};   /* 메뉴 개편(FM식 사이드바) 뒤 옛 이름 → 화면 키 */
+  const NAVK={'이적시장':['market'],'로스터':['roster'],'라인업':['lineup'],'투수진':['pitching'],'훈련':['train'],'분위기':['mood'],'일정·결과':['schedule'],'순위·기록':['standings'],'선수 기록':['standings','records'],'팀 정보':['teams'],'스토리·앨범':['story'],'국제대회':['intl'],'재정':['finance'],'투자 센터':['invest'],'코치진':['coach'],'스카우팅':['scout'],'홈':['home'],'수상·연대기':['standings','awards'],'퓨처스':['farm'],'의료센터':['medical']};   /* 메뉴 개편(FM식 사이드바) 뒤 옛 이름 → 화면 키 */
 const goKey=async ks=>{for(const k of ks){await pg.evaluate(k=>{const b=document.querySelector(`button[data-act="go"][data-a="${k}"]`);if(b)b.click()},k);await pg.waitForTimeout(150)}};
 const nav=async(g,s)=>{await pg.evaluate(()=>{const b=document.querySelector('.sheet-bg[data-act="compClose"] button[data-act="compClose"]');if(b)b.click()});await pg.evaluate(n=>{const b=[...document.querySelectorAll('nav button, .side button')].find(b=>b.innerText.includes(n));if(b)b.click()},g);await pg.waitForTimeout(120);if(s&&NAVK[s])await goKey(NAVK[s]);else if(!s&&NAVK[g])await goKey(NAVK[g]);else if(s){await pg.evaluate(n=>{const b=[...document.querySelectorAll('.tabs.sub button')].find(b=>b.innerText.trim()===n);if(b)b.click()},s);await pg.waitForTimeout(150)}await pg.evaluate(()=>document.querySelectorAll('details[data-fold]:not([open])').forEach(d=>{d.open=true}));await pg.waitForTimeout(60)};   // 접이식 묶음은 모두 펼쳐 점검
+  /* 협상·면담 중 상대의 추가 질문이 떠 있으면 종료 버튼 대신 답변 버튼만 보인다 → 먼저 답한다 */
+  const fuDone=async()=>{for(let k=0;k<4;k++){if(!(await click('button[data-act="negReply"]')))break;await pg.waitForTimeout(60)}};
   const confirm=async()=>{await pg.evaluate(()=>{for(const b of document.querySelectorAll('button'))if(['확인','닫기'].includes(b.innerText.trim())&&b.closest('.sheet'))b.click()})};
   await pg.goto(FILE);await pg.waitForTimeout(400);
   await pg.evaluate(()=>window.scrollTo(0,800));await pg.click(`text=${team}`);await pg.click('[data-act="startNext"]');await pg.click('text=감독 시작');await pg.waitForTimeout(1200);
@@ -23,10 +25,11 @@ const nav=async(g,s)=>{await pg.evaluate(()=>{const b=document.querySelector('.s
   await nav('운영','이적시장');await click('button[data-act="mtab"][data-a="fa"]');await pg.waitForTimeout(200);await sweep('FA국내');
   for(const tab of ['for','aq','dom']){await click(`button[data-act="fatab"][data-a="${tab}"]`);await pg.waitForTimeout(150);await sweep('FA탭'+tab)}
   // 보호선수 체크 시 화면 유지(안쪽 스크롤·페이지 스크롤·펼침 상태)
-  if(await click('button[data-act="protToggle"]')){await pg.waitForTimeout(150);await pg.evaluate(()=>{window.PW=()=>{const c=document.querySelector('input[data-act=protSet]');return c&&c.closest('.tablewrap')}});await pg.evaluate(()=>{const w=PW();if(w){w.scrollTop=300;w.scrollIntoView()}});const before=await pg.evaluate(()=>({y:Math.round(scrollY),i:PW().scrollTop}));
+  if(await click('button[data-act="protToggle"]')){await pg.waitForTimeout(150);await pg.evaluate(()=>{window.PW=()=>{const c=document.querySelector('input[data-act=protSet]');return c&&c.closest('.tablewrap')}});await pg.evaluate(()=>{const w=PW();if(w){w.scrollTop=300;w.scrollIntoView()}});const before=await pg.evaluate(()=>({t:Math.round(PW().getBoundingClientRect().top),i:PW().scrollTop}));
     await pg.evaluate(()=>{const bs=PW().querySelectorAll('input[type=checkbox]');bs[Math.min(bs.length-1,12)].click()});await pg.waitForTimeout(200);
-    const after=await pg.evaluate(()=>({y:Math.round(scrollY),i:PW()?PW().scrollTop:-1}));
-    ok(Math.abs(after.y-before.y)<=2&&Math.abs(after.i-before.i)<=2,`${label}: 보호선수 체크 후 스크롤 유지 (${JSON.stringify(before)} → ${JSON.stringify(after)})`);await click('button[data-act="protToggle"]');await pg.evaluate(()=>window.scrollTo(0,0))}
+    const after=await pg.evaluate(()=>({t:PW()?Math.round(PW().getBoundingClientRect().top):-9999,i:PW()?PW().scrollTop:-1}));
+    /* 화면에 보이는 표 위치(뷰포트 기준)가 그대로인지 본다: 위쪽 안내 문구 길이가 바뀌면 브라우저가 페이지 스크롤을 보정하므로 scrollY 자체는 달라질 수 있다 */
+    ok(Math.abs(after.t-before.t)<=2&&Math.abs(after.i-before.i)<=2,`${label}: 보호선수 체크 후 스크롤 유지 (${JSON.stringify(before)} → ${JSON.stringify(after)})`);await click('button[data-act="protToggle"]');await pg.evaluate(()=>window.scrollTo(0,0))}
   // 2) 협상: 열기→카드→제시→돌아가기→복귀 확인
   await pg.evaluate(()=>window.scrollTo(0,600));const y0=await pg.evaluate(()=>scrollY);
   const opened=await pg.evaluate(()=>{const b=[...document.querySelectorAll('button[data-act="negOpen"]')].find(b=>/\|fa$/.test(b.dataset.a));if(b){b.click();return true}return false});ok(opened,`${label}: FA 협상 버튼`);await pg.waitForTimeout(250);
@@ -37,7 +40,7 @@ const nav=async(g,s)=>{await pg.evaluate(()=>{const b=document.querySelector('.s
   await click('button[data-act="negExit"]');await pg.waitForTimeout(250);ok(!(await pg.$('.negwin')),`${label}: 돌아가기 후 협상창 닫힘`);ok((await pg.evaluate(()=>!document.body.classList.contains('modal-open'))),`${label}: 본문 스크롤 잠금 해제`);
   ok(await pg.evaluate(()=>document.querySelectorAll('input[data-sel="fasal"]').length>0),`${label}: 돌아가기 후 FA 제시 화면`);
   // 재진입 후 종료
-  await pg.evaluate(()=>{const b=[...document.querySelectorAll('button[data-act="negOpen"]')].find(b=>/\|fa$/.test(b.dataset.a));if(b)b.click()});await pg.waitForTimeout(200);await click('button[data-act="negLeave"]');await sweep('협상종료');await click('button[data-act="negDone"]');
+  await pg.evaluate(()=>{const b=[...document.querySelectorAll('button[data-act="negOpen"]')].find(b=>/\|fa$/.test(b.dataset.a));if(b)b.click()});await pg.waitForTimeout(200);await fuDone();await click('button[data-act="negLeave"]');await sweep('협상종료');await click('button[data-act="negDone"]');
   // 3) 외국인 교체 영입
   await click('button[data-act="fatab"][data-a="for"]');await pg.waitForTimeout(150);
   if(await click('button[data-act="foreignSlot"]')){await pg.waitForTimeout(200);ok(!!(await pg.$('[aria-label="외국인 교체"]')),`${label}: 외국인 교체 시트`);await sweep('외국인교체시트');
@@ -47,7 +50,7 @@ const nav=async(g,s)=>{await pg.evaluate(()=>{const b=document.querySelector('.s
   for(let i=0;i<3;i++){await pg.evaluate(k=>{const rows=document.querySelectorAll('tr[data-act="player"]');if(rows[k])rows[k].click()},i*7);await pg.waitForTimeout(150);
     for(const tab of ['sum','grow','info','car']){await click(`button[data-act="mtab2"][data-a="${tab}"]`);await pg.waitForTimeout(80);await sweep(`선수모달${i}-${tab}`)}
     if(i===1){await click('button[data-act="mtab2"][data-a="info"]');if(await click('button[data-act="negOpen"][data-a$="|extend"]')){await pg.waitForTimeout(200);await sweep('연장협상');await click('button[data-act="negFill"]');await click('button[data-act="negSend"]');await sweep('연장제안');await click('button[data-act="negExit"]')}}
-    if(i===2){await click('button[data-act="mtab2"][data-a="info"]');if(await click('button[data-act="negOpen"][data-a$="|meeting|checkin"]')){await pg.waitForTimeout(200);await sweep('면담');for(const k of ['listen','praise','honest','rest']){await click(`button[data-act="meetCard"][data-a="${k}"]`)}await click('button[data-act="meetEnd"]');await sweep('면담종료');await click('button[data-act="negDone"]')}}
+    if(i===2){await click('button[data-act="mtab2"][data-a="info"]');if(await click('button[data-act="negOpen"][data-a$="|meeting|checkin"]')){await pg.waitForTimeout(200);await sweep('면담');for(const k of ['listen','praise','honest','rest']){await click(`button[data-act="meetCard"][data-a="${k}"]`);await fuDone()}await click('button[data-act="meetEnd"]');await sweep('면담종료');await click('button[data-act="negDone"]')}}
     await click('button[data-act="closeModal"]');await pg.waitForTimeout(80)}
   // 4-2) 훈련 센터: 타자/투수 분리 설정·프리셋·개별 훈련·되돌리기
   await nav('선수단','훈련');await sweep('훈련 센터');ok(await pg.evaluate(()=>/타자 훈련/.test(document.body.innerText)&&/투수 훈련/.test(document.body.innerText)&&/코치 개인 지도/.test(document.body.innerText)&&/비시즌 캠프/.test(document.body.innerText)),`${label}: 훈련 센터 구성`);
@@ -72,7 +75,7 @@ const nav=async(g,s)=>{await pg.evaluate(()=>{const b=document.querySelector('.s
   {const sb=await pg.$('button[data-act="skillStartA"]');if(sb){await sb.click();await pg.waitForTimeout(150);ok(await pg.evaluate(()=>/0\/80일|\d+% \(/.test(document.body.innerText)&&/중단/.test(document.body.innerText))||await poorOf(pg),`${label}: 기술 프로젝트 시작·진행 표시(또는 예산 부족 안내)`);await click('button[data-act="skillCancelA"]')}}
   await sweep('기술 프로젝트');
   await sweep('약점 보완');await click('button[data-act="undo"]');
-  await nav('선수단','로스터');await click('button[data-act="rfilter"][data-a="res"]');await pg.evaluate(()=>document.querySelectorAll('details[data-fold="fm_train"]').forEach(d=>d.open=true));ok(await pg.evaluate(()=>/훈련 센터 열기/.test(document.body.innerText)),`${label}: 2군 구분의 훈련 요약 카드`);
+  /* 2군 훈련·육성 묶음은 퓨처스 전용 화면으로 옮겨졌다 */await nav('퓨처스');await pg.evaluate(()=>document.querySelectorAll('details[data-fold="fm_train"]').forEach(d=>d.open=true));ok(await pg.evaluate(()=>/훈련 센터 열기/.test(document.body.innerText)),`${label}: 2군 구분의 훈련 요약 카드`);
   // 4-3) 스카우팅: 스카우트 고용·관심 목록·리포트·필터
   await nav('운영','스카우팅');await sweep('스카우팅');ok(await pg.evaluate(()=>/스카우트 조직/.test(document.body.innerText)&&/관심 목록/.test(document.body.innerText)&&/후보 풀/.test(document.body.innerText)),`${label}: 스카우팅 구성`);
   ok(await pg.evaluate(()=>/자동 스카우팅/.test(document.body.innerText)&&document.querySelectorAll('input[data-act="scAutoCat"]').length===4),`${label}: 자동 스카우팅 카드(4개 분류)`);
@@ -97,7 +100,7 @@ const nav=async(g,s)=>{await pg.evaluate(()=>{const b=document.querySelector('.s
   await pg.fill('#gsq','김');await pg.waitForTimeout(80);await click('#gsres .srow button[data-act="cmpAdd"]');await pg.evaluate(()=>{const b=[...document.querySelectorAll('#gsres .srow button[data-act="cmpAdd"]')];if(b[1])b[1].dispatchEvent(new MouseEvent('click',{bubbles:true}))});await pg.waitForTimeout(80);
   await pg.keyboard.press('Escape');await pg.waitForTimeout(80);ok(!(await pg.$('#gsq')),`${label}: Esc로 검색 닫기`);ok(await click('.cmptray button[data-act="cmpOpen"]'),`${label}: 비교 열기`);await pg.waitForTimeout(100);
   ok(await pg.evaluate(()=>!!document.querySelector('table.cmpt')&&document.querySelectorAll('table.cmpt tbody tr').length>8),`${label}: 비교 표`);await sweep('비교');await click('.sheet.cmp button[data-act="cmpClear"]');ok(!(await pg.$('.cmptray')),`${label}: 비교 비우기`);
-  await nav('홈');await pg.evaluate(()=>{const d=document.querySelector('details[data-fold="desk"]');if(d)d.open=true});ok(await pg.evaluate(()=>/오늘 처리할 일/.test(document.body.innerText)&&/선수단 점검/.test(document.body.innerText)&&/계약·재정/.test(document.body.innerText)),`${label}: 프런트 점검(홈)`);await sweep('프런트 점검');
+  await nav('홈');await pg.evaluate(()=>{const d=document.querySelector('details[data-fold="desk"]');if(d)d.open=true});ok(await pg.evaluate(()=>/처리할 일/.test(document.body.innerText)&&/선수단 점검/.test(document.body.innerText)&&/계약·재정/.test(document.body.innerText)),`${label}: 프런트 점검(홈)`);await sweep('프런트 점검');
   ok(await pg.evaluate(()=>!document.querySelector('.tabs.sub.grp button[data-a="dash"]')&&!document.querySelector('.tabs.sub.grp button[data-a="desk"]')&&!!document.querySelector('#playMode,button[data-act="openFAMarket"]')),`${label}: 홈 한 화면(감독실·프런트 데스크 탭 없음, 진행 카드 유지)`);
   { const c=await pg.evaluate(()=>{const chip=document.querySelector('.fmtop button.chip.warn b'),ib=document.querySelector('.fmib h3 .muted'),m=ib&&/결정 (\d+)/.exec(ib.innerText);return {chip:chip?+chip.innerText:0,home:m?+m[1]:0,banner:document.querySelectorAll('.evcard').length}});ok(c.banner===0,`${label}: 결정 배너 없음`);ok(c.chip>=c.home,`${label}: 상단 결정 칩(${c.chip}) ≥ 홈 수신함 결정(${c.home}, 엔트리 경고 1건 포함 가능)`); }
   await nav('퓨처스');ok(await pg.evaluate(()=>/콜업 후보 · 타자/.test(document.body.innerText)&&/콜업 후보 · 투수/.test(document.body.innerText)&&/2군 시즌 기록/.test(document.body.innerText)),`${label}: 퓨처스 전용 화면`);await sweep('퓨처스');
@@ -136,8 +139,8 @@ const nav=async(g,s)=>{await pg.evaluate(()=>{const b=document.querySelector('.s
           await click('button[data-act="preUndo"]');await pg.waitForTimeout(150);ok(!/오늘 타순 적용 중/.test(await body()),`${label}: 적용 취소`);
           await click('button[data-act="preApply"]');await click('button[data-act="cfDo"]');await pg.waitForTimeout(150)}}
       await click('button[data-act="preStart"]');await pg.waitForTimeout(250)}
-    if(await pg.$('.livecols')){
-      let st=0;while(await pg.$('.livecols')&&st++<400){
+    if(await pg.$('.lvwrap')){
+      let st=0;while(await pg.$('.lvwrap')&&st++<400){
         if(await pg.$('.momentcard'))momentSeen=true;
         if(await pg.$('button[data-act="liveFinish"]')){await sweep('라이브종료');await click('button[data-act="liveFinish"]');await pg.waitForTimeout(250);if(await pg.evaluate(()=>/내 결정 되짚기/.test(document.body.innerText)))reviewSeen=true;await sweep('결과시트');await confirm();liveDone++;break}
         if(st===3){await click('button[data-act="liveAdv"][data-a="pcOpen"]');ok(await pg.evaluate(()=>{const f=[...document.querySelectorAll('.picker button[data-a="pc"]')].map(b=>/선발/.test(b.innerText));const i=f.indexOf(true);return i<0||f.slice(i).every(Boolean)}),`${label}: 투수 교체 목록에서 선발은 맨 아래`);await click('button[data-act="liveDo"][data-a="pc"]')}
@@ -172,9 +175,9 @@ const nav=async(g,s)=>{await pg.evaluate(()=>{const b=document.querySelector('.s
     await click('button[data-act="recSet"][data-a="v|my"]');await pg.waitForTimeout(150);const mt=await pg.evaluate(()=>({n:document.querySelectorAll('table.rec').length,t:document.body.innerText}));ok(mt.n===2&&/팀 합계/.test(mt.t)&&/타자/.test(mt.t)&&/투수/.test(mt.t),`${label}: 내 선수 기록(타자·투수 표·팀 합계)`);await sweep('내 선수 기록');if(process.env.SHOT)await pg.screenshot({path:'/tmp/my_'+vp.width+'.png'});
     for(const sc of ['main','farm','all']){await click(`button[data-act="recSet"][data-a="src|${sc}"]`);await pg.waitForTimeout(100);await sweep('내 선수 기록 '+sc)}await click('th[data-a="P|K"]');await sweep('내 선수 투수 정렬');await pg.evaluate(()=>{const w=document.querySelector('table.rec').parentElement;w.scrollTop=200});await pg.waitForTimeout(80);const hy=await pg.evaluate(()=>{const w=document.querySelector('table.rec').parentElement,h=document.querySelector('table.rec thead th').getBoundingClientRect(),wr=w.getBoundingClientRect();return [Math.round(h.top-wr.top),w.scrollTop]});ok(hy[1]===0||hy[0]<=2,`${label}: 스크롤해도 정렬 머리줄 고정 ${hy}`)}
   // 리그 연대기(시대 변화): 순위·기록 화면 카드, 가상 규정 토글 왕복
-  await nav('리그','순위·기록');{const t=await pg.evaluate(()=>document.body.innerText);ok(/리그 연대기/.test(t)&&/가상 규정 변화/.test(t),`${label}: 리그 연대기 카드`);if(await click('button[data-act="eraToggle"]')){await pg.waitForTimeout(120);const t2=await pg.evaluate(()=>document.body.innerText);ok(/실제 리그 환경 그대로/.test(t2),`${label}: 가상 규정 끄기`);await click('button[data-act="eraToggle"]');await pg.waitForTimeout(120)}await sweep('리그 연대기')}
+  /* 리그 연대기 카드는 '수상·연대기' 화면에 있다 */await nav('리그','수상·연대기');{const t=await pg.evaluate(()=>document.body.innerText);ok(/리그 연대기/.test(t)&&/가상 규정 변화/.test(t),`${label}: 리그 연대기 카드`);if(await click('button[data-act="eraToggle"]')){await pg.waitForTimeout(120);const t2=await pg.evaluate(()=>document.body.innerText);ok(/실제 리그 환경 그대로/.test(t2),`${label}: 가상 규정 끄기`);await click('button[data-act="eraToggle"]');await pg.waitForTimeout(120)}await sweep('리그 연대기')}
   // 역대 통산(KBO 공식 통산 순위 + 게임 진행): 항목 전환·표·기록 도전
-  await nav('리그','선수 기록');if(await click('button[data-act="recSet"][data-a="v|at"]')){await pg.waitForTimeout(150);for(const c of ['H','HR','SV','SO']){await click(`button[data-act="recSet"][data-a="atc|${c}"]`);await pg.waitForTimeout(100);const at=await pg.evaluate(()=>({h:(document.querySelector('.card h2')||{}).innerText||'',n:document.querySelectorAll('.card table')[0]?document.querySelectorAll('.card table')[0].rows.length-1:0,t:document.body.innerText}));ok(/KBO 역대 통산/.test(at.h)&&at.n>=10&&/기록 도전/.test(at.t),`${label}: 역대 통산 ${c} 표 ${at.n}행`);await sweep('역대 통산 '+c)}await click('button[data-act="recSet"][data-a="v|lg"]');}
+  await nav('리그','선수 기록');if(await click('button[data-act="recSet"][data-a="v|at"]')){await pg.waitForTimeout(150);for(const c of ['H','HR','SV','SO']){await click(`button[data-act="recSet"][data-a="atc|${c}"]`);await pg.waitForTimeout(100);/* 기록 화면 맨 위에는 '리그 선두' 묶음이 있으므로 'KBO 역대 통산' 카드를 찾아 그 표를 센다 */const at=await pg.evaluate(()=>{const c=[...document.querySelectorAll('.card')].find(c=>{const h=c.querySelector('h2');return h&&/KBO 역대 통산/.test(h.innerText)});const tb=c&&c.querySelector('table');return {h:c?c.querySelector('h2').innerText:'',n:tb?tb.rows.length-1:0,t:document.body.innerText}});ok(/KBO 역대 통산/.test(at.h)&&at.n>=10&&/기록 도전/.test(at.t),`${label}: 역대 통산 ${c} 표 ${at.n}행`);await sweep('역대 통산 '+c)}await click('button[data-act="recSet"][data-a="v|lg"]');}
   else ok(false,`${label}: 역대 통산 탭 없음`);
   if(await click('button[data-act="recSet"][data-a="v|cls"]')){await pg.waitForTimeout(150);const ct=await pg.evaluate(()=>document.body.innerText);ok(/드래프트 세대/.test(ct),`${label}: 드래프트 세대 화면`);await sweep('드래프트 세대');await click('button[data-act="recSet"][data-a="v|lg"]');}else ok(false,`${label}: 드래프트 세대 탭 없음`);
   // 8) 저장 → 새로고침 → 이어하기
@@ -183,7 +186,8 @@ const nav=async(g,s)=>{await pg.evaluate(()=>{const b=document.querySelector('.s
   await b.close();
 }
 (async()=>{
-  await run({width:390,height:844},'모바일','삼성');
-  await run({width:1280,height:800},'데스크톱','두산');
+  /* ONLY=mobile|desktop 으로 한쪽만 돌릴 수 있다(디버깅용) */
+  if(process.env.ONLY!=='desktop')await run({width:390,height:844},'모바일','삼성');
+  if(process.env.ONLY!=='mobile')await run({width:1280,height:800},'데스크톱','두산');
   console.log(fails?`✗ 실패 ${fails}건 / 검사 ${checks}건`:`✓ 모두 통과 (검사 ${checks}건)`);process.exit(fails?1:0);
 })();
