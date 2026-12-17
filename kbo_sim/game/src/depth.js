@@ -211,4 +211,24 @@
     for (const g in base) { const dn = Math.max(...GMAP[g].map(s => plan.risk[s].need)), need = Math.round(Math.max(base[g].need, dn) * 100) / 100; base[g].need = need; base[g].depth = Math.round(dn * 100) / 100; base[g].level = need >= 0.3 ? 'high' : need >= 0.12 ? 'mid' : 'low'; base[g].slots = GMAP[g].filter(s => plan.risk[s].need >= 0.12); }
     return base;
   };
+  /* 육성 파이프라인(Stove Office 비교 차용 4): 자리별 현재 주전 + 내 구단 24세 이하 국내 선수(군 복무 포함)와 '1군 예상 연도'.
+   *  1군 예상 연도 = depthPlan(보이는 정보만: 지금 OVR + 스카우트 추정 상한)에서 처음으로 주전·백업(투수는 선발 5·불펜 7) 안에 드는 해. 3년 뒤까지 없으면 null(4년+).
+   *  자리 배정: 타자는 그 해 뎁스에서 맡은 자리, 없으면 주포지션(지명타자는 수비 적합도가 가장 높은 자리), 투수는 선발/구원 역할. 정답(진짜 정점)은 쓰지 않는다. */
+  proto.pipeline = function (t) {
+    const S = this.S; t = t || S.userTeam; const plan = this.depthPlan(t), Y0 = plan.years[0].Y;
+    const ps = this.players(t).concat(Object.values(S.players).filter(p => p.team === 'MIL' && p.milTeam === t)).filter(p => p.age <= 24 && !p.foreign);
+    const where = (p, d) => {
+      if (p.type === 'P') { if (d.SP.list.some(e => e.p.id === p.id)) return { s: 'SP', r: '선발' }; if (d.RP.list.some(e => e.p.id === p.id)) return { s: 'RP', r: '불펜' }; return null; }
+      for (const s of SHOW) { const x = d[s]; if (x.st && x.st.p.id === p.id) return { s, r: '주전' }; } for (const s of SHOW) { if (d[s].bk.some(e => e.p.id === p.id)) return { s, r: '백업' }; } return null;
+    };
+    const home = p => { if (p.type === 'P') return p.role === 'SP' ? 'SP' : 'RP'; if (SHOW.includes(p.pos)) return p.pos; let b = '1B', bl = -1; for (const s of SHOW) { const l = this.fitLevel(p, s); if (l > bl) { bl = l; b = s; } } return b; };
+    const out = {}; for (const s of SLOTS) { const d0 = plan.years[0].d; out[s] = { s, ko: SLOT_KO[s], cur: s === 'SP' ? d0.SP.list.slice(0, 2).map(e => e.p) : s === 'RP' ? d0.RP.list.slice(0, 2).map(e => e.p) : d0[s].st ? [d0[s].st.p] : [], lvl: plan.risk[s].worst, list: [] }; }
+    for (const p of ps) {
+      let first = null; for (const y of plan.years) { const w = where(p, y.d); if (w) { first = { Y: y.Y, k: y.k, s: w.s, r: w.r }; break; } }
+      const s = first ? first.s : home(p), line = plan.lines.get(p.id) || [];
+      out[s].list.push({ p, id: p.id, ko: p.ko, age: p.age, o: this.ovr(p), c: visCeil(p), Y: first ? first.Y : null, r: first ? first.r : null, now: !!(first && first.k === 0 && p.active), mil: p.team === 'MIL', o3: line[3] ? line[3].o : null });
+    }
+    for (const s of SLOTS) out[s].list.sort((a, b) => (a.Y === null) - (b.Y === null) || (a.Y || 0) - (b.Y || 0) || b.o - a.o);
+    return { Y0, slots: out, n: ps.length };
+  };
 });

@@ -1487,3 +1487,14 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 /* 결정 마감(decflow.js): 진행 버튼이 '결정 필요'일 때 경고색 */
 .fmtop .fmgo.due, .fmtab > button.fmgo2.due { background: var(--neg); border-color: var(--neg); color: #fff; }
 .evdeleg label { display: inline-flex; align-items: center; gap: 4px; }
+
+/* 육성 파이프라인 다이아몬드 */
+.pdia { position: relative; height: 620px; margin-top: 8px; border-radius: 10px; background: var(--accent-soft); }
+.pdia .pnode { position: absolute; transform: translateX(-50%); width: 30%; max-width: 250px; }
+.pdia2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.pnode { border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; padding: 6px 8px; background: var(--surface2); font-size: 12.5px; }
+.pnode.lv-good { border-left-color: var(--pos); } .pnode.lv-avg { border-left-color: var(--muted); } .pnode.lv-weak { border-left-color: var(--warn); } .pnode.lv-gap { border-left-color: var(--neg); }
+.pnode .pnhd { display: flex; align-items: center; gap: 6px; } .pnode .plv { font-size: 11px; color: var(--muted); }
+.pnode .pncur { margin-bottom: 3px; } .pnode .pnrow { display: flex; justify-content: space-between; align-items: center; gap: 4px; cursor: pointer; padding: 1px 0; }
+.pnode .pnrow .chip { font-size: 10.5px; padding: 0 5px; }
+@media (max-width: 700px) { .pdia { height: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: none; } .pdia .pnode { position: static; transform: none; width: auto; max-width: none; } }
