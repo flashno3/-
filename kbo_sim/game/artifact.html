@@ -18807,6 +18807,10 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const ex = !!L.S.oddsExact, w = L.oddsWidth ? L.oddsWidth() : 15;
     return `<div class="card"><h2>결정 카드 확률 표시</h2><div class="row small">${[['range', '범위로 보기(기본)'], ['exact', '정확한 숫자']].map(([k, t]) => `<button class="sm ${(ex ? 'exact' : 'range') === k ? 'primary' : ''}" data-act="oddsSet" data-a="${k}">${t}</button>`).join('')}</div><div class="small muted">범위로 보면 성공·재발 확률이 '55~70%'처럼 나옵니다. 실제 확률은 항상 범위 안에 있고, 범위 폭은 총괄 코치 수준에 따라 달라집니다(지금 ${w}%p). 새로 열리는 결정부터 적용됩니다.</div></div>`;
   }
+  function watchCard() {   /* 경기 관전 기본값(이 기기 저장): 자동 재생 범위·속도, 자동 진행 멈춤 조건 */
+    const tg = (k, t) => `<button class="sm ${pref(k, '0') === '1' ? 'primary' : ''}" data-act="watchSet" data-a="stop:${k}=${pref(k, '0') === '1' ? 0 : 1}">${t} ${pref(k, '0') === '1' ? 'ON' : 'OFF'}</button>`;
+    return `<div class="card"><h2>경기 관전</h2><div class="small"><b>자동 재생 범위·속도</b></div>${watchSeg('watchSet', '')}<div class="small" style="margin-top:8px"><b>자동 진행 멈춤</b> <span class="muted">(직접 지휘 중 '이닝/경기 끝까지'·자동 재생)</span></div><div class="row small" style="gap:6px">${[[0, '체력 알림 끔'], [30, '남은 체력 30%'], [15, '남은 체력 15%']].map(([v, t]) => `<button class="sm ${+pref('stopFat', '0') === v ? 'primary' : ''}" data-act="watchSet" data-a="stop:stopFat=${v}">${t}</button>`).join('')}</div><div class="row small" style="gap:6px">${tg('stopRisp', '내 수비 중 득점권')}${tg('stopClose', '7회 이후 2점 차 이내')}${tg('stopLead', '역전·동점 허용')}</div><div class="small muted">경기 전 브리핑의 '즉시 결과'는 자동 진행과 같은 방식(코치진 지휘)으로 결과를 냅니다.</div></div>`;
+  }
   function decPolCard() {   /* 결정 마감 멈춤·위임(decflow.js) */
     if (!L.decPolicy) return ''; const pol = L.decPolicy(), dt = L.decDelegTypes();
     return `<div class="card"><h2>결정 마감·위임</h2><div class="row small">마감일에 진행 멈춤 ${[['must', '필수 결정만(기본)'], ['all', '모든 결정'], ['off', '멈추지 않음']].map(([k, t]) => `<button class="sm ${pol === k ? 'primary' : ''}" data-act="decPol" data-a="${k}">${t}</button>`).join('')}</div><div class="small muted">결정 소식은 마감일까지 고르지 않으면 기본 선택으로 처리됩니다. '필수'(트레이드 요청·출전 불만·이사회 점검·선수 갈등·빈볼 시비·영구결번 심의 등)는 마감일에 진행 버튼이 '결정 필요'로 바뀌고, 직접 고르거나 위임해야 넘어갑니다.</div><div class="small" style="margin-top:8px"><b>앞으로 위임하는 종류</b> ${dt.length ? dt.map(k => `<span class="chip">${esc(EV_KIND[k] || k)} <button class="linkbtn" data-act="evDelegOff" data-a="${esc(k)}" aria-label="위임 해제">✕</button></span>`).join(' ') : '<span class="muted">없음 — 결정 카드의 \'이 종류는 앞으로 위임\'으로 추가합니다.</span>'}</div></div>`;
@@ -18825,7 +18829,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const r = ui.integ; return `<div class="card"><div class="row"><h2 style="margin:0">데이터 점검</h2><span class="sp"></span><button class="sm primary" data-act="integrityRun">지금 점검</button></div><div class="small muted" style="margin-top:4px">같은 선수가 두 번 들어 있는지(개명·동명이인), 한 선수가 두 팀에 있는지, 계약·외국인 슬롯·엔트리에 이상이 없는지 검사합니다.</div>${r ? (r.errors.length || r.warns.length ? `<div style="margin-top:8px">${r.errors.map(e => `<div class="small neg">⚠ ${esc(e.text)}</div>`).join('')}${r.warns.map(e => `<div class="small muted">· ${esc(e.text)}</div>`).join('')}</div>` : '') + `<div class="small ${r.errors.length ? 'neg' : 'pos'}" style="margin-top:6px">${r.errors.length ? `오류 ${r.errors.length}건` : '이상 없음'} · 점검한 선수 ${r.checked}명${r.warns.length ? ` · 확인 필요 ${r.warns.length}건` : ''}</div>` : ''}</div>`;
   }
   function screenSave() {
-    return prefCard() + oddsCard() + decPolCard() + gmCard(true) + integrityCard() + `<div class="card"><h2>저장·불러오기</h2><p class="small muted">진행 상황은 자동 저장됩니다(이 브라우저에만 보관). 아래 텍스트로 백업하거나 다른 곳에서 불러올 수 있습니다.</p>
+    return prefCard() + watchCard() + oddsCard() + decPolCard() + gmCard(true) + integrityCard() + `<div class="card"><h2>저장·불러오기</h2><p class="small muted">진행 상황은 자동 저장됩니다(이 브라우저에만 보관). 아래 텍스트로 백업하거나 다른 곳에서 불러올 수 있습니다.</p>
       <div class="row"><button class="primary" data-act="saveNow">지금 저장</button><button data-act="exportSave">백업 텍스트 만들기</button><button class="warn" data-act="newGameMenu">새 게임(팀 다시 선택)</button></div>
       <textarea id="saveText" placeholder="여기에 백업 텍스트를 붙여넣고 [불러오기]를 누르세요">${esc(ui.saveText)}</textarea><div class="row"><button data-act="importSave">불러오기</button></div></div>`;
   }
@@ -18974,10 +18978,14 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     if (!L.isDuelSpot(g, lv.duelN || 0)) return false; openDuel(lv, g, true); return true;
   }
   const flowStop = lv => { if (lv && lv.flowT) { clearTimeout(lv.flowT); lv.flowT = null; } };
+  const WATCH = [['all', '모든 타석'], ['key', '주요 장면'], ['runs', '득점 장면']], FLOWS = [[1100, '느리게'], [700, '기본'], [400, '빠르게'], [200, '매우 빠르게']];
+  const watchSeg = (act, pre) => `<div class="seg">${WATCH.map(([k, t]) => `<button data-act="${act}" data-a="${pre}watch:${k}" aria-pressed="${pref('watch', 'all') === k}">${t}</button>`).join('')}</div><div class="seg">${FLOWS.map(([v, t]) => `<button data-act="${act}" data-a="${pre}flow:${v}" aria-pressed="${+pref('flowMs', '700') === v}">${t}</button>`).join('')}</div><div class="small muted">주요 장면 = 안타·득점·역전/동점·끝내기 등만 연출하고 나머지 타석은 빠르게 넘깁니다. 경기 결과는 관전 범위와 무관합니다.</div>`;
   function flowTick() {
     const lv = ui.live; if (!lv) return; lv.flowT = null; const g = lv.ctx.live; if (g.finished || lv.duel) { render(); return; }
     if (busyScrolling()) { lv.flowT = setTimeout(flowTick, 300); return; }   /* 손가락으로 화면을 쓸어 올리는 중에는 다음 타석으로 넘기지 않는다(다시 그리기가 스크롤을 끊음) */
-    lv.halt = false; liveRun('flow'); if (ui.live !== lv || g.finished || lv.duel || lv.halt) return;
+    lv.halt = false; liveRun('flow', true); if (ui.live !== lv) return; if (g.finished || lv.duel || lv.halt) { render(); return; }
+    let skip = false; { const w = pref('watch', 'all'), an = lv.anim; if (w !== 'all' && an) { const big = an.runs > 0 || !!an.flag, hit = ['1B', '2B', '3B', 'HR', 'ROE'].includes(an.e); if (!(big || (w === 'key' && hit))) { lv.anim = null; skip = true; } } }   /* 관전 범위: 주요 장면(안타·득점·승부 흐름)만 / 득점 장면만 연출, 나머지 타석은 기록만 남기고 빠르게 넘긴다(결과는 같음) */
+    if (skip) { lv.flowT = setTimeout(flowTick, 60); render(); return; }
     render(); const a = lv.anim, base = +pref('flowMs', '700'); lv.flowT = setTimeout(flowTick, Math.max(base, a && a.end ? Math.round((a.end + 0.35) * 1000) : 0));   /* 연출이 끝날 때까지 기다린다 */
   }
   const lhb = (b, p) => { const x = b && P(b.id), y = p && P(p.id); return !!(x && (x.bats === 'L' || (x.bats === 'S' && !(y && y.throws === 'L')))); };   /* 좌타석(스위치는 우투 상대 좌타석) */
@@ -19060,7 +19068,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
         if ((mode === 'pa' || mode === 'flow') && pa) { const mine = side0 === us; if (['1B', '2B', '3B', 'HR'].includes(pa.e)) FX.play('crack'); if (pa.e === 'K' && !mine) FX.play('k'); if (pa.runs > 0 && mine) { FX.play('roar'); FX.play('fanfare'); } if (pa.e === 'HR' && mine) FX.vib([40, 60, 40]); } }
       if (g.finished) { lv.feed.unshift({ w: '', t: `경기 종료 ${KO[g.away]} ${g.score.away} : ${g.score.home} ${KO[g.home]}`, sys: true }); if (us === 'home' && g.score.home > g.score.away && !g.top && g.inning >= 9) { const last = g.log.slice(l0).filter(e => e.k === 'PA').pop(); if (last && last.runs > 0) { lv.feed.unshift({ w: '', t: '끝내기 승리', sys: true, cm: true }); FX.play('roar'); FX.play('fanfare'); FX.vib([80, 50, 80, 50, 160]); } } break; }
       if (mode === 'pa') break;
-      { const post = stopState(g, us, lv); if ((post.fat && !pre.fat) || (post.risp && !pre.risp)) { lv.feed.unshift({ w: lv.lbl || '', t: post.fat && !pre.fat ? `⏸ 멈춤: ${P(g.pitcher.id) ? P(g.pitcher.id).ko : '투수'}의 남은 체력 ${fatLeft(g)}% (설정 ${lv.stops.fat}% 이하)` : '⏸ 멈춤: 득점권 주자가 나갔습니다', sys: true, cm: true }); lv.halt = true; break; } }
+      { const post = stopState(g, us, lv), lost = !!(lv.stops.lead && ((pre.diff > 0 && post.diff <= 0) || (pre.diff === 0 && post.diff < 0))), cl = post.close && !lv.closeHit; if ((post.fat && !pre.fat) || (post.risp && !pre.risp) || lost || cl) { if (cl) lv.closeHit = true; lv.feed.unshift({ w: lv.lbl || '', t: post.fat && !pre.fat ? `⏸ 멈춤: ${P(g.pitcher.id) ? P(g.pitcher.id).ko : '투수'}의 남은 체력 ${fatLeft(g)}% (설정 ${lv.stops.fat}% 이하)` : post.risp && !pre.risp ? '⏸ 멈춤: 득점권 주자가 나갔습니다' : lost ? (post.diff < 0 ? '⏸ 멈춤: 역전을 허용했습니다' : '⏸ 멈춤: 동점을 허용했습니다') : (post.diff === 0 ? `⏸ 멈춤: ${g.inning}회 동점 접전` : `⏸ 멈춤: ${g.inning}회 ${Math.abs(post.diff)}점 차 접전`), sys: true, cm: true }); lv.halt = true; break; } }
       if (mode === 'flow') break;
       if (mode === 'inning' && (g.inning !== start || g.top !== st)) break;
     }
@@ -19114,7 +19122,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 
   /* ---------------- 세분화 지시: 타자별 접근 · 교체 예약 · 자동 진행 멈춤 조건 ----------------
    * 모두 화면(UI) 단계의 편의 기능이다. 실제 효과는 같은 작전 함수(setTactic·changePitcher·pinchHit)를 같은 시점에 호출하는 것과 같아 엔진은 그대로다. */
-  const lvOrders = lv => { lv.batPlan = lv.batPlan || {}; lv.resv = lv.resv || []; lv.stops = lv.stops || { fat: 0, risp: false }; lv.form = lv.form || {}; if (!lv.batBase) lv.batBase = lv.ctx.live.tact[lv.ctx.userSide].bat || 'normal'; return lv; };
+  const lvOrders = lv => { lv.batPlan = lv.batPlan || {}; lv.resv = lv.resv || []; lv.stops = lv.stops || { fat: +pref('stopFat', '0') || 0, risp: pref('stopRisp', '0') === '1', close: pref('stopClose', '0') === '1', lead: pref('stopLead', '0') === '1' }; lv.form = lv.form || {}; if (!lv.batBase) lv.batBase = lv.ctx.live.tact[lv.ctx.userSide].bat || 'normal'; return lv; };
   const fatLeft = g => Math.max(0, 100 - Math.round(g.pitchFatigue(g.fldSide).pct * 100));
   function applyOrders() {
     const lv = lvOrders(ui.live), g = lv.ctx.live, us = lv.ctx.userSide, myBat = g.batSide === us, myField = g.fldSide === us, E = lv.ctx.E;
@@ -19136,7 +19144,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const lv = lvOrders(ui.live), n = lv.resv.length, st = [lv.stops.fat ? `체력 ${lv.stops.fat}%` : '', lv.stops.risp ? '득점권' : ''].filter(Boolean);
     return `<div class="tacts small" style="margin-top:6px"><button class="sm" data-act="livePop" data-a="plan">예약·멈춤 설정</button>${n ? `<span class="chip in">예약 ${n}건</span>` : ''}${st.length ? `<span class="chip in">멈춤: ${st.join('·')}</span>` : ''}${Object.keys(lv.batPlan).length ? `<span class="chip in">타자별 접근 ${Object.keys(lv.batPlan).length}명</span>` : ''}</div>`;
   }
-  function stopState(g, us, lv) { const myField = g.fldSide === us; return { fat: !!(lv.stops.fat && myField && fatLeft(g) <= lv.stops.fat), risp: !!(lv.stops.risp && myField && (g.bases[1] || g.bases[2])) }; }
+  function stopState(g, us, lv) { const myField = g.fldSide === us, sc = L.liveScore(g), op = us === 'home' ? 'away' : 'home', diff = sc[us] - sc[op]; return { fat: !!(lv.stops.fat && myField && fatLeft(g) <= lv.stops.fat), risp: !!(lv.stops.risp && myField && (g.bases[1] || g.bases[2])), close: !!(lv.stops.close && g.inning >= 7 && Math.abs(diff) <= 2), diff }; }   /* close: 7회 이후 2점 차 이내 · diff: 우리 기준 점수 차(역전·동점 허용 감지) */
   function pickerHtml() {
     const lv = ui.live, ctx = lv.ctx, g = ctx.live, us = ctx.userSide, E = ctx.E, pk = lv.pick; if (!pk) return '';
     const close = '<button class="sm" data-act="livePickClose">닫기</button>';
@@ -19289,7 +19297,9 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       const rl = lv.resv.map(r => `<div class="row small" style="flex-wrap:nowrap"><span style="flex:1;min-width:0">${r.kind === 'pc' ? `남은 체력 ${r.thr}% 이하 → <b>${esc(P(r.to) ? P(r.to).ko : '')}</b> 투입` : `<b>${esc(P(r.batter) ? P(r.batter).ko : '')}</b> 타석 → <b>${esc(P(r.to) ? P(r.to).ko : '')}</b> 대타`}</span><button class="sm" data-act="popDo" data-a="rv:del:${r.id}">취소</button></div>`).join('');
       body = `<div class="small"><b>자동 진행 멈춤</b> <span class="muted">('이닝 끝까지'·'경기 끝까지' 중 이 조건이 새로 생기면 멈춥니다)</span></div>
         <div class="seg">${[[0, '체력 알림 끔'], [30, '남은 체력 30%'], [15, '남은 체력 15%']].map(([v, t]) => `<button data-act="popDo" data-a="set:stopfat:${v}" aria-pressed="${lv.stops.fat === v}">${t}</button>`).join('')}</div>
-        <div class="seg"><button data-act="popDo" data-a="set:stoprisp:${lv.stops.risp ? 0 : 1}" aria-pressed="${lv.stops.risp}">내 수비 중 득점권 주자 ${lv.stops.risp ? 'ON' : 'OFF'}</button></div>
+        <div class="seg"><button data-act="popDo" data-a="set:stoprisp:${lv.stops.risp ? 0 : 1}" aria-pressed="${lv.stops.risp}">내 수비 중 득점권 주자 ${lv.stops.risp ? 'ON' : 'OFF'}</button><button data-act="popDo" data-a="set:stopclose:${lv.stops.close ? 0 : 1}" aria-pressed="${!!lv.stops.close}">7회 이후 접전 ${lv.stops.close ? 'ON' : 'OFF'}</button><button data-act="popDo" data-a="set:stoplead:${lv.stops.lead ? 0 : 1}" aria-pressed="${!!lv.stops.lead}">역전·동점 허용 ${lv.stops.lead ? 'ON' : 'OFF'}</button></div>
+        <div class="small muted">멈춤 설정은 다음 경기에도 그대로 씁니다(이 기기 저장).</div>
+        <div class="small" style="margin-top:6px"><b>자동 재생</b> <span class="muted">(▶ 자동 진행)</span></div>${watchSeg('popDo', 'set:')}
         <div class="small" style="margin-top:6px"><b>예약</b> <span class="muted">(조건이 되면 자동으로 실행)</span></div>${rl || '<div class="small muted">예약이 없습니다.</div>'}
         <div class="small" style="margin-top:6px">투수 교체 예약</div>
         <div class="row">${sel('rvpcpct', [[40, '남은 체력 40%'], [30, '남은 체력 30%'], [15, '남은 체력 15%']], f.rvpcpct || 30)}${sel('rvpcto', cands.map(p => [p.id, `${p.ko} (${L.ovr(p)})`]), f.rvpcto || '')}<button class="sm primary" data-act="popDo" data-a="rv:addpc" ${cands.length ? '' : 'disabled'}>예약</button></div>
@@ -19365,7 +19375,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
         ${stakesHtml(L.stakes(L.S.userTeam, pg.opp))}
         <div class="small muted" style="margin-top:8px">상대 타순: ${pg.oppLineup.map(x => `${esc(x.ko)}${x.hand ? `<span class="small">(${HAND[x.hand] || ''})</span>` : ''}`).join(' · ')}</div></div>
       <div class="card"><h2>우리 타순 — 상대 선발 기준</h2><div class="small muted">출루·홈런·삼진은 이 상대 선발에게 각 타자가 낼 타석당 확률입니다(구장·상대 수비 반영).</div>${tbl}${cmp}${tn ? `<button style="width:100%;min-height:44px;margin-top:8px" data-act="preUndo">오늘 타순 적용 취소</button>` : ''}${note}</div>
-      <div class="card"><div class="row"><button class="primary big" style="flex:1" data-act="preStart">경기 시작</button></div>
+      <div class="card"><div class="row"><button class="primary big" style="flex:1" data-act="preStart">경기 시작</button><button class="big" data-act="preInstant" title="자동 진행과 같은 방식(코치진 지휘)으로 바로 결과를 냅니다">즉시 결과</button></div>
         <label class="row small" style="gap:6px;margin-top:8px"><input type="checkbox" data-act="preSkip" ${pref('briefSkip', '0') === '1' ? 'checked' : ''}>다음부터 경기 전 브리핑 건너뛰기 <span class="muted">(설정은 이 기기에 저장)</span></label></div></div>`;
   }
   /* 승리 확률(참고용, ⚠ 단순 모델): 현재 이닝·초말·아웃·주자·점수 차에서 남은 경기를 리그 평균 타석 결과(이 게임의 보정 리그 비율)로 2,000번 굴린다.
@@ -20029,6 +20039,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     postAll() { let n = 0; const list = []; while (!L.S.post.done && !L.userInPost() && n++ < 40) { const r = L.simPostGame(); if (r) list.push(r); } if (list.length) openPostSheet(list); autosave(); render(); },
     postLive() { openLive(null, 0, true); },
     preStart() { const pre = ui.pre; if (!pre) return; ui.pre = null; startPlay(pre.g, pre.idx); },
+    preInstant() { const pre = ui.pre; if (!pre) return; ui.pre = null; openLive(pre.g, pre.idx, false); const lv = ui.live; if (!lv) return; lv.instant = true; L.playAuto(lv.ctx); A.liveFinish(); },   /* 즉시 결과: 자동 진행과 같은 경로(playAuto → finishUserGame) */
+    watchSet(a) { const [x, y] = String(a).split(':'); if (x === 'watch') setPref('watch', WATCH.some(w => w[0] === y) ? y : 'all'); else if (x === 'flow') setPref('flowMs', String(FLOWS.some(f => String(f[0]) === y) ? +y : 700)); else if (x === 'stop') { const [k, v] = y.split('='); if (['stopRisp', 'stopClose', 'stopLead'].includes(k)) setPref(k, v === '1' ? '1' : '0'); if (k === 'stopFat') setPref('stopFat', String([0, 15, 30].includes(+v) ? +v : 0)); } render(); },
     preSkip(_a, el) { setPref('briefSkip', el && el.checked ? '1' : '0'); },
     preUndo() { L.clearTonight(); if (ui.pre) ui.pre.pg = null; toast('오늘 타순 적용을 취소했습니다.'); render(); },
     preApply() {
@@ -20323,8 +20335,11 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       lvOrders(lv); const g = lv.ctx.live, us = lv.ctx.userSide;
       if (t === 'tac') liveTactic(x); else if (t === 'po') liveTactic('po', x);
       else if (t === 'set' && (x === 'bplan' || x === 'bbase')) { if (x === 'bplan') lv.batPlan[g.batter.id] = y; else { lv.batBase = y; } applyOrders(); render(); }
-      else if (t === 'set' && x === 'stopfat') { lv.stops.fat = +y; lv.pop = 'plan'; render(); }
-      else if (t === 'set' && x === 'stoprisp') { lv.stops.risp = y === '1'; lv.pop = 'plan'; render(); }
+      else if (t === 'set' && x === 'stopfat') { lv.stops.fat = +y; setPref('stopFat', String(+y)); lv.pop = 'plan'; render(); }
+      else if (t === 'set' && (x === 'stopclose' || x === 'stoplead')) { const k = x === 'stopclose' ? 'close' : 'lead'; lv.stops[k] = y === '1'; setPref(x === 'stopclose' ? 'stopClose' : 'stopLead', y === '1' ? '1' : '0'); if (k === 'close' && y === '1') lv.closeHit = false; lv.pop = 'plan'; render(); }
+      else if (t === 'set' && x === 'watch') { setPref('watch', WATCH.some(w => w[0] === y) ? y : 'all'); lv.pop = 'plan'; render(); }
+      else if (t === 'set' && x === 'flow') { setPref('flowMs', String(FLOWS.some(f => String(f[0]) === y) ? +y : 700)); lv.pop = 'plan'; render(); }
+      else if (t === 'set' && x === 'stoprisp') { lv.stops.risp = y === '1'; setPref('stopRisp', y === '1' ? '1' : '0'); lv.pop = 'plan'; render(); }
       else if (t === 'rv') {
         const q = n => (document.querySelector(`[data-sel="${n}"]`) || {}).value || lv.form[n];
         if (x === 'del') lv.resv = lv.resv.filter(r => String(r.id) !== y);
@@ -20338,7 +20353,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     liveDo(a, b) { liveTactic(a, b); },
     liveAbort() { const lv = ui.live; flowStop(lv); lv.duel = null; lv.duelRes = null; lv.ctx.auto = true; const g = lv.ctx.live; L.playAuto(lv.ctx); lv.feed.unshift({ w: '', t: `경기 종료 ${KO[g.away]} ${g.score.away} : ${g.score.home} ${KO[g.home]}`, sys: true }); lv.sheet = null; lv.pick = null; render(); },
     liveFinish() { flowStop(ui.live);
-      const lv = ui.live, post = lv.post, before = lv.before; let rv = []; let pbp = null; try { const g0 = lv.ctx.live; pbp = L.pbpSave({ day: L.S.day, post: !!post, lbl: post ? '포스트시즌' : L.dateStr(L.S.day), home: g0.home, away: g0.away, rh: g0.score.home, ra: g0.score.away }, lv.feed); } catch (e) { pbp = null; }   /* 중계 기록 보관(화면에 보였던 문구 그대로) */ try { rv = L.reviewDecisions(lv.ctx.live, lv.dec); } catch (e) { rv = []; } lv.ctx.duels = (lv.duels || []).slice(); const r = post ? L.finishUserPostGame(lv.ctx) : L.finishUserGame(lv.ctx); const dl = L.duelLast;
+      const lv = ui.live, post = lv.post, before = lv.before; let rv = []; let pbp = null; if (!lv.instant) try { const g0 = lv.ctx.live; pbp = L.pbpSave({ day: L.S.day, post: !!post, lbl: post ? '포스트시즌' : L.dateStr(L.S.day), home: g0.home, away: g0.away, rh: g0.score.home, ra: g0.score.away }, lv.feed); } catch (e) { pbp = null; }   /* 중계 기록 보관(화면에 보였던 문구 그대로) */ try { rv = L.reviewDecisions(lv.ctx.live, lv.dec); } catch (e) { rv = []; } lv.ctx.duels = (lv.duels || []).slice(); const r = post ? L.finishUserPostGame(lv.ctx) : L.finishUserGame(lv.ctx); const dl = L.duelLast;
       ui.live = null; ui.review = rv; autosave(); if (post) openPostSheet([r]); else openResultSheet(before); if (ui.review && ui.sheet && ui.review.length) ui.sheet.html += reviewHtml(ui.review); if (ui.sheet && dl) ui.sheet.html += duelSumHtml(lv.duels, dl); if (ui.sheet && pbp) ui.sheet.html += `<details class="pbpd"><summary class="small">📝 중계 기록 전체 (${pbp.n}줄) — 일정 화면에서도 다시 볼 수 있습니다</summary>${pbpHtml(pbp)}</details>`; ui.review = null; render(); window.scrollTo(0, 0);
     }
   };
