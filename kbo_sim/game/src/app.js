@@ -1349,7 +1349,12 @@
     { const rc = rumChip(p); if (rc) out.push(rc.trim()); }
     return out.length ? `<div class="sstrip">${out.join('')}</div>` : '';
   }
-  function moodChip(p) {
+  function shpChip(p) {   /* 실전 감각(sharp.js): 모든 구단 같은 규칙이므로 상대 선수에게도 표시 */
+    const s = L.shpTag && L.shpTag(p); if (!s) return '';
+    return ` <span class="chip ${s.v > 0 ? 'in' : 'warn'}" title="${esc(`실전 감각 ${s.v > 0 ? '좋음' : '저하'} — ${s.why}: 경기 능력치가 컨디션 약 ${s.steps > 0 ? '+' : ''}${s.steps}단계만큼 보정되며, 1군 경기일 ${s.n}일에 걸쳐 사라집니다`)}">${s.v > 0 ? '감각↑' : '감각↓'}</span>`;
+  }
+  function moodChip(p) { return moodChip0(p) + shpChip(p); }
+  function moodChip0(p) {
     if (p.team !== U()) return ''; const m = L.moodOf(p); if (!m) return '';
     const until = p.mood && L.S.day < p.mood.until ? p.mood.until : (L.S.teamMood && L.S.day < L.S.teamMood.until ? L.S.teamMood.until : null);
     return ` <span class="chip ${m > 0 ? 'in' : 'warn'}" title="컨디션 ${m > 0 ? '+' : ''}${m}: 경기 능력치가 OVR 약 ${m > 0 ? '+' : ''}${(m * 0.55).toFixed(1)} 보정됩니다${until ? ' (~' + L.dateStr(until) + ')' : ''}">${m > 0 ? '▲호조' : '▼부진'}${Math.abs(m)}</span>`;
@@ -2476,6 +2481,15 @@
       ${rows || '<div class="small muted" style="margin-top:6px">훈련 중인 선수가 없습니다.</div>'}
       <div class="small" style="margin-top:8px"><b>멀티 포지션 선수</b> <span class="muted">${mp.length}명 · ● 주포지션 ○ 소화 가능</span></div><div class="chips wrap" style="margin-top:4px">${mrows || '<span class="small muted">주 포지션 외에 소화 가능한 위치가 있는 선수가 없습니다.</span>'}</div></div>`;
   }
+  function sharpCard() {   /* 스프링캠프 청백전·연습경기 결과 + 실전 감각 보정 중인 내 선수(sharp.js) */
+    if (!L.shpTag) return ''; const c = L.campGames(), mine = L.players(U()).map(p => ({ p, s: L.shpTag(p) })).filter(x => x.s).sort((a, b) => a.s.v - b.s.v), SC = { star: '주전 위주', young: '유망주 시험', skip: '고르게' };
+    if (!c && !mine.length) return ''; const nm = id => (L.S.players[id] ? esc(L.S.players[id].ko) : '-');
+    const games = c && c.games.length ? c.games.map(g => `<div class="small">연습경기 vs ${esc(KO[g.opp] || g.opp)} <b>${g.rs}:${g.ra}</b> <span class="chip ${g.res === 'W' ? 'in' : g.res === 'L' ? 'warn' : ''}">${g.res === 'W' ? '승' : g.res === 'L' ? '패' : '무'}</span> <span class="muted">수훈 ${nm(g.mvpB)}·${nm(g.mvpP)}</span></div>`).join('') : '';
+    const lim = a => a.length > 12 ? a.slice(0, 12).concat([null]) : a, rows = lim(mine.filter(x => x.s.v < 0)).concat(lim(mine.filter(x => x.s.v > 0).reverse())).map(x => !x ? '<span class="small muted">…</span>' : `<span class="chip ${x.s.v > 0 ? 'in' : 'warn'}" title="${esc(x.s.why)} · 컨디션 약 ${x.s.steps > 0 ? '+' : ''}${x.s.steps}단계">${esc(x.p.ko)} ${x.s.v > 0 ? '↑' : '↓'}${x.s.n}</span>`).join(' ');
+    return `<div class="card"><div class="row"><h2 style="margin:0">실전 감각</h2><span class="sp"></span><span class="small muted">${c ? `청백전 ${c.scrim ? SC[c.scrim] : '미정'} · 연습경기 ${c.games.length}회` : `보정 중 ${mine.length}명`}</span></div>
+      <div class="small muted" style="margin-top:4px">15일 이상 결장 뒤 복귀하면 감각이 떨어졌다가 1군 경기일마다 회복됩니다(모든 구단 같은 규칙). 스프링캠프 청백전 운영과 연습경기 수훈은 개막 직후 몇 경기일 동안만 반영되고, 연습경기는 시즌 기록·순위에 들어가지 않습니다.</div>
+      ${games ? `<div style="margin-top:6px">${games}</div>` : ''}${rows ? `<div class="chips wrap" style="margin-top:6px">${rows}</div><div class="small muted" style="margin-top:4px">↓ 감각 저하 · ↑ 감각 좋음 · 숫자 = 남은 1군 경기일</div>` : ''}</div>`;
+  }
   function screenTrain() {
     const S = L.S; ui.trainPv = L.trainPreview();
     const pr = L.trainPresets(), presets = pr.map(x => `<span class="presetchip"><button class="sm" data-act="trainPreset" data-a="${x.id}" title="${esc(x.tip || '내가 저장한 설정')}">${esc(x.name)}</button>${x.builtin ? '' : `<button class="sm" data-act="trainPresetDel" data-a="${x.id}" aria-label="삭제">✕</button>`}</span>`).join('');
@@ -2483,7 +2497,7 @@
     const F = L.trainForecast(), pv = ui.trainPv, risk = L.trainRiskList(), camp = L.camp(), ci = L.campInfo(), canCamp = !L.campCanSet(), log = (S.trainLog || []).slice(0, 8);
     const campSide = side => { const c = camp[side], info = L.trainFocusInfo(side), keys = L.trainFocusKeys(side).filter(k => k !== 'none'); return `<div class="small" style="margin-top:6px"><b>${side === 'B' ? '타자 캠프' : '투수 캠프'}</b></div><div class="chips wrap">${keys.map(k => `<button class="sm ${c.focus === k ? 'primary' : ''}" data-act="campSet" data-a="${side}:${k}:${c.level}" ${canCamp ? '' : 'disabled'}>${info[k].n}</button>`).join('')}</div><div class="chips wrap">${[0, 1, 2, 3].map(v => `<button class="sm ${c.level === v ? 'primary' : ''}" data-act="campSet" data-a="${side}:${c.focus}:${v}" ${canCamp ? '' : 'disabled'}>${ci.names[v]}${v ? ` · ${ci.cost[v]}억` : ''}</button>`).join('')}</div>`; };
     const coachTable = ['B', 'P'].map(side => { const info = L.trainFocusInfo(side); return L.trainFocusKeys(side).filter(k => info[k].coach).map(k => { const c = L.trainCoach(side, k); return `<tr><td class="l">${side === 'B' ? '타자' : '투수'} ${info[k].n}</td><td class="l">${esc(c.who)}</td><td>${c.rating} (${c.grade})</td><td>×${c.cf.toFixed(2)}</td></tr>`; }).join(''); }).join('');
-    return `${prospectCard()}<div class="card"><div class="row"><h2 style="margin:0">훈련 센터</h2><span class="sp"></span><span class="small muted">올 시즌 누적 ${F.days}일 · 30세 이하 평균 보정 <b class="${F.avgBonus > 0 ? 'pos' : ''}">+${F.avgBonus}%</b></span></div>
+    return `${prospectCard()}${sharpCard()}<div class="card"><div class="row"><h2 style="margin:0">훈련 센터</h2><span class="sp"></span><span class="small muted">올 시즌 누적 ${F.days}일 · 30세 이하 평균 보정 <b class="${F.avgBonus > 0 ? 'pos' : ''}">+${F.avgBonus}%</b></span></div>
       <div class="small muted" style="margin-top:4px">훈련은 시즌 중 매일 누적되어 연말 성장(양의 성장분)에 곱해집니다. 집중한 능력치는 더 빨리 크고, 담당 코치의 능력에 따라 효과가 달라집니다. 설정은 언제든 바꿀 수 있으며 되돌리기가 됩니다.</div>
       <div class="small" style="margin-top:8px">프리셋</div><div class="chips wrap">${presets}</div>
       <div class="row" style="margin-top:6px"><input id="presetName" type="text" maxlength="12" placeholder="현재 설정을 저장할 이름" style="flex:1;min-width:0"><button class="sm" data-act="trainPresetSave">저장</button></div></div>

@@ -33,6 +33,7 @@ for(const [seed,team] of [[5,'Lions'],[9,'Tigers']]){
  if(pr){const pid=pr.data.pid;ok(L.resolveEvent(pr.id,'focus').ok&&c.p[pid]===5&&Math.abs(c.cost-0.2)<1e-9,'유망주 집중 지도 +5일·0.2억')}
  ok(L.resolveEvent(it.id,'ease').ok&&c.rest===14,'강도 낮춤');
  if(vt){const v=S.players[vt.data.pid],la=v.loyAdj||0;ok(L.resolveEvent(vt.id,'talk').ok&&c.tmood===1&&v.loyAdj===la+1,'면담');}
+ {const sc=open.find(e=>e.data.kind==='scrim');if(sc)ok(L.resolveEvent(sc.id,'skip').ok,'청백전 고르게(기본)');}
  ok(L.eventsOpen().filter(e=>e.type==='camp').length===0,'선택한 소식은 닫힘');
  const a0=JSON.parse(JSON.stringify(L._trainAcc()));const tr0=pr?JSON.parse(JSON.stringify(S.players[pr.data.pid].tr||null)):null;
  L.faAdvance(75);L.closeFA();L.startNewSeason();
