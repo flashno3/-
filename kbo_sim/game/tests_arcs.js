@@ -30,13 +30,13 @@ ok(nat >= 3, '자연 발생 ' + nat);
 // 선수 이탈 시 종결
 { const L = mk(3); run(L, 20); const a = L.arcStart('ace') || L.arcStart('battery'); ok(a, '시작'); L.S.players[a.pid].team = 'FA'; run(L, 2); ok(a.status === 'done', '선수 이탈 종결'); }
 // 이벤트가 외부에서 닫혀도 단계가 복구됨
-{ const L = mk(4); run(L, 20); const a = L.arcStart('ace'); ok(a, 'ace'); run(L, 1); const ev = L.eventsOpen().find(e => e.type === 'arc'); if (ev) { ev.status = 'done'; run(L, 5); ok(L.eventsOpen().some(e => e.type === 'arc') || a.status === 'done', '복구'); } }
+{ const L = mk(4); run(L, 20); const a = L.arcStart('ace'); ok(a, 'ace'); run(L, 1); const ev = L.eventsOpen().find(e => e.type === 'arc' && e.data && e.data.arc === a.id); if (ev) { ev.status = 'done'; run(L, 5); ok(L.eventsOpen().some(e => e.type === 'arc') || a.status === 'done', '복구'); } }
 console.log('arcs tests ok', n);
 
 // ---- 개편(A·B): 선택이 실제 값으로 남고, 다음 시즌 후일담으로 돌아온다 ----
 { // 힌트에 실제 수치(재발 위험·이탈 일수)가 노출되고, 결과가 컨디션·충성도에 반영
   let L, a; for (let sd = 6; sd < 30; sd++) { L = mk(sd); run(L, 20); a = L.arcStart('ace'); if (a && !L.S.players[a.pid].foreign) break; } ok(a, 'ace'); run(L, 1);
-  const ev = L.eventsOpen().find(e => e.type === 'arc'); ok(ev && /재발 위험 \d+(~\d+)?%/.test(ev.choices[0].hint) && /\d+일 이탈/.test(ev.choices[1].hint), '수치 노출 ' + (ev && ev.choices[0].hint));
+  const ev = L.eventsOpen().find(e => e.type === 'arc' && e.data && e.data.arc === a.id); ok(ev && /재발 위험 \d+(~\d+)?%/.test(ev.choices[0].hint) && /\d+일 이탈/.test(ev.choices[1].hint), '수치 노출 ' + (ev && ev.choices[0].hint));
   const p = L.S.players[a.pid], l0 = L.loyalty(p).v; L.resolveEvent(ev.id, 'shut'); ok(p.arcLoy && p.arcLoy.some(x => x.k === 'ace' && x.v === 3), 'arcLoy 기록'); ok(L.loyalty(p).v >= l0 + 2 && L.loyalty(p).items.some(i => /이야기/.test(i[0])), '충성도에 반영 ' + l0 + '→' + L.loyalty(p).v); ok(p.inj && p.inj.arc === a.id, '재활 부상');
   const yr = L.S.year; p.arcLoy[0].y = yr - 1; const v1 = L.loyalty(p).v; p.arcLoy[0].y = yr - 3; ok(L.loyalty(p).v < v1, '해가 지나면 약해짐');
 }

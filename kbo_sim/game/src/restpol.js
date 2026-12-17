@@ -27,7 +27,7 @@
       const p = S.players[x.id]; if (!p) return; const lim = this.restLimit(p, x.pos);
       if (!lim || (cs[p.id] || 0) < lim) return;
       const pool = H.filter(h => !spec.some(s => s.id === h.id)); if (!pool.length) return;
-      const v = b => this._runsB(b, true) + this.defRuns(b, x.pos) - this.fitPenalty(b, x.pos), pl = pool.sort((a, b) => v(b) - v(a))[0];
+      const v = b => this._runsB(b, true) + this.fieldRuns(b, x.pos), pl = pool.sort((a, b) => v(b) - v(a))[0];
       spec[i] = { id: pl.id, pos: x.pos }; p.restSkip = true; cs[p.id] = 0; out.push({ out: p, in: pl, pos: x.pos });
     });
     if (out.length) S.news.unshift({ year: S.year, day: S.day, text: `휴식 정책: ${out.map(o => `${o.out.ko} 휴식 → ${o.in.ko}`).join(', ')}` });

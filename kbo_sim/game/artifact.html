@@ -1613,6 +1613,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   const homeMod = sgn => ENV.hfa ? { babip: 1 + sgn * ENV.hfa, hr: 1 + sgn * 2.5 * ENV.hfa, bb: 1 + sgn * 0.5 * ENV.hfa } : null;   // sgn +1 홈 / −1 원정(리그 평균은 그대로, 홈-원정 격차만 만든다)
   const mulMod = (a, t) => Object.assign({}, a, { k: (a && a.k || 1) * t[0], bb: (a && a.bb || 1) * t[1], hr: (a && a.hr || 1) * t[2], babip: (a && a.babip || 1) * t[3] });   // 다른 보정 항목(mod.hbp 등)은 그대로 둔다
   const K2 = 0.004, BOFF = 0.003;
+  /* 낯선 포지션(경험 0) 추가 손해 — 범위·실책 페널티 위에 더해 시즌 손해가 포수 35·유격 25·2루·중견 18·3루 14·우익 8·좌익 7·1루 4점 정도가 되도록 맞춘 값(⚠ 게임 가정). 내 팀 경기(penal)에만 적용 */
+  const POSPX = { C: 2.31, SS: 1.17, '2B': 0.67, CF: 0.97, '3B': 0.64, RF: 0.48, LF: 0.39, '1B': 0.17 };
   // 좌우 매치업(플래툰). 단위 u: 타자 입장에서 유리할수록 +. 타자 유형별 평균 노출(투수 우투 약 72%)을 빼서 리그 평균은 변하지 않게 맞춘다.
   const PL = { dk: -0.07, dbb: 0.035, dhr: 0.16, dbabip: 0.02 };
   const platoonUnit = (bh, ph) => { if (!bh || !ph) return null; if (bh === 'S') return 0.03; if (bh === 'L') return ph === 'R' ? 0.28 : -0.72; return ph === 'L' ? 0.36 : -0.14; };
@@ -1710,7 +1712,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       let s = 0.0, e = 0.0, wsum = 0.0, cs = CSLG;
       for (const [b, pos] of assign) {
         let fr = b.fr[pos];
-        if (penal && !fr && !((b.gs[pos] || 0) > 0)) { const PR = { SS: 22, '2B': 26, '3B': 28, CF: 24, LF: 36, RF: 36, '1B': 44, C: 40 }, PE = { SS: 2.2, '2B': 2.2, '3B': 2.2, CF: 1.8, LF: 1.5, RF: 1.5, '1B': 1.2, C: 1.6 }; fr = { range: PR[pos] || 40, err_reg: ERRLG[pos] * (PE[pos] || 1.6), pen: true }; }
+        if (penal && !fr && !((b.gs[pos] || 0) > 0)) { const PR = { SS: 22, '2B': 26, '3B': 28, CF: 24, LF: 36, RF: 36, '1B': 44, C: 40 }, PE = { SS: 2.2, '2B': 2.2, '3B': 2.2, CF: 1.8, LF: 1.5, RF: 1.5, '1B': 1.2, C: 1.6 }; fr = { range: PR[pos] || 40, err_reg: ERRLG[pos] * (PE[pos] || 1.6), pen: true, px: POSPX[pos] || 0 }; }
+        if (penal && fr && fr.px) s -= fr.px;   // 낯선 포지션 추가 손해(타구 처리 판단·송구·포구 전반): 범위 1단위 = 시즌 약 11.4점. 감독 모드 game/src/league.js POSPX와 같은 값
         if (pos === 'C') cs = (penal && fr && fr.pen) ? CSLG * 0.55 : b.cs;
         if (pos in WD) {
           const rr = fr ? fr.range : 50, avg = (F.team_avg_range[team][pos] !== undefined ? F.team_avg_range[team][pos] : 50);
@@ -2258,7 +2261,12 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
   const KO = { Whales: '울산', Bears: '두산', Twins: 'LG', Heroes: '키움', Landers: 'SSG', Wiz: 'KT', Eagles: '한화', Tigers: 'KIA', Giants: '롯데', Dinos: 'NC', Lions: '삼성' };
   const PEN_R = { SS: 22, '2B': 26, '3B': 28, CF: 24, LF: 36, RF: 36, '1B': 44, C: 40 }, PEN_E = { SS: 2.2, '2B': 2.2, '3B': 2.2, CF: 1.8, LF: 1.5, RF: 1.5, '1B': 1.2, C: 1.6 };   // 엔진의 낯선 포지션 페널티와 같은 값
   const FAM = 15;   // 소화 가능 기준(해당 포지션 선발 경기 수)
-  const POSPEN = { C: 70, SS: 55, CF: 40, '2B': 38, '3B': 32, RF: 20, LF: 16, '1B': 10, DH: 0 };
+  /* 낯선 포지션 추가 손해(범위 단위, 1 = 시즌 약 11.4점) — 엔진(web/src/engine.js POSPX)과 같은 값. 완전 낯선 포지션의 시즌 손해 합계(범위·실책·도루저지 포함)가
+     포수 35 · 유격 25 · 2루·중견 18 · 3루 14 · 우익 8 · 좌익 7 · 1루 4점 정도가 되도록 맞춤(⚠ 게임 가정) */
+  const POSPX = { C: 2.31, SS: 1.17, '2B': 0.67, CF: 0.97, '3B': 0.64, RF: 0.48, LF: 0.39, '1B': 0.17 };
+  /* 수비값 → 시즌 실점 환산: 범위 10 = 엔진 타구 안타율 K2(0.004)×WD → 팀 시즌 인플레이 약 3,830타구 기준 11.4점.
+     실책: 출루 실책 확률 0.016 × 팀 시즌 인플레이 아웃 약 2,680 × 실책 출루 1회 가치 0.75점 = 32.2점(실책 배율 1 늘 때, 포지션 비중 곱) */
+  const DEF_RUN = 11.4, ERR_RUN = 0.016 * 2680 * 0.75;
   const ACTIVE_MAX = 29, ROSTER_MAX = 130, ROSTER_MIN = 44;
 
   /* 조사 자동 처리: 문장에 남은 "은(는)·이(가)·을(를)·과(와)·와(과)·(으)로"를 앞 글자 받침에 맞게 고친다.
@@ -2565,11 +2573,22 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     }
     fit(p, pos) { return this.fitLevel(p, pos) >= 1 ? 'ok' : 'bad'; }
     /* 경험이 적은 포지션(선발 1~14경기)은 경험 비례로 페널티가 줄어든다. 전혀 없으면 최대 */
-    fitPenalty(p, pos) {
-      const l = this.fitLevel(p, pos); if (l === 2) return 0; if (l === 1) return 3;
-      const g = this.posExp(p, pos); return g > 0 ? Math.round(POSPEN[pos] * (1 - (0.3 + 0.5 * g / FAM)) * 10) / 10 : POSPEN[pos];
+    /* 내 팀 경기에서 엔진이 실제로 쓰는 수비값(_engData 수비 자료 + 엔진 defMods의 낯선 포지션 처리와 같은 규칙):
+       주포지션·경험 15경기 이상 = 선수 수비 기록(없으면 평균) / 경험 1~14경기 = 경험만큼 줄인 페널티 / 경험 0 = 최대 페널티 */
+    fieldEff(p, pos) {
+      const lg = this.S.calib.fielding.lg, g = this.posExp(p, pos);
+      if (p.pos === pos || g >= FAM) { const fr = p.fr && p.fr[pos]; return { range: fr ? fr.range : 50, err: fr && fr.err_reg !== undefined ? fr.err_reg : lg.err[pos], px: 0, pen: false }; }
+      if (g > 0) { const tt = 0.8 * g / FAM; return { range: PEN_R[pos] + (50 - PEN_R[pos]) * tt, err: lg.err[pos] * (PEN_E[pos] - (PEN_E[pos] - 1) * tt), px: POSPX[pos] * (1 - tt), pen: false }; }
+      return { range: PEN_R[pos], err: lg.err[pos] * PEN_E[pos], px: POSPX[pos], pen: true };
     }
-    posScore(p, pos) { return pos === 'DH' ? this._runsB(p, true) : this._runsB(p, true) + this.defRuns(p, pos) - this.fitPenalty(p, pos) + (p.pos === pos ? 1.5 : 0) + (pos === 'C' && p.cs ? 40 * (p.cs - this.S.calib.fielding.lg.cs) : 0); }   // 포수는 어깨(도루저지)도 반영
+    /* 수비 위치의 시즌 득실(평균 수비 = 0): 범위(엔진처럼 포수는 범위 효과 없음) + 실책 + 낯선 포지션 추가 손해 + (낯선 포수의 도루저지 저하). 자동 라인업·대체 선수 선택이 엔진과 같은 기준으로 판단 */
+    fieldRuns(p, pos) {
+      if (pos === 'DH' || !WD[pos]) return 0; const lg = this.S.calib.fielding.lg, f = this.fieldEff(p, pos);
+      return (pos === 'C' ? 0 : DEF_RUN * WD[pos] * (f.range - 50) / 10) - ERR_RUN * lg.share[pos] * (f.err / lg.err[pos] - 1) - DEF_RUN * f.px - (pos === 'C' && f.pen ? 40 * lg.cs * 0.45 : 0);
+    }
+    /* 낯선 포지션 페널티(표시·비용용): 그 선수의 원래 수비 범위 대비 엔진 기준 손해. 주포지션·익숙한 포지션은 0 */
+    fitPenalty(p, pos) { if (pos === 'DH' || this.fitLevel(p, pos) >= 1) return 0; return Math.max(0, Math.round((this.defRuns(p, pos) - this.fieldRuns(p, pos)) * 10) / 10); }
+    posScore(p, pos) { return pos === 'DH' ? this._runsB(p, true) : this._runsB(p, true) + this.fieldRuns(p, pos) + (p.pos === pos ? 1.5 : 0) + (pos === 'C' && p.cs && !this.fieldEff(p, pos).pen ? 40 * (p.cs - this.S.calib.fielding.lg.cs) : 0); }   // 포수는 어깨(도루저지)도 반영
     /* 주어진 9명에게 수비 위치를 최적 배정(타순은 그대로). 반환 {선수id: 포지션} */
     resolvePositions(ids) {
       const slots = ORDER.concat(['DH']), P = ids.map(id => this.S.players[id]), n = P.length, M = 1 << slots.length, NEG = -1e9;
@@ -2869,7 +2888,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
             batters.push({ id, key: id, name: p.name, team: t, age: p.age, PA: u.PA, G: u.G, p: farm ? p.p : this._modRates(p), hand: p.bats || null, pls: p.pls || 1 });
             const gsE = farm ? u.aiGs : ((t !== S.userTeam && p.aiGs) || p.gs), d = {}; for (const k in gsE) d[k] = [0, gsE[k]]; defense[id] = d; const fr = {};
             for (const k in (p.fr || {})) if (this.posExp(p, k) >= FAM || k === p.pos) fr[k] = p.fr[k];
-            for (const k of new Set(Object.keys(p.gs).concat(Object.keys(p.px || {})))) { const g = this.posExp(p, k); if (g > 0 && g < FAM && k !== p.pos && PEN_R[k]) { const tt = 0.8 * g / FAM; fr[k] = { range: PEN_R[k] + (50 - PEN_R[k]) * tt, err_reg: C.fielding.lg.err[k] * (PEN_E[k] - (PEN_E[k] - 1) * tt) }; } }   // 경험이 조금 있는 포지션은 페널티를 경험만큼 줄인다
+            for (const k of new Set(Object.keys(p.gs).concat(Object.keys(p.px || {})))) { const g = this.posExp(p, k); if (g > 0 && g < FAM && k !== p.pos && PEN_R[k]) { const tt = 0.8 * g / FAM; fr[k] = { range: PEN_R[k] + (50 - PEN_R[k]) * tt, err_reg: C.fielding.lg.err[k] * (PEN_E[k] - (PEN_E[k] - 1) * tt), px: POSPX[k] * (1 - tt) }; } }   // 경험이 조금 있는 포지션은 페널티를 경험만큼 줄인다
             fplayers[id] = fr;
             if (p.cs !== undefined && p.cs !== null) catchers[id] = { cs_reg: p.cs };
           } else pitchers.push({ id, name: p.name, team: t, age: p.age, GS: u.GS, G: u.G, IP: u.IP, ip_per_start: !farm && t === S.userTeam && u.ipgs ? u.ipgs * ({ save: 0.9, normal: 1, push: 1.1 }[this.policy().pitch]) : u.ipgs, p: farm ? p.p : this._modRates(p), stamina: p.stamina, hand: p.throws || null, pls: p.pls || 1 });
@@ -3104,7 +3123,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       spec.forEach((x, i) => {
         if (r.random() < 0.05) {   // 컨디션 난조 등으로 결장(다른 팀의 출전 확률과 비슷한 수준의 변동)
           const pool = H.filter(h => !inLine.has(h.id) && !spec.some(s => s.id === h.id)); if (!pool.length) return;
-          const pl = pool.sort((a, b) => (this._runsB(b, true) + this.defRuns(b, x.pos) - this.fitPenalty(b, x.pos)) - (this._runsB(a, true) + this.defRuns(a, x.pos) - this.fitPenalty(a, x.pos)))[0];
+          const pl = pool.sort((a, b) => (this._runsB(b, true) + this.fieldRuns(b, x.pos)) - (this._runsB(a, true) + this.fieldRuns(a, x.pos)))[0];
           absent.push({ out: S.players[x.id], in: pl, pos: x.pos }); spec[i] = { id: pl.id, pos: x.pos };
         }
       });
@@ -14032,7 +14051,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
       const p = S.players[x.id]; if (!p) return; const lim = this.restLimit(p, x.pos);
       if (!lim || (cs[p.id] || 0) < lim) return;
       const pool = H.filter(h => !spec.some(s => s.id === h.id)); if (!pool.length) return;
-      const v = b => this._runsB(b, true) + this.defRuns(b, x.pos) - this.fitPenalty(b, x.pos), pl = pool.sort((a, b) => v(b) - v(a))[0];
+      const v = b => this._runsB(b, true) + this.fieldRuns(b, x.pos), pl = pool.sort((a, b) => v(b) - v(a))[0];
       spec[i] = { id: pl.id, pos: x.pos }; p.restSkip = true; cs[p.id] = 0; out.push({ out: p, in: pl, pos: x.pos });
     });
     if (out.length) S.news.unshift({ year: S.year, day: S.day, text: `휴식 정책: ${out.map(o => `${o.out.ko} 휴식 → ${o.in.ko}`).join(', ')}` });
@@ -15087,7 +15106,7 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     const rows = cur.map(row).filter(Boolean);
     const inL = new Set(cur.map(x => x.id)), bench = this.hitters(U, true).filter(p => !inL.has(p.id) && !this.isInj(p) && E.batById[p.id]);
     const can = (q, pos) => pos === 'DH' || q.pos === pos || this.posExp(q, pos) >= 20 || (pos !== 'C' && this.posExp(q, pos) > 0);
-    const defv = (q, pos) => pos === 'DH' ? 0 : (this.defRuns(q, pos) - this.fitPenalty(q, pos)) / 144;
+    const defv = (q, pos) => pos === 'DH' ? 0 : this.fieldRuns(q, pos) / 144;
     const next = cur.map(x => ({ ...x })), swaps = [], used = new Set();
     for (let it = 0; it < 3; it++) {
       let best = null;

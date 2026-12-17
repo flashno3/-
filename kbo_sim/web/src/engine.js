@@ -86,6 +86,8 @@
   const homeMod = sgn => ENV.hfa ? { babip: 1 + sgn * ENV.hfa, hr: 1 + sgn * 2.5 * ENV.hfa, bb: 1 + sgn * 0.5 * ENV.hfa } : null;   // sgn +1 홈 / −1 원정(리그 평균은 그대로, 홈-원정 격차만 만든다)
   const mulMod = (a, t) => Object.assign({}, a, { k: (a && a.k || 1) * t[0], bb: (a && a.bb || 1) * t[1], hr: (a && a.hr || 1) * t[2], babip: (a && a.babip || 1) * t[3] });   // 다른 보정 항목(mod.hbp 등)은 그대로 둔다
   const K2 = 0.004, BOFF = 0.003;
+  /* 낯선 포지션(경험 0) 추가 손해 — 범위·실책 페널티 위에 더해 시즌 손해가 포수 35·유격 25·2루·중견 18·3루 14·우익 8·좌익 7·1루 4점 정도가 되도록 맞춘 값(⚠ 게임 가정). 내 팀 경기(penal)에만 적용 */
+  const POSPX = { C: 2.31, SS: 1.17, '2B': 0.67, CF: 0.97, '3B': 0.64, RF: 0.48, LF: 0.39, '1B': 0.17 };
   // 좌우 매치업(플래툰). 단위 u: 타자 입장에서 유리할수록 +. 타자 유형별 평균 노출(투수 우투 약 72%)을 빼서 리그 평균은 변하지 않게 맞춘다.
   const PL = { dk: -0.07, dbb: 0.035, dhr: 0.16, dbabip: 0.02 };
   const platoonUnit = (bh, ph) => { if (!bh || !ph) return null; if (bh === 'S') return 0.03; if (bh === 'L') return ph === 'R' ? 0.28 : -0.72; return ph === 'L' ? 0.36 : -0.14; };
@@ -183,7 +185,8 @@
       let s = 0.0, e = 0.0, wsum = 0.0, cs = CSLG;
       for (const [b, pos] of assign) {
         let fr = b.fr[pos];
-        if (penal && !fr && !((b.gs[pos] || 0) > 0)) { const PR = { SS: 22, '2B': 26, '3B': 28, CF: 24, LF: 36, RF: 36, '1B': 44, C: 40 }, PE = { SS: 2.2, '2B': 2.2, '3B': 2.2, CF: 1.8, LF: 1.5, RF: 1.5, '1B': 1.2, C: 1.6 }; fr = { range: PR[pos] || 40, err_reg: ERRLG[pos] * (PE[pos] || 1.6), pen: true }; }
+        if (penal && !fr && !((b.gs[pos] || 0) > 0)) { const PR = { SS: 22, '2B': 26, '3B': 28, CF: 24, LF: 36, RF: 36, '1B': 44, C: 40 }, PE = { SS: 2.2, '2B': 2.2, '3B': 2.2, CF: 1.8, LF: 1.5, RF: 1.5, '1B': 1.2, C: 1.6 }; fr = { range: PR[pos] || 40, err_reg: ERRLG[pos] * (PE[pos] || 1.6), pen: true, px: POSPX[pos] || 0 }; }
+        if (penal && fr && fr.px) s -= fr.px;   // 낯선 포지션 추가 손해(타구 처리 판단·송구·포구 전반): 범위 1단위 = 시즌 약 11.4점. 감독 모드 game/src/league.js POSPX와 같은 값
         if (pos === 'C') cs = (penal && fr && fr.pen) ? CSLG * 0.55 : b.cs;
         if (pos in WD) {
           const rr = fr ? fr.range : 50, avg = (F.team_avg_range[team][pos] !== undefined ? F.team_avg_range[team][pos] : 50);

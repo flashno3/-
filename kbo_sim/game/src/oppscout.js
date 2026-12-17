@@ -153,7 +153,7 @@
     const rows = cur.map(row).filter(Boolean);
     const inL = new Set(cur.map(x => x.id)), bench = this.hitters(U, true).filter(p => !inL.has(p.id) && !this.isInj(p) && E.batById[p.id]);
     const can = (q, pos) => pos === 'DH' || q.pos === pos || this.posExp(q, pos) >= 20 || (pos !== 'C' && this.posExp(q, pos) > 0);
-    const defv = (q, pos) => pos === 'DH' ? 0 : (this.defRuns(q, pos) - this.fitPenalty(q, pos)) / 144;
+    const defv = (q, pos) => pos === 'DH' ? 0 : this.fieldRuns(q, pos) / 144;
     const next = cur.map(x => ({ ...x })), swaps = [], used = new Set();
     for (let it = 0; it < 3; it++) {
       let best = null;

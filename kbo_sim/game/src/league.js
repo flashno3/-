@@ -14,7 +14,12 @@
   const KO = { Whales: '울산', Bears: '두산', Twins: 'LG', Heroes: '키움', Landers: 'SSG', Wiz: 'KT', Eagles: '한화', Tigers: 'KIA', Giants: '롯데', Dinos: 'NC', Lions: '삼성' };
   const PEN_R = { SS: 22, '2B': 26, '3B': 28, CF: 24, LF: 36, RF: 36, '1B': 44, C: 40 }, PEN_E = { SS: 2.2, '2B': 2.2, '3B': 2.2, CF: 1.8, LF: 1.5, RF: 1.5, '1B': 1.2, C: 1.6 };   // 엔진의 낯선 포지션 페널티와 같은 값
   const FAM = 15;   // 소화 가능 기준(해당 포지션 선발 경기 수)
-  const POSPEN = { C: 70, SS: 55, CF: 40, '2B': 38, '3B': 32, RF: 20, LF: 16, '1B': 10, DH: 0 };
+  /* 낯선 포지션 추가 손해(범위 단위, 1 = 시즌 약 11.4점) — 엔진(web/src/engine.js POSPX)과 같은 값. 완전 낯선 포지션의 시즌 손해 합계(범위·실책·도루저지 포함)가
+     포수 35 · 유격 25 · 2루·중견 18 · 3루 14 · 우익 8 · 좌익 7 · 1루 4점 정도가 되도록 맞춤(⚠ 게임 가정) */
+  const POSPX = { C: 2.31, SS: 1.17, '2B': 0.67, CF: 0.97, '3B': 0.64, RF: 0.48, LF: 0.39, '1B': 0.17 };
+  /* 수비값 → 시즌 실점 환산: 범위 10 = 엔진 타구 안타율 K2(0.004)×WD → 팀 시즌 인플레이 약 3,830타구 기준 11.4점.
+     실책: 출루 실책 확률 0.016 × 팀 시즌 인플레이 아웃 약 2,680 × 실책 출루 1회 가치 0.75점 = 32.2점(실책 배율 1 늘 때, 포지션 비중 곱) */
+  const DEF_RUN = 11.4, ERR_RUN = 0.016 * 2680 * 0.75;
   const ACTIVE_MAX = 29, ROSTER_MAX = 130, ROSTER_MIN = 44;
 
   /* 조사 자동 처리: 문장에 남은 "은(는)·이(가)·을(를)·과(와)·와(과)·(으)로"를 앞 글자 받침에 맞게 고친다.
@@ -321,11 +326,22 @@
     }
     fit(p, pos) { return this.fitLevel(p, pos) >= 1 ? 'ok' : 'bad'; }
     /* 경험이 적은 포지션(선발 1~14경기)은 경험 비례로 페널티가 줄어든다. 전혀 없으면 최대 */
-    fitPenalty(p, pos) {
-      const l = this.fitLevel(p, pos); if (l === 2) return 0; if (l === 1) return 3;
-      const g = this.posExp(p, pos); return g > 0 ? Math.round(POSPEN[pos] * (1 - (0.3 + 0.5 * g / FAM)) * 10) / 10 : POSPEN[pos];
+    /* 내 팀 경기에서 엔진이 실제로 쓰는 수비값(_engData 수비 자료 + 엔진 defMods의 낯선 포지션 처리와 같은 규칙):
+       주포지션·경험 15경기 이상 = 선수 수비 기록(없으면 평균) / 경험 1~14경기 = 경험만큼 줄인 페널티 / 경험 0 = 최대 페널티 */
+    fieldEff(p, pos) {
+      const lg = this.S.calib.fielding.lg, g = this.posExp(p, pos);
+      if (p.pos === pos || g >= FAM) { const fr = p.fr && p.fr[pos]; return { range: fr ? fr.range : 50, err: fr && fr.err_reg !== undefined ? fr.err_reg : lg.err[pos], px: 0, pen: false }; }
+      if (g > 0) { const tt = 0.8 * g / FAM; return { range: PEN_R[pos] + (50 - PEN_R[pos]) * tt, err: lg.err[pos] * (PEN_E[pos] - (PEN_E[pos] - 1) * tt), px: POSPX[pos] * (1 - tt), pen: false }; }
+      return { range: PEN_R[pos], err: lg.err[pos] * PEN_E[pos], px: POSPX[pos], pen: true };
     }
-    posScore(p, pos) { return pos === 'DH' ? this._runsB(p, true) : this._runsB(p, true) + this.defRuns(p, pos) - this.fitPenalty(p, pos) + (p.pos === pos ? 1.5 : 0) + (pos === 'C' && p.cs ? 40 * (p.cs - this.S.calib.fielding.lg.cs) : 0); }   // 포수는 어깨(도루저지)도 반영
+    /* 수비 위치의 시즌 득실(평균 수비 = 0): 범위(엔진처럼 포수는 범위 효과 없음) + 실책 + 낯선 포지션 추가 손해 + (낯선 포수의 도루저지 저하). 자동 라인업·대체 선수 선택이 엔진과 같은 기준으로 판단 */
+    fieldRuns(p, pos) {
+      if (pos === 'DH' || !WD[pos]) return 0; const lg = this.S.calib.fielding.lg, f = this.fieldEff(p, pos);
+      return (pos === 'C' ? 0 : DEF_RUN * WD[pos] * (f.range - 50) / 10) - ERR_RUN * lg.share[pos] * (f.err / lg.err[pos] - 1) - DEF_RUN * f.px - (pos === 'C' && f.pen ? 40 * lg.cs * 0.45 : 0);
+    }
+    /* 낯선 포지션 페널티(표시·비용용): 그 선수의 원래 수비 범위 대비 엔진 기준 손해. 주포지션·익숙한 포지션은 0 */
+    fitPenalty(p, pos) { if (pos === 'DH' || this.fitLevel(p, pos) >= 1) return 0; return Math.max(0, Math.round((this.defRuns(p, pos) - this.fieldRuns(p, pos)) * 10) / 10); }
+    posScore(p, pos) { return pos === 'DH' ? this._runsB(p, true) : this._runsB(p, true) + this.fieldRuns(p, pos) + (p.pos === pos ? 1.5 : 0) + (pos === 'C' && p.cs && !this.fieldEff(p, pos).pen ? 40 * (p.cs - this.S.calib.fielding.lg.cs) : 0); }   // 포수는 어깨(도루저지)도 반영
     /* 주어진 9명에게 수비 위치를 최적 배정(타순은 그대로). 반환 {선수id: 포지션} */
     resolvePositions(ids) {
       const slots = ORDER.concat(['DH']), P = ids.map(id => this.S.players[id]), n = P.length, M = 1 << slots.length, NEG = -1e9;
@@ -625,7 +641,7 @@
             batters.push({ id, key: id, name: p.name, team: t, age: p.age, PA: u.PA, G: u.G, p: farm ? p.p : this._modRates(p), hand: p.bats || null, pls: p.pls || 1 });
             const gsE = farm ? u.aiGs : ((t !== S.userTeam && p.aiGs) || p.gs), d = {}; for (const k in gsE) d[k] = [0, gsE[k]]; defense[id] = d; const fr = {};
             for (const k in (p.fr || {})) if (this.posExp(p, k) >= FAM || k === p.pos) fr[k] = p.fr[k];
-            for (const k of new Set(Object.keys(p.gs).concat(Object.keys(p.px || {})))) { const g = this.posExp(p, k); if (g > 0 && g < FAM && k !== p.pos && PEN_R[k]) { const tt = 0.8 * g / FAM; fr[k] = { range: PEN_R[k] + (50 - PEN_R[k]) * tt, err_reg: C.fielding.lg.err[k] * (PEN_E[k] - (PEN_E[k] - 1) * tt) }; } }   // 경험이 조금 있는 포지션은 페널티를 경험만큼 줄인다
+            for (const k of new Set(Object.keys(p.gs).concat(Object.keys(p.px || {})))) { const g = this.posExp(p, k); if (g > 0 && g < FAM && k !== p.pos && PEN_R[k]) { const tt = 0.8 * g / FAM; fr[k] = { range: PEN_R[k] + (50 - PEN_R[k]) * tt, err_reg: C.fielding.lg.err[k] * (PEN_E[k] - (PEN_E[k] - 1) * tt), px: POSPX[k] * (1 - tt) }; } }   // 경험이 조금 있는 포지션은 페널티를 경험만큼 줄인다
             fplayers[id] = fr;
             if (p.cs !== undefined && p.cs !== null) catchers[id] = { cs_reg: p.cs };
           } else pitchers.push({ id, name: p.name, team: t, age: p.age, GS: u.GS, G: u.G, IP: u.IP, ip_per_start: !farm && t === S.userTeam && u.ipgs ? u.ipgs * ({ save: 0.9, normal: 1, push: 1.1 }[this.policy().pitch]) : u.ipgs, p: farm ? p.p : this._modRates(p), stamina: p.stamina, hand: p.throws || null, pls: p.pls || 1 });
@@ -860,7 +876,7 @@
       spec.forEach((x, i) => {
         if (r.random() < 0.05) {   // 컨디션 난조 등으로 결장(다른 팀의 출전 확률과 비슷한 수준의 변동)
           const pool = H.filter(h => !inLine.has(h.id) && !spec.some(s => s.id === h.id)); if (!pool.length) return;
-          const pl = pool.sort((a, b) => (this._runsB(b, true) + this.defRuns(b, x.pos) - this.fitPenalty(b, x.pos)) - (this._runsB(a, true) + this.defRuns(a, x.pos) - this.fitPenalty(a, x.pos)))[0];
+          const pl = pool.sort((a, b) => (this._runsB(b, true) + this.fieldRuns(b, x.pos)) - (this._runsB(a, true) + this.fieldRuns(a, x.pos)))[0];
           absent.push({ out: S.players[x.id], in: pl, pos: x.pos }); spec[i] = { id: pl.id, pos: x.pos };
         }
       });
