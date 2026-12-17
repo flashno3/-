@@ -990,7 +990,8 @@
   /* 재정 흐름 폭포 그래프: 작년 매출 → 운영비 → 허용 적자 → (이사회 추가) → 예산 → 선수단 보수 → FA 여유자금. 아래 표와 같은 값(읽기 전용) */
   function finWaterfall(t) {
     const f = L.S.fin.teams[t], st = [['작년 매출', f.lastRev, 'up'], ['운영비', -f.opex, 'dn'], ['허용 적자', L.finAllowed(t), 'up']].concat(f.boardExtra ? [['이사회 추가', f.boardExtra, 'up']] : []);
-    const budget = L.finBudget(t), pay = L.finPay(t), room = L.faRoom(t); let run = 0; const bars = [];
+    const budget = L.finBudget(t), pay = L.finPay(t), room = L.faRoom(t), capCut = L.finPayCap && !L.S.payCapOff ? Math.max(0, L.finBudgetBase(t) - L.finPayCap(t)) : 0; let run = 0; const bars = [];
+    if (capCut > 0.05) { const i = st.findIndex(x => x[0] === '허용 적자'); st.splice(i + 1, 0, ['연봉 예산 한도', -capCut, 'dn']); }   /* 이사회 연봉 예산(A2)에 걸린 만큼 */
     for (const [l, v, k] of st) { bars.push({ l, a: run, b: run + v, k, v }); run += v; }
     bars.push({ l: '예산', a: 0, b: budget, k: 'tot', v: budget }); bars.push({ l: '선수단 보수', a: budget, b: budget - pay, k: 'dn', v: -pay }); bars.push({ l: 'FA 여유자금', a: 0, b: room, k: room >= 0 ? 'tot' : 'neg', v: room });
     const W = 360, H = 170, pl = 6, pr = 6, pt = 16, pb = 30, lo = Math.min(0, ...bars.map(x => Math.min(x.a, x.b))), hi = Math.max(...bars.map(x => Math.max(x.a, x.b))), Y = v => pt + (hi - v) / Math.max(1, hi - lo) * (H - pt - pb), bw = (W - pl - pr) / bars.length;
@@ -1008,7 +1009,8 @@
         ${row('① 작년 매출', f1(f.lastRev) + '억', '입장·광고·중계 등. 성적·티켓 가격·이벤트로 변동')}
         ${row('② 고정 운영비', '−' + f1(f.opex) + '억', '프런트·경기진행·구장 등(감사보고서 기준)')}
         ${row('③ 허용 적자(신뢰도 ' + f1(f.trust) + ' · ' + tier[0] + ')', '+' + f1(allowed) + '억', '신뢰도 +10 → 약 +' + f1(per10) + '억')}
-        ${f.boardExtra ? row('④ 이사회 추가 예산', '+' + f1(f.boardExtra) + '억', '설득·중간 점검으로 승인') : ''}
+        ${(() => { const base = L.finBudgetBase ? L.finBudgetBase(t) : 0, cap = L.finPayCap && !S.payCapOff ? L.finPayCap(t) : Infinity; return base > cap + 0.05 ? row('④ 이사회 연봉 예산 한도', '−' + f1(base - cap) + '억', `선수단 예산은 작년 매출 × ${(L.payCapRatio(t) * 100).toFixed(1)}%(리그 평균 비율 × 1.25 또는 우리 구단 시작 비율 × 1.1 중 큰 값) = ${f1(cap)}억까지`) : ''; })()}
+        ${f.boardExtra ? row('⑤ 이사회 추가 예산', '+' + f1(f.boardExtra) + '억', '설득·중간 점검으로 승인') : ''}
         ${row('= 선수단 예산', f1(L.finBudget(t)) + '억', '여기서 선수단 보수를 뺀 금액이 FA 여유자금')}
         ${row('− 선수단 보수(연봉+계약금 상각+위약금·보상금)', '−' + f1(L.finPay(t)) + '억', [v.dead ? `방출 위약금 ${f1(v.dead)}억 포함` : '', f.payCut ? `무단이탈·정지 감액 ${f1(f.payCut)}억은 시즌 손익에만 반영` : ''].filter(Boolean).join(' · '))}
         ${row('= FA 여유자금', `<span class="${room >= 0 ? 'pos' : 'neg'}">${room >= 0 ? '+' : ''}${f1(room)}억</span>`, '영입 가능액 · 부족하면 이사회 설득(확률은 신뢰도에 비례)')}
@@ -1092,9 +1094,9 @@
     const chip = k => `<span class="chip ${k === 'contend' ? 'ks' : k === 'rebuild' ? 'in' : ''}">${L.aiStyleName(k)}</span>`;
     const mine = t !== U() ? `<div class="small" style="margin-top:4px"><b>${esc(KO[t])}</b> 운영 성향: ${chip(L.aiStyle(t))} <span class="muted">${st[t] ? esc(st[t].how) + ' ' + st[t].rank + '위 기준' : ''}</span></div>` : '';
     return `<div class="card"><h2>리그 동향</h2>${mine}<div class="small muted" style="margin-top:4px">구단 성향: ${TEAMS.filter(x => x !== U()).map(x => `${esc(KO[x])} ${L.aiStyleName(L.aiStyle(x))}`).join(' · ')}</div>
-      <div style="margin-top:6px"><b class="small">최근 구단 간 트레이드</b>${trades.length ? trades.map(x => `<div class="small">${x.y} · ${esc(KO[x.a])} <b>${esc(x.pa.ko)}</b>(${esc(x.pa.pos)}·${x.pa.age}세) ↔ ${esc(KO[x.b])} <b>${esc(x.pb.ko)}</b>(${esc(x.pb.pos)}·${x.pb.age}세)</div>`).join('') : '<div class="small muted">아직 없습니다. 시즌 10~104일차에 우승 도전 구단과 리빌딩 구단이 선수를 맞바꿉니다.</div>'}</div>
+      <div style="margin-top:6px"><b class="small">최근 구단 간 트레이드</b>${trades.length ? trades.map(x => `<div class="small">${x.y} · ${esc(KO[x.a])} <b>${esc(x.pa.ko)}</b>(${esc(x.pa.pos)}·${x.pa.age}세)${x.pa2 ? ` · <b>${esc(x.pa2.ko)}</b>(${esc(x.pa2.pos)}·${x.pa2.age}세)` : ''} ↔ ${esc(KO[x.b])} <b>${esc(x.pb.ko)}</b>(${esc(x.pb.pos)}·${x.pb.age}세)</div>`).join('') : '<div class="small muted">아직 없습니다. 시즌 10~104일차에 우승 도전 구단과 리빌딩 구단이 선수를 맞바꿉니다.</div>'}</div>
       ${(S.unrestLog || []).filter(x => x.t !== U()).slice(0, 5).length ? `<div style="margin-top:6px"><b class="small">타 구단 선수 불만 소식</b>${(S.unrestLog || []).filter(x => x.t !== U()).slice(0, 5).map(x => `<div class="small">${x.y} · ${esc(KO[x.t] || x.t)} — ${esc(x.text)}</div>`).join('')}</div>` : ''}
-      <div class="small muted" style="margin-top:6px">우승 도전 구단은 즉시 전력을, 리빌딩 구단은 젊은 선수를 택합니다. 1대1 맞교환만 하며 외국인·부상자·영구결번 후보·팀 핵심 선수는 제외됩니다(⚠ 빈도·규칙은 게임 설정).</div></div>`;
+      <div class="small muted" style="margin-top:6px">우승 도전 구단은 즉시 전력을, 리빌딩 구단은 젊은 선수를 택합니다. 평소에는 1대1 맞교환이고, 80일차부터 5위 이내 우승 도전 구단은 젊은 선수 2명을 주고 베테랑 1명을 받는 마감 전 보강을 합니다. 외국인·부상자·영구결번 후보·팀 핵심 선수는 제외됩니다(⚠ 빈도·규칙은 게임 설정).</div></div>`;
   }
   /* 라이벌(지역 라이벌 + 악연, feud.js) */
   function rivalCard() {

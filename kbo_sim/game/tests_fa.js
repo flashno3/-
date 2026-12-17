@@ -70,7 +70,7 @@ ok(true,'계약 만료 처리');
 L.buildDraft();L.draftAutoRest();L.finishDraft();
 // 시장의 등급 FA를 내가 4명 영입 시도(한도 3)
 const marketAll=L.faList().filter(p=>p.faInfo&&p.faInfo.grade&&p.faInfo.from!==U);console.log('시장 등급 FA',marketAll.length,['A','B','C'].map(x=>x+':'+marketAll.filter(p=>p.faInfo.grade===x).length).join(' '));
-let signed=0,errs=[];for(const p of marketAll.sort((a,b)=>L.war(b)-L.war(a)).slice(0,5)){const e=L.signFA(p.id,2);if(e)errs.push(e);else signed++}
+let signed=0,errs=[];const usedB={};for(const p of marketAll.sort((a,b)=>L.war(b)-L.war(a)).slice(0,5)){const u0=p.fa.used;const e=L.signFA(p.id,2);if(e)errs.push(e);else{signed++;usedB[p.id]=u0}}
 const lim=L.faExtLimit();ok(lim>=1&&lim<=4&&signed===Math.min(lim,5),'외부 FA는 신청자 수에 따른 한도('+lim+'명)까지 '+signed);ok(errs.some(e=>e.includes(lim+'명')),'한도 초과는 거절: '+errs[0]);
 ok((S.compLog||[]).length>=signed-1,'보상 기록 '+(S.compLog||[]).length);console.log('보상 로그',(S.compLog||[]).map(c=>`${c.grade}등급 ${c.from}→${c.to}: ${c.text}`).join(' | '));
 // 시장의 외국인 영입 규칙
@@ -84,6 +84,7 @@ for(const tm of TEAMS){if(tm===U)continue;const fo=L.foreignOf(tm),gen=fo.filter
 for(const tm of TEAMS){const ids=S.teams[tm].ids;ok(new Set(ids).size===ids.length&&ids.every(id=>S.players[id].team===tm),tm+' 소속 정합');}
 L.startNewSeason();ok(S.year===2028,'다음 시즌');
 // 5) 재취득: 영입한 FA는 자격 연수 0, 사용 횟수 +1
-const fa1=Object.values(S.players).find(p=>p.fa&&p.fa.used===1&&p.fa.svc===0&&p.team===U);ok(!!fa1,'FA 행사 후 자격 리셋(재취득 4시즌)');
-const L2=League.load(L.save());ok(L2.S.players[fa1.id].fa.used===1,'저장/불러오기');
+/* 영입 전 사용 횟수를 기록해 두고 +1 확인(시장에 나온 선수가 첫 FA인지는 시드·AI 입찰에 따라 달라짐) */
+const fa1=Object.values(S.players).find(p=>usedB[p.id]!==undefined&&p.fa&&p.fa.used===usedB[p.id]+1&&p.fa.svc===0&&p.team===U);ok(!!fa1,'FA 행사 후 자격 리셋(재취득 4시즌)');
+const L2=League.load(L.save());ok(L2.S.players[fa1.id].fa.used===usedB[fa1.id]+1,'저장/불러오기');
 console.log(fail?'실패 '+fail:'모두 통과');process.exit(fail?1:0);

@@ -99,6 +99,7 @@
       L._liftMinSal();   // 2027년부터 최저연봉 3,300만원(규약 제71조): 운영비 역산 뒤에 올려 증가분이 손익에 그대로 반영되게 한다
       if (L._initCoaches) L._initCoaches(base.coaches || []);
       if (L._mgrSeat) L._mgrSeat();   // 우리 구단 감독 = 사용자, 원래 감독은 퇴임·후보 명단(mgrseat.js)
+      if (L._payCapInit) L._payCapInit();   // 이사회 연봉 예산 비율(시작 선수단 보수 ÷ 2025 매출, off_finance.js)
       if (L.openFAMarket) L.openFAMarket();   // 2027 FA 협상 기간: 1월 1일 시작   // 코칭스태프(보도 기반 일부 + 가상)
       S.calib.base = L.talentLevel(undefined, true);
       L.newSeasonSetup(true);

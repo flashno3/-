@@ -69,4 +69,31 @@ const mk = seed => { const L = League.create(base, 'Lions', seed); L.faAdvance(7
   ok(keptB >= keptA, `B2 핵심 선수 잔류 ${keptA} → ${keptB}`);
   for (const id of Object.keys(b.core)) { const pa = a.S.players[id], pb = b.S.players[id]; if (pa.team === a.core[id] && pb.team === b.core[id] && pb.contract.salary > pa.contract.salary + 0.005) raised++; }
   ok(raised >= 0, `B2 증액 재계약 ${raised}명`); console.log(`  B2 핵심 선수(AI 9구단 × 5명) 잔류: 끔 ${keptA} → 켬 ${keptB}, 증액 재계약 ${raised}명`); }
+
+/* A2 이사회 연봉 예산: 비율 = max(리그 평균×1.25, 자기 시작 비율×1.1), 예산 = min(기본 예산, 직전 매출×비율) + 이사회 추가 승인 */
+{ const L = League.create(base, 'Lions', 5), S = L.S, F = S.fin, T = L.payCapTerms(); let p = 0, r = 0;
+  for (const t of Object.keys(F.teams)) { const g = F.teams[t]; ok(g.payR0 > 0 && g.payR0 < 1, `A2 ${t} 시작 비율 ${g.payR0}`); r += g.rev0; p += g.payR0 * g.rev0; }
+  ok(near(F.payRlg, p / r, 0.0002), `A2 리그 평균 비율 ${F.payRlg} ≈ ${(p / r).toFixed(4)}`);
+  let bind = 0;
+  for (const t of Object.keys(F.teams)) { const g = F.teams[t], R = L.payCapRatio(t); ok(near(R, Math.max(F.payRlg * T.lgK, g.payR0 * T.ownK), 1e-9), `A2 ${t} 비율 식`); ok(near(L.finPayCap(t), g.lastRev * R, 0.051), `A2 ${t} 한도 = 매출×비율`);
+    const b = L.finBudgetBase(t), c = L.finBudget(t) - (g.boardExtra || 0); ok(near(c, Math.min(b, L.finPayCap(t)), 0.051), `A2 ${t} 예산 = min(기본, 한도) ${c}`); ok(c <= b + 0.05, `A2 ${t} 한도는 예산을 늘리지 않음`);
+    ok(L.finPayCap(t) >= g.lastRev * g.payR0 * T.ownK - 0.1 && L.finPayCap(t) >= L.finPay(t), `A2 ${t} 시작 연봉은 한도 안(자기 비율×1.1) ${L.finPay(t)}/${L.finPayCap(t)}`); if (L.finPayCap(t) < b) bind++; }
+  ok(bind >= 1 && bind <= 5, `A2 한도가 걸리는 구단 ${bind}개(일부 고매출·저지출 구단)`);
+  S.payCapOff = true; for (const t of Object.keys(F.teams)) ok(near(L.finBudget(t) - (F.teams[t].boardExtra || 0), L.finBudgetBase(t), 0.051), `A2 끔 ${t}`); S.payCapOff = false;
+  const j = League.fromJSON(JSON.parse(JSON.stringify(S))); ok(j.S.fin.payRlg === F.payRlg && Object.keys(F.teams).every(t => j.finBudget(t) === L.finBudget(t)), 'A2 저장 후 유지');
+  console.log(`  A2 리그 평균 연봉/매출 ${(F.payRlg * 100).toFixed(1)}%, 한도가 걸리는 구단 ${bind}개`); }
+/* 예전 저장(payR0 없음)도 불러오면 현재 연봉으로 시작 비율을 채움 */
+{ const L = mk(6), S = L.S; for (const g of Object.values(S.fin.teams)) delete g.payR0; delete S.fin.payRlg; const t = 'Bears', b = L.finBudget(t); ok(S.fin.payRlg > 0 && S.fin.teams[t].payR0 > 0 && Number.isFinite(b), 'A2 예전 저장 보충'); }
+/* B3 마감 전 2대1: 조건 검사 */
+{ let cnt = 0; const T = mk(1).aiDeadlineTerms();
+  for (const seed of [1, 2, 3, 4, 5, 6]) { const L = mk(seed), S = L.S; const pre = {}; for (const p of Object.values(S.players)) pre[p.id] = { team: p.team, war: 0 };
+    const spy = L._aiSwap2.bind(L); L._aiSwap2 = function (A, B, pa, pa2, pb, why) { const mv = p => L.marketValue(p), ratio = (mv(pa) + mv(pa2)) / mv(pb), gain = L.war(pb) - L.war(pa) - L.war(pa2);
+      ok(L.aiStyle(A) === 'contend' && L.aiStyle(B) === 'rebuild', 'B3 성향'); ok(L.standings().find(x => x.team === A).rank <= T.rank, 'B3 5위 이내 구매');
+      ok(ratio >= T.vLo - 1e-9 && ratio <= T.vHi + 1e-9, 'B3 가치 비율 ' + ratio.toFixed(2)); ok(gain >= T.gain - 1e-9 && L.war(pb) >= T.war, 'B3 즉시 전력 상승 ' + gain.toFixed(2));
+      ok(pa.type === pb.type && pa.age <= 25 && pa2.age <= 25 && pb.age >= 29, 'B3 유형·나이'); ok(!L._aiCore(A).has(pa.id) && !L._aiCore(A).has(pa2.id) && !L._aiCore(B).has(pb.id), 'B3 핵심 제외');
+const nB = S.teams[B].ids.length, nA = S.teams[A].ids.length; const rec = spy(A, B, pa, pa2, pb, why);
+      ok(S.teams[B].ids.length === nB + 1 && S.teams[A].ids.length === nA - 1, 'B3 인원 이동'); ok(L.cbtPay(A) <= L.cbtCap() + 0.05, 'B3 상한'); cnt++; return rec; };
+    while (S.day < 110) L.advance(5, false, true); }
+  ok(cnt >= 2, `B3 6시즌 마감 전 2대1 ${cnt}건`); console.log(`  B3 마감 전 2대1: 6시즌 ${cnt}건`);
+  const a = mk(2), b = mk(2); b.S.aiDeadlineOff = true; while (b.S.day < 110) b.advance(5, false, true); ok(!(b.S.aiTrades || []).some(x => x.pa2), 'B3 끔'); }
 console.log('balance tests ok', n);

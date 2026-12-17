@@ -75,7 +75,24 @@
   proto.setTicketPolicy = function (t, pm) { if (!this.finReady() || !PRICE_PM.includes(pm)) return false; this.S.fin.teams[t].pm = pm; return true; };
   proto.finPay = function (t) { return Math.round((this.payroll(t) + (this.milAllowance ? this.milAllowance(t) : 0) + this.coachPayDelta(t) + (this.scoutPay ? this.scoutPay(t) : 0) + this.deadNow(t) + this.S.teams[t].ids.reduce((a, id) => { const c = this.S.players[id].contract; return a + (c.amort && c.years > 0 ? c.amort : 0); }, 0)) * 10) / 10; };   // 선수단 보수 = 연봉 + 신규 FA 계약금 상각
   proto.finAllowed = function (t) { const f = this.S.fin.teams[t]; return f.lastRev * LOSS * (0.5 + f.trust / 100); };
-  proto.finBudget = function (t) { const f = this.S.fin.teams[t]; return Math.round((f.lastRev - f.opex + this.finAllowed(t) + (f.boardExtra || 0)) * 10) / 10; };   // 이사회 승인 추가 예산 포함
+  /* 이사회 연봉 예산(균형 재검토 A2, ⚠ 게임 설정): 선수단 예산 = min(작년 매출 − 운영비 + 허용 적자, 연봉 예산) + 이사회 추가 승인.
+     연봉 예산 = 작년 매출 × max(리그 평균 비율 × 1.25, 우리 구단 시작 비율 × 1.1). 비율 = 시작 선수단 보수 ÷ 2025 매출(감사보고서; 리그 평균 약 21%).
+     이익이 크게 남는 구단도 매출의 일정 비율 이상은 선수단에 쓰지 않게 한다(남는 돈은 결산 이익 → 모기업 지원 조정 A1). 시작 비율이 높은 구단은 자기 비율 × 1.1까지 인정.
+     예전 저장 파일은 처음 쓸 때 2025 매출(rev0)과 그때의 선수단 보수로 비율을 정한다. S.payCapOff = true 면 끈다(이전과 동일). */
+  const PAYCAP = { lgK: 1.25, ownK: 1.1, lgDef: 0.21 };
+  proto.payCapTerms = function () { return Object.assign({}, PAYCAP); };
+  proto._payCapInit = function () {   /* 새 게임: 코치·병역·최저연봉 반영 뒤, FA 개장 전의 선수단 보수(finPay)로 비율을 고정한다(예산 비교와 같은 기준) */
+    const F = this.S.fin; if (!F || !F.teams) return; let p = 0, r = 0;
+    for (const k of Object.keys(F.teams)) { const g = F.teams[k], pay = this.finPay(k); if (g.payR0 === undefined && g.rev0 > 0) g.payR0 = Math.round(pay / g.rev0 * 10000) / 10000; if (g.rev0 > 0) { r += g.rev0; p += g.payR0 * g.rev0; } }
+    if (F.payRlg === undefined) F.payRlg = r > 0 ? Math.round(p / r * 10000) / 10000 : PAYCAP.lgDef;
+  };
+  proto.payCapRatio = function (t) {
+    const F = this.S.fin, f = F.teams[t]; if (f.payR0 === undefined || F.payRlg === undefined) this._payCapInit();   // 예전 저장 파일: 처음 쓸 때의 보수로
+    return Math.max(F.payRlg * PAYCAP.lgK, (f.payR0 || PAYCAP.lgDef) * PAYCAP.ownK);
+  };
+  proto.finPayCap = function (t) { const f = this.S.fin.teams[t]; return Math.round(f.lastRev * this.payCapRatio(t) * 10) / 10; };
+  proto.finBudgetBase = function (t) { const f = this.S.fin.teams[t]; return Math.round((f.lastRev - f.opex + this.finAllowed(t)) * 10) / 10; };
+  proto.finBudget = function (t) { const f = this.S.fin.teams[t], b = this.finBudgetBase(t), c = this.S.payCapOff ? b : Math.min(b, this.finPayCap(t)); return Math.round((c + (f.boardExtra || 0)) * 10) / 10; };   // 이사회 승인 추가 예산 포함
   proto.faRoom = function (t) { return this.finReady() ? Math.round((this.finBudget(t) - this.finPay(t)) * 10) / 10 : 1e9; };
   proto.finPreview = function (t) {   // 시즌 예상 손익(진행분 + 남은 홈 경기를 현재 관중으로 환산), 포스트시즌 수입 제외
     const S = this.S, f = S.fin.teams[t], rem = Math.max(0, FIN_GAMES - f.games), gate = f.gate + rem * this.finGateAvg(t);
