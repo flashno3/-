@@ -1498,3 +1498,8 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 .pnode .pncur { margin-bottom: 3px; } .pnode .pnrow { display: flex; justify-content: space-between; align-items: center; gap: 4px; cursor: pointer; padding: 1px 0; }
 .pnode .pnrow .chip { font-size: 10.5px; padding: 0 5px; }
 @media (max-width: 700px) { .pdia { height: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: none; } .pdia .pnode { position: static; transform: none; width: auto; max-width: none; } }
+
+/* 선택지 영향 범위 칩 */
+.scp { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-left: 4px; vertical-align: middle; }
+.scp i { font-style: normal; font-size: 10.5px; line-height: 16px; padding: 0 5px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--line); color: var(--fg); }
+.scp i.sc-money { border-color: var(--gold); } .scp i.sc-team, .scp i.sc-player { border-color: var(--accent); } .scp i.sc-inj, .scp i.sc-fat { border-color: var(--warn); } .scp i.sc-none, .scp i.sc-dur { color: var(--muted); }

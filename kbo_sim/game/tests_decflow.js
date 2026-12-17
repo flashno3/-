@@ -53,4 +53,11 @@ const streak = (L, ttl) => fixExp(L, L._evAdd({ type: 'streak', title: '테스�
   ok(!L.evDelegType('dec', true) && !L.evDelegType('dec:dir', true), "'dec' 통째·시즌 방향 종류 위임 불가"); ok(L.evDelegType('dec:rest', true), '휴식 건의 종류 위임');
   let a = null, b = null; const orig = L.playDay; L.playDay = function () { if (!a) { a = dec('rest', 'a'); b = dec('youth', 'a'); } return orig.apply(this, arguments); };
   L.advance(1, false, false); L.playDay = orig; ok(a.status !== 'open' && a.deleg === 1 && b.status === 'open', '같은 dec라도 위임한 세부 종류만 처리'); try { L.resolveEvent(d.id, 'a', true); L.resolveEvent(b.id, 'b', true); } catch (x) { /* 가짜 데이터 정리 */ } }
+// 선택지 영향 범위: 설명 문구에 적힌 효과만 분류, 변화 없음, 연결 선수 수, 팬 충성도 ≠ 선수 충성도, 기간
+{ const L = mk(9), ps = L.players(L.S.userTeam), sc = (e, c) => L.choiceScope(e, c).map(x => x.lab).join(',');
+  const e = { type: 'conflict', data: { a: ps[0].id, b: ps[1].id } };
+  ok(sc(e, { label: '면담', hint: '충성도 +1 · 컨디션 +1(10일)' }) === '선수 2명,경기력,충성도·불만,10일', '연결 선수 2명 ' + sc(e, { label: '면담', hint: '충성도 +1 · 컨디션 +1(10일)' }));
+  ok(sc(e, { label: '그대로', hint: '변화 없음' }) === '변화 없음', '변화 없음'); ok(sc({ type: 'presscon', data: {} }, { label: '사과', hint: '팬 충성도 지수 +2' }) === '팬', '팬 충성도는 팬');
+  ok(sc({ type: 'gday', data: {} }, { label: '초청(0.3억)', hint: '7일간 관중 +8%' }) === '재정,팬,7일', '재정·팬·기간'); ok(sc({ type: 'x', data: {} }, { label: '평소대로', hint: '' }) === '', '설명 없으면 표시 없음');
+  ok(sc({ type: 'arc', data: {} }, { label: '편들기', hint: '신뢰 −8·갈등 +10' }) === '', '선수 신뢰는 이사회가 아님'); ok(sc({ type: 'camp', data: {} }, { label: '강도 높임 (훈련 +2일)', hint: '타자·투수 훈련 누적 각 +2일' }) === '훈련·성장', '+N일은 기간 아님'); ok(sc({ type: 'feud', data: {} }, { label: '항의', hint: '팀 컨디션 +1(5일)' }).startsWith('팀 전체'), '팀 전체'); }
 console.log(`decflow tests ok (${n} checks)`);

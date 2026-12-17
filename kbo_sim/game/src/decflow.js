@@ -55,4 +55,18 @@
     const r = o.apply(this, arguments); try { this._decAutoDeleg(); } catch (x) { /* 진행 우선 */ } return r;
   }; }
   proto.decTerms = function () { return { must: Object.keys(MUST), nodeleg: Object.keys(NODELEG), policies: POL.slice() }; };
+  /* 선택지 영향 범위(Stove Office 비교 차용 5): 선택지 이름·설명 문구에 적힌 효과를 분류해 표시용 태그로 만든다.
+   *  문구에 적힌 것만 분류한다(규칙·확률을 새로 만들거나 숨은 효과를 드러내지 않음). 선수 수는 소식에 연결된 선수(data.pid·a·b·ids). */
+  const SCOPE = [['money', '재정', /억|비용|수입|연봉|격려금|보너스|위약금|지원금/], ['team', '팀 전체', /팀 컨디션|분위기|선수단 전체|라커룸|팀 사기|선수단(?! 피로)/], ['board', '이사회·평판', /이사회|평판|지지도|여론/],
+    ['fan', '팬', /팬|관중|인기/], ['train', '훈련·성장', /훈련|성장|육성|멘토|지도/], ['inj', '부상', /부상/], ['fat', '피로', /피로/], ['play', '경기력', /경기력|능력치|OVR|감각|컨디션 [+−-]/], ['loy', '충성도·불만', /(?<!팬 )충성도|불만|서운/]];
+  proto.choiceScope = function (e, c) {
+    if (!e || !c) return []; const txt = `${c.label || ''} ${c.hint || ''}`, out = [];
+    if (/변화 없음/.test(txt) && !/[0-9]/.test((c.hint || '').replace(/변화 없음/g, ''))) return [{ k: 'none', lab: '변화 없음' }];
+    const D = e.data || {}, pids = new Set([D.pid, D.a, D.b].concat(Array.isArray(D.ids) ? D.ids : []).filter(x => x && this.S.players[x]));
+    for (const [k, lab, re] of SCOPE) if (re.test(txt)) out.push({ k, lab });
+    if (e.type === 'dec' && this.wearDelta) { const dv = this.wearDelta(D.kind, c.k); if (dv && !out.some(x => x.k === 'fat')) out.push({ k: 'fat', lab: '피로' }); }
+    if (pids.size && !out.some(x => x.k === 'team') && /선수|충성도|불만|면담|출전|기용|휴식|컨디션|훈련|지도|멘토|트레이드|이적|복귀/.test(txt)) out.unshift({ k: 'player', lab: `선수 ${pids.size}명` });
+    const days = [...txt.matchAll(/([+−-]?)(\d+)일/g)].find(m => !m[1]); if (days) out.push({ k: 'dur', lab: `${days[2]}일` });   /* '+N일'(훈련 누적·회복 연장)은 기간이 아님 */ else if (/시즌|개막/.test(c.hint || '')) out.push({ k: 'dur', lab: '시즌' });
+    return out;
+  };
 });
