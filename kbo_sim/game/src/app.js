@@ -626,22 +626,29 @@
     const shead = '<thead><tr><th class="l">선수</th><th class="l hm">포지션</th><th>OVR</th><th class="l">올 시즌</th><th class="l" title="최근 경기 폼(▲호조 ▼부진)">최근 폼</th><th>이동</th></tr></thead>';
     /* 한 묶음에 20명씩만 먼저 보여주고 '더 보기'로 늘린다 */
     const pageRows = (k, r, fn, cols) => { const n = more[k] || PAGE; return r.slice(0, n).map(fn).join('') + (r.length > n ? `<tr><td colspan="${cols}" style="text-align:center"><button class="sm" data-act="rmore" data-a="${k}">더 보기 (남은 ${r.length - n}명)</button></td></tr>` : ''); };
-    const body = v === 'stat' ? [['타자', p => p.type === 'B'], ['투수', p => p.type === 'P']].map(([nm, g]) => { const r = rows.filter(g); if (!r.length) return ''; const k = 'rg_s_' + nm + f; return foldGroup(k, nm, `${r.length}명 · 올 시즌 기록과 최근 경기 폼`, `<div class="card"><div class="tablewrap"><table class="rost">${shead}<tbody>${pageRows(k, r, srow, 6)}</tbody></table></div></div>`, r.length <= 16); }).join('') : v === 'pos' ? groups.map(([nm, g]) => { const r = rows.filter(g); if (!r.length) return ''; const a1 = r.filter(p => p.active), k = 'rg_p_' + nm + f;
-      return foldGroup(k, nm, `${r.length}명${f === 'act' ? '' : ' · 1군 ' + a1.length} · 평균 OVR ${avg(r, p => L.ovr(p)).toFixed(1)} · ${avg(r, p => p.age).toFixed(1)}세`, `<div class="card"><div class="tablewrap"><table class="rost">${head}<tbody>${pageRows(k, r, (p) => rowOf(p), 8)}</tbody></table></div></div>`, r.length <= 16); }).join('')
-      : `<div class="card"><div class="tablewrap"><table class="rost">${head}<tbody>${pageRows('rg_l' + f, rows, rowOf, 8)}</tbody></table></div></div>`;
+    /* 묶음은 표 안의 머리줄(누르면 접기·펼치기, 상태는 이 기기에 저장) — 카드 여러 장 대신 표 하나로 촘촘하게 */
+    const grpRows = (list, k0, fn, cols, sumOf) => list.map(([nm, g]) => { const r = rows.filter(g); if (!r.length) return ''; const k = k0 + nm + f, op = foldOpen(k, r.length <= 16);
+      return `<tr class="grp" data-act="rgFold" data-a="${k}" data-open="${op ? 1 : 0}" aria-expanded="${op}"><td class="l" colspan="${cols}"><span class="gar">${op ? '▾' : '▸'}</span> <b>${nm}</b> <span class="muted">${sumOf(r)}</span></td></tr>${op ? pageRows(k, r, fn, cols) : ''}`; }).join('');
+    const body = v === 'stat' ? `<div class="card tcard"><div class="tablewrap"><table class="rost">${shead}<tbody>${grpRows([['타자', p => p.type === 'B'], ['투수', p => p.type === 'P']], 'rg_s_', srow, 6, r => `${r.length}명 · 올 시즌 기록과 최근 경기 폼`)}</tbody></table></div></div>`
+      : v === 'pos' ? `<div class="card tcard"><div class="tablewrap"><table class="rost">${head}<tbody>${grpRows(groups, 'rg_p_', rowOf, 8, r => { const a1 = r.filter(p => p.active); return `${r.length}명${f === 'act' ? '' : ' · 1군 ' + a1.length} · 평균 OVR ${avg(r, p => L.ovr(p)).toFixed(1)} · ${avg(r, p => p.age).toFixed(1)}세`; })}</tbody></table></div></div>`
+      : `<div class="card tcard"><div class="tablewrap"><table class="rost">${head}<tbody>${pageRows('rg_l' + f, rows, rowOf, 8)}</tbody></table></div></div>`;
     const cntOf = k => all.filter(flt[k]).length, main = [['act', '1군'], ['res', '2군'], ['inj', '부상·이탈'], ['all', '전체']], moreF = [['exp', '계약 1년 이하'], ['frn', '외국인'], ['young', '유망주(25세↓ 잠재 C+)']];
-    const scopeBar = `<div class="tabs" role="tablist" aria-label="구분">${main.map(x => `<button role="tab" aria-selected="${f === x[0]}" data-act="rfilter" data-a="${x[0]}">${x[1]} ${cntOf(x[0])}</button>`).join('')}</div>`, moreBar = `<div class="chips">${moreF.map(x => `<button class="sm" aria-pressed="${f === x[0]}" data-act="rfilter" data-a="${x[0]}">${x[1]} ${cntOf(x[0])}</button>`).join('')}</div>`;
     const sortName = { ovr: '능력치(OVR) 높은 순', age: '나이 어린 순', sal: '연봉 높은 순', pot: '잠재력 높은 순' }[sk];
     const ch = L.clubhouse(), clubFold = foldGroup('rg_club', '클럽하우스', `주장 ${ch.captain ? esc(ch.captain.ko) : '없음'} · 팀 컨디션 ${ch.mood >= 0 ? '+' : ''}${ch.mood} · 불만 ${ch.unhappy}명`, clubCard(), false);
-    return `<div class="card"><div class="row"><h2 style="margin:0">로스터</h2><span class="muted small">${all.length}명</span><span class="sp"></span><select data-sel="rsort" aria-label="정렬 기준"><option value="ovr" ${sk === 'ovr' ? 'selected' : ''}>능력치순</option><option value="pot" ${sk === 'pot' ? 'selected' : ''}>잠재력순</option><option value="age" ${sk === 'age' ? 'selected' : ''}>나이순</option><option value="sal" ${sk === 'sal' ? 'selected' : ''}>연봉순</option></select></div>
-      <div class="small muted" style="margin-top:6px">1군 평균 OVR ${avg(n1, p => L.ovr(p)).toFixed(1)} · ${avg(n1, p => p.age).toFixed(1)}세 · 연봉(상위 40) ${L.cbtPay(t)} / 상한 ${L.cbtCap().toFixed(1)}억</div></div>
+    /* 촘촘한 도구 막대(A안): 제목·구분·보기·정렬·추가 필터를 한 줄, 1군 요약·부상 자동 관리를 둘째 줄로 */
+    const seg = (items, act, cur, attr, aria) => `<div class="tseg" role="${attr === 'aria-selected' ? 'tablist' : 'group'}" aria-label="${aria}">${items.map(x => `<button ${attr === 'aria-selected' ? 'role="tab" ' : ''}${attr}="${cur === x[0]}" data-act="${act}" data-a="${x[0]}"${x[2] ? ` title="${x[2]}"` : ''}>${x[1]}</button>`).join('')}</div>`;
+    const ia = L.injAuto(), iaDesc = { off: '부상자가 생기면 직접 콜업·교체합니다. 모든 복귀 선수를 결정 카드로 묻습니다.', fill: '부상으로 비는 1군 자리를 같은 유형(같은 포지션 우선)의 건강한 2군 선수로 자동 채웁니다.', full: '자동 대체에 더해, 복귀한 선수가 1군 최저 선수보다 낫다면 자동으로 1군에 올립니다.' };
+    const mx = ui.rtMore || moreF.some(x => x[0] === f);   /* 휴대폰: 추가 필터·부상 자동 관리는 [필터·설정]으로 펼침(적용 중인 추가 필터가 있으면 펼친 채) */
+    return `<div class="card rtool${mx ? ' more' : ''}"><div class="rtrow"><h2>로스터</h2><span class="muted small">${all.length}명</span><button class="sm rtxbtn" data-act="rtMore" aria-expanded="${mx}">필터·설정 ${mx ? '▴' : '▾'}</button>
+        ${seg(main.map(x => [x[0], `${x[1]} <b>${cntOf(x[0])}</b>`]), 'rfilter', f, 'aria-selected', '구분')}
+        ${seg([['pos', '포지션별'], ['stat', '성적·폼'], ['list', '한 줄']], 'rview', v, 'aria-selected', '보기')}
+        <select data-sel="rsort" title="정렬: ${sortName}${v === 'pos' ? ' (그룹 안에서 1군 → 2군 → 부상자)' : ''}" aria-label="정렬 기준"><option value="ovr" ${sk === 'ovr' ? 'selected' : ''}>능력치순</option><option value="pot" ${sk === 'pot' ? 'selected' : ''}>잠재력순</option><option value="age" ${sk === 'age' ? 'selected' : ''}>나이순</option><option value="sal" ${sk === 'sal' ? 'selected' : ''}>연봉순</option></select>
+        <span class="rtx">${seg(moreF.map(x => [x[0], `${x[1]} ${cntOf(x[0])}`]), 'rfilter', f, 'aria-pressed', '추가 필터')}</span></div>
+      <div class="rtrow small"><span class="muted">1군 평균 OVR <b class="fg">${avg(n1, p => L.ovr(p)).toFixed(1)}</b> · <b class="fg">${avg(n1, p => p.age).toFixed(1)}</b>세 · 연봉(상위 40) <b class="fg">${L.cbtPay(t)}</b> / 상한 ${L.cbtCap().toFixed(1)}억</span><span class="sp"></span>
+        <span class="rtx rtia"><span class="muted" title="${esc(iaDesc[ia] || '')} 결과는 구단 소식에 남고, 라인업·로테이션은 자동 보정됩니다.">부상 자동 관리</span>${seg([['off', '직접', iaDesc.off], ['fill', '자동 대체', iaDesc.fill], ['full', '대체+복귀', iaDesc.full]], 'injAuto', ia, 'aria-pressed', '부상 자동 관리')}</span></div></div>
       ${rosterBar(n1)}
-      ${injAutoCard()}
       ${L.openSlots() > 0 && L.callupPlan().length ? `<div class="card" style="border-color:var(--accent,#2a7)"><div class="row" style="flex-wrap:nowrap"><span class="small" style="flex:1"><b>1군 빈 자리 ${L.openSlots()}명</b><br><span class="muted">필요 포지션 → OVR 순으로 2군에서만 올립니다(교체 없음).</span></span><button class="primary" data-act="autoCallup">자동 콜업 ${Math.min(L.openSlots(), L.callupPlan().length)}명</button></div></div>` : ''}
-      ${scopeBar}
-      <div class="tabs sub" role="tablist" aria-label="보기"><button role="tab" aria-selected="${v === 'pos'}" data-act="rview" data-a="pos">포지션별</button><button role="tab" aria-selected="${v === 'stat'}" data-act="rview" data-a="stat">성적·폼</button><button role="tab" aria-selected="${v === 'list'}" data-act="rview" data-a="list">한 줄 목록</button></div>
-      ${foldGroup('rg_more', '추가 필터', moreF.some(x => x[0] === f) ? '적용 중' : '계약 1년 이하 · 외국인 · 유망주', moreBar, moreF.some(x => x[0] === f))}
-      <div class="small muted">정렬: ${v === 'pos' ? '그룹 안에서 1군 → 2군 → 부상자, ' : ''}<b>${sortName}</b> · 행을 누르면 상세가 열립니다.</div>${body || '<div class="card muted">조건에 맞는 선수가 없습니다.</div>'}
+      ${body || '<div class="card muted">조건에 맞는 선수가 없습니다.</div>'}
       ${f === 'res' ? '<div class="card"><div class="row small"><span>콜업 후보 비교·2군 기록·2군 훈련·상무·2군 순위는 <b>퓨처스</b> 화면에 모았습니다.</span><span class="sp"></span><button class="sm" data-act="go" data-a="farm">퓨처스 ›</button></div></div>' : ''}${clubFold}`;
   }
   /* 선수 상세 오른쪽: 올 시즌 기본 기록 + 세이버 지표(리그 백분위 막대). 1군/2군 전환 */
@@ -2719,7 +2726,7 @@
   }
   function prefCard() {
     const fs = pref('fs', 'm'), fv = favs().map(P).filter(Boolean);
-    return `<div class="card"><h2>화면 설정</h2><div class="row small">화면 테마 ${[['light', '라이트(기본)'], ['dark', '다크'], ['auto', '기기 설정 따름']].map(([k, t]) => `<button class="sm ${pref('theme', 'light') === k ? 'primary' : ''}" data-act="themeSet" data-a="${k}">${t}</button>`).join('')}</div><div class="row small">글자 크기 ${[['s', '작게'], ['m', '보통'], ['l', '크게'], ['xl', '더 크게']].map(([k, t]) => `<button class="sm ${fs === k ? 'primary' : ''}" data-act="fontSz" data-a="${k}">${t}</button>`).join('')}</div>
+    return `<div class="card"><h2>화면 설정</h2><div class="row small">화면 테마 ${[['light', '라이트(기본)'], ['dark', '다크'], ['auto', '기기 설정 따름']].map(([k, t]) => `<button class="sm ${pref('theme', 'light') === k ? 'primary' : ''}" data-act="themeSet" data-a="${k}">${t}</button>`).join('')}</div><div class="row small">화면 밀도 ${[['dense', '촘촘(기본)'], ['comfy', '여유']].map(([k, t]) => `<button class="sm ${pref('density', 'dense') === k ? 'primary' : ''}" data-act="densSet" data-a="${k}">${t}</button>`).join('')}</div><div class="row small">글자 크기 ${[['s', '작게'], ['m', '보통'], ['l', '크게'], ['xl', '더 크게']].map(([k, t]) => `<button class="sm ${fs === k ? 'primary' : ''}" data-act="fontSz" data-a="${k}">${t}</button>`).join('')}</div>
       <div class="row small"><label><input type="checkbox" data-act="vibTog" ${pref('vib', '1') === '1' ? 'checked' : ''}> 조작 시 진동 효과(지원 기기)</label></div>
       <div class="row small" style="align-items:center;gap:6px">마스코트 ${[['team', '팀 상징'], ['bolly', '볼리'], ['custom', '내 이미지']].map(([k, t]) => `<button class="sm ${pref('mascot', 'team') === k ? 'primary' : ''}" data-act="mascotSet" data-a="${k}">${t}</button>`).join('')} ${mascot(34)}</div>
       ${pref('mascot', 'team') === 'custom' ? `<div class="row small" style="align-items:center;gap:6px"><button class="sm primary" data-act="mascotPick">이미지 고르기</button><input id="mascotFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" tabindex="-1" aria-hidden="true">${pref('mascot_img', '') ? '<button class="sm" data-act="mascotClear">지우기</button>' : ''}<span class="muted">이 브라우저에만 저장됩니다(게임 파일·공유 페이지에는 들어가지 않음). 128px로 줄여 보관합니다.</span></div><div class="mascotdrop small muted" data-drop="mascot">고르기 창이 안 열리면: 이미지를 복사한 뒤 이 화면에서 <b>붙여넣기(Ctrl/⌘+V)</b> 하거나, 이 칸으로 파일을 <b>끌어다 놓으세요</b>.</div><details class="small" style="margin-top:6px"><summary>앱 안에서 고르기가 안 열릴 때: 마스코트 코드로 옮기기</summary><div class="muted" style="margin:4px 0">① 이 링크를 휴대폰 브라우저(사파리·크롬)나 PC에서 열고 이미지를 고른 뒤 <b>코드 복사</b> ② 앱으로 돌아와 아래 칸에 붙여넣고 <b>코드 적용</b>.</div>${pref('mascot_img', '') ? `<div class="row" style="gap:6px;margin-bottom:4px"><button class="sm" data-act="mascotCodeCopy">코드 복사</button></div><textarea id="mascotCodeOut" readonly rows="2" style="width:100%">${esc(pref('mascot_img', ''))}</textarea>` : ''}<textarea id="mascotCodeIn" rows="2" style="width:100%" placeholder="data:image/png;base64,… 코드를 붙여넣기"></textarea><button class="sm primary" data-act="mascotCodeApply">코드 적용</button></details>` : ''}
@@ -3841,7 +3848,8 @@
     const d = e.getBoundingClientRect().top - a.top; if (Math.abs(d) > 1) window.scrollBy(0, d);
   }
   function render() {
-    { const th = pref('theme', 'light'); if (document.documentElement.dataset.theme !== th) document.documentElement.dataset.theme = th; }   // 화면 테마(기본 라이트 — 2026-12-15 사용자 요청, 다크를 직접 고른 사람은 그대로)
+    { const th = pref('theme', 'light'); if (document.documentElement.dataset.theme !== th) document.documentElement.dataset.theme = th; }
+    { const dn = pref('density', 'dense'); if (document.documentElement.dataset.density !== dn) document.documentElement.dataset.density = dn; }   // 화면 밀도(기본 촘촘 — 2026-12 A안)   // 화면 테마(기본 라이트 — 2026-12-15 사용자 요청, 다크를 직접 고른 사람은 그대로)
     const root = $('#root'); applyTheme();
     if (!L) { document.body.classList.remove('modal-open'); root.innerHTML = JF(renderStart() + toastHtml()); return; }
     const scroll = window.scrollY;
@@ -4086,7 +4094,7 @@
     rptRead(a) { L.reportRead(a); },
     rptReadAll() { L.reportReadAll(); autosave(); render(); },
     calSel(a) { ui.calSel = +a; render(); },
-    oppTab(a) { ui.oppTab = a; render(); }, themeSet(a) { setPref('theme', a); render(); }, medTab(a) { ui.medTab = a; render(); },
+    oppTab(a) { ui.oppTab = a; render(); }, themeSet(a) { setPref('theme', a); render(); }, densSet(a) { setPref('density', a === 'comfy' ? 'comfy' : 'dense'); render(); }, medTab(a) { ui.medTab = a; render(); },
     oppK(a) { ui.oppK = +a; render(); },
     oppApply() { const err = L.oppApplyToday(); toast(err || '오늘 경기에 추천 라인업을 적용했습니다(저장 라인업은 그대로).'); render(); },
     calMove(a) { const rg = L.calRange(), x = rg[+a]; if (x) { ui.calYM = x; ui.calSel = null; } render(); },
@@ -4096,6 +4104,8 @@
     rgAssign(a) { const [id, R] = a.split(':'); const e = L.setScoutRegion(id, R || null); if (e) toast(e); else { toast(R ? `${L.regionName(R)} 권역을 맡겼습니다` : '권역 배정을 풀었습니다(전국)'); autosave(); } render(); },
     rgSweep(a) { const e = L.regionSweep(a); if (e) toast(e); else { toast('집중 방문을 마쳤습니다'); autosave(); } render(); },
     rgPool(a) { ui.scC = 1; if (a === 'univ') ui.scF = 'univ'; else { ui.scF = 'rg'; ui.scRg = a; } ui.fold.sc_pool = true; render(); setTimeout(() => { const el = document.querySelector('details[data-fold="sc_pool"]'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 30); },
+    rtMore() { ui.rtMore = !ui.rtMore; render(); },
+    rgFold(a) { const el = document.querySelector(`tr.grp[data-a="${a}"]`), op = el ? el.dataset.open === '1' : foldOpen(a, true); ui.fold[a] = !op; setPref('fold_' + a, op ? '0' : '1'); render(); },
     foldOpenGo(a) { ui.fold[a] = true; render(); setTimeout(() => { const el = document.querySelector(`details[data-fold="${a}"]`); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 30); },
     scoutFocusA(a) { const [id, f] = a.split(':'); const e = L.setScoutFocus(id, f); if (e) toast(e); else autosave(); render(); },
     scoutFireA(a) { const e = L.scoutFire(a); if (e) toast(e); else autosave(); render(); },
