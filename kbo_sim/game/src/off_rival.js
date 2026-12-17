@@ -71,10 +71,14 @@
   };
   proto.resolveAllRecommended = function () {   // 할 일 함: 추천(없으면 기본) 선택으로 모두 처리
     const out = []; for (const e of this.eventsOpen().slice()) {
-      let k = e.rec || e.def || (e.choices[e.choices.length - 1] || {}).k, res;
-      if (e.type === 'return' && k === 'callup') { const p = this.S.players[e.data.pid], cs = p ? this.downCandidates(p.id).filter(c => !c.block) : [], c = cs[0]; if (!p || p.active || !c || this.swapActive(p.id, c.p.id)) k = 'stay'; }
-      res = this.resolveEvent(e.id, k, true); out.push({ id: e.id, title: e.title, k, msg: res.msg });
+      const k = this._evRecK(e), res = this.resolveEvent(e.id, k, true); out.push({ id: e.id, title: e.title, k, msg: res.msg });
     }
     return out;
+  };
+  /* 추천(없으면 기본) 선택 키. 복귀 콜업은 교체할 1군 선수가 없으면 2군 조절로 — 교체가 가능하면 여기서 교체까지 해 둔다(이후 resolveEvent는 이미 1군이라 콜업 문구만) */
+  proto._evRecK = function (e) {
+    let k = e.rec || e.def || (e.choices[e.choices.length - 1] || {}).k;
+    if (e.type === 'return' && k === 'callup') { const p = this.S.players[e.data.pid], cs = p ? this.downCandidates(p.id).filter(c => !c.block) : [], c = cs[0]; if (!p || p.active || !c || this.swapActive(p.id, c.p.id)) k = 'stay'; }
+    return k;
   };
 });

@@ -20,7 +20,7 @@
     let n = 0; const band = p => p < 10 ? 0 : p < 40 ? 1 : p < 70 ? 2 : 3, bandTxt = ['가을야구 가능성 희박(10% 미만)', '가을야구 가능성 낮음(10~40%)', '가을야구 경합(40~70%)', '가을야구 유력(70% 이상)'];
     let st = this._momState(); if (S.day >= 10 && S._band === undefined) { S._band = band(this.playoffOdds(200)[t].top5); st.band = S._band; }
     while (S.day < len) {
-      const before = st, r = this.playDay(live); if (r.status === 'draft') return { ...r, played: n, reason: '신인 드래프트' }; n++;
+      const before = st, r = this.playDay(live); if (r.status === 'draft') return { ...r, played: n, reason: '신인 드래프트' }; if (r.status === 'decide') return { ...r, played: n, reason: '결정 마감' }; n++;
       if (r.status === 'clutch') return { ...r, played: n, reason: '승부처' };
       if (r.status === 'userGame') {   // 직접 지휘 모드: 내 경기마다 멈추지 않고 '중요한' 경기·접전에서만 멈춘다
         const kg = hl ? null : this._keyGame(r.game);
@@ -31,7 +31,7 @@
         this.finishUserGame(ctx);
       }
       const now = this._momState(), why = [];
-      if (o.event && S.events && S.events.seq > before.ev) { const e = this.eventsOpen()[0]; why.push('새 소식' + (e ? `: ${e.title}` : '')); }
+      if (o.event && S.events && S.events.seq > before.ev && !(this._evAllDeleg && this._evAllDeleg(before.ev))) { const e = this.eventsOpen()[0]; why.push('새 소식' + (e ? `: ${e.title}` : '')); }
       else if (o.trade && S.events && S.events.seq > before.ev) { const e = this.eventsOpen().find(x => x.type === 'trade' && +String(x.id).slice(1) > before.ev); if (e) why.push(`트레이드 제안: ${e.title}`); }   /* '새 소식'을 꺼도 트레이드 제안에서는 멈출 수 있다 */
       if (o.injury) { const nw = now.inj.filter(id => !before.inj.includes(id)); if (nw.length) why.push(`부상: ${nw.map(id => S.players[id].ko).join(', ')}`); }
       if (o.deadline && S.day === LIM_DEADLINE - 5) why.push('트레이드 마감 5일 전');

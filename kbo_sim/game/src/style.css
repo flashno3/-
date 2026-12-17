@@ -1484,3 +1484,6 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
 .htier{padding:6px 0;border-top:1px dashed var(--line,#e3e3e3)}
 .htier.h-lead{border-top:none}
 .htier .chips{flex-wrap:wrap;overflow:visible}
+/* 결정 마감(decflow.js): 진행 버튼이 '결정 필요'일 때 경고색 */
+.fmtop .fmgo.due, .fmtab > button.fmgo2.due { background: var(--neg); border-color: var(--neg); color: #fff; }
+.evdeleg label { display: inline-flex; align-items: center; gap: 4px; }
