@@ -16,7 +16,7 @@ const goKey=async ks=>{for(const k of ks){await pg.evaluate(k=>{const b=document
 const nav=async(g,s)=>{await pg.evaluate(()=>{const b=document.querySelector('.sheet-bg[data-act="compClose"] button[data-act="compClose"]');if(b)b.click()});await pg.evaluate(n=>{const b=[...document.querySelectorAll('nav button, .side button')].find(b=>b.innerText.includes(n));if(b)b.click()},g);await pg.waitForTimeout(120);if(s&&NAVK[s])await goKey(NAVK[s]);else if(!s&&NAVK[g])await goKey(NAVK[g]);else if(s){await pg.evaluate(n=>{const b=[...document.querySelectorAll('.tabs.sub button')].find(b=>b.innerText.trim()===n);if(b)b.click()},s);await pg.waitForTimeout(150)}await pg.evaluate(()=>document.querySelectorAll('details[data-fold]:not([open])').forEach(d=>{d.open=true}));await pg.waitForTimeout(60)};   // 접이식 묶음은 모두 펼쳐 점검
   const confirm=async()=>{await pg.evaluate(()=>{for(const b of document.querySelectorAll('button'))if(['확인','닫기'].includes(b.innerText.trim())&&b.closest('.sheet'))b.click()})};
   await pg.goto(FILE);await pg.waitForTimeout(400);
-  await pg.evaluate(()=>window.scrollTo(0,800));await pg.click(`text=${team}`);await pg.click('text=감독 시작');await pg.waitForTimeout(1200);
+  await pg.evaluate(()=>window.scrollTo(0,800));await pg.click(`text=${team}`);await pg.click('[data-act="startNext"]');await pg.click('text=감독 시작');await pg.waitForTimeout(1200);
   ok((await pg.evaluate(()=>scrollY))===0,`${label}: 시작 시 스크롤 위치 0`);
   await sweep('시작');
   // 1) FA 시장 전 화면

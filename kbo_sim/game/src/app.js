@@ -111,7 +111,25 @@
     const m = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 40;
     return { bat: m(lu), sp: m(sp.map(p => Lg.ovr(p))), rp: m(rp.map(p => Lg.ovr(p))) };
   }
+  let bgPrev = null;
+  function renderProfile() {   /* 새 게임 2단계: 감독 배경(mgrbg.js) + 취임 미리보기 — 미리보기는 고른 구단의 시작 상태로 계산 */
+    if (!bgPrev || bgPrev.S.userTeam !== ui.team) bgPrev = League.create(KBO_BASE, ui.team, 1);
+    const list = bgPrev.mgrBgList(), k = ui.mgrBg && list.some(x => x.k === ui.mgrBg) ? ui.mgrBg : 'coach', cur = list.find(x => x.k === k), pv = bgPrev.mgrBgPreview(k), b = pv.before, a = pv.after;
+    const chips = x => x.pro.map(t => `<span class="chip bgp">▲ ${esc(t)}</span>`).join('') + x.con.map(t => `<span class="chip bgn">▼ ${esc(t)}</span>`).join('') + (x.pro.length + x.con.length ? '' : '<span class="chip">보정 없음</span>');
+    const rows = list.map(x => `<button class="bgopt" data-act="pickBg" data-a="${x.k}" aria-pressed="${x.k === k}"><span class="bgic">${x.ic}</span><span class="bgtx"><b>${esc(x.n)}</b> <span class="small muted">${esc(x.sub)}</span><span class="bgch">${chips(x)}</span></span></button>`).join('');
+    const d = (v0, v1) => v0 === null || v1 === null ? '' : v1 === v0 ? `<b>${v0}</b> <span class="muted">(변화 없음)</span>` : `<b>${v0} → <span class="${v1 > v0 ? 'pos' : 'neg'}">${v1}</span></b>`;
+    const meter = (lab, v0, v1, max) => `<div class="bgm"><div class="small">${lab} ${d(v0, v1)}</div><div class="bgbar"><i style="width:${Math.round(Math.max(0, Math.min(1, (v1 === null ? 0 : v1) / max)) * 100)}%"></i></div></div>`;
+    return `<div class="start"><header><h1>KBO 감독 모드</h1></header>
+      <div class="bgsteps"><button class="bgst" data-act="startBack">① 구단 선택 · ${KO[ui.team]}</button><span class="bgst on">② 감독 프로필</span></div>
+      <div class="bgwrap"><div class="card"><h2 style="margin:0 0 6px">어떤 길을 걸어온 감독입니까?</h2><div class="small muted" style="margin-bottom:6px">장점·단점이 하나씩이며 기존 값의 시작값만 조금 바꿉니다. 충성도 보정은 시즌이 지나며 옅어지고, 배경은 시작 뒤 바꿀 수 없습니다.</div>${rows}</div>
+        <div class="card"><h2 style="margin:0">취임 미리보기</h2><div class="small muted" style="margin:4px 0 10px">${KO[ui.team]} 2027 시작 상태 기준 · 왼쪽 = 기본(코치 경력)</div>
+          ${meter('이사회 신뢰', b.trust, a.trust, 100)}${meter('선수단 감독 지지도', b.sup, a.sup, 100)}${meter('팀 리더 지지도', b.lead, a.lead, 100)}${meter('골수 팬', b.fan, a.fan, 60)}
+          <div class="small">첫 시즌 팀 훈련 누적 ${a.train > b.train ? `<b class="pos">+${a.train - b.train}일</b>` : '<span class="muted">변화 없음</span>'}${k === 'analyst' ? ' · 첫 시즌 스카우트 관찰 한도 <b class="pos">+1</b>' : ''}</div>
+          <div class="bgnews"><b>취임 기사 예고</b><div class="small muted">${esc(cur.head)}</div></div>
+          <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><label class="small" style="display:flex;align-items:center;gap:6px">감독 이름 <input id="mgrNameIn" type="text" maxlength="10" value="${esc(ui.mgrName || '')}" placeholder="나" style="width:110px"></label><span class="sp"></span><button class="big" data-act="startBack">← 구단</button><button class="primary big" data-act="newgame">감독 시작</button></div></div></div></div>`;
+  }
   function renderStart() {
+    if (ui.startStep === 2) return renderProfile();
     if (!preview) preview = League.create(KBO_BASE, 'Bears', 1);
     const has = !!store.get(SAVE_KEY);
     const rt = Object.fromEntries(TEAMS.map(t => { const r = teamRating(preview, t); return [t, (r.bat + r.sp + r.rp) / 3]; })), rk = TEAMS.slice().sort((a, b) => rt[b] - rt[a]);   // 전력 순위(이 게임의 2027 개막 전 능력치 기준)
@@ -126,7 +144,7 @@
     return `<div class="start"><header><h1>KBO 감독 모드</h1><p class="muted" style="margin:6px 0 0">구단을 골라 라인업·로테이션·불펜을 짜고, 경기를 직접 지휘하고, 트레이드·FA·드래프트로 팀을 키우세요. 정규시즌 144경기 뒤 포스트시즌이 이어지고, 시즌이 끝나면 다음 시즌으로 계속됩니다.</p></header>
       <div class="teamcards">${cards}</div>
       <div class="card row startbar"><div><h2>${KO[ui.team]}으로 시작</h2><div class="small muted">2027 시즌 · 구단은 신임 감독인 나에게 선수단 구성과 운영 전권(FA·트레이드·재정)을 맡겼습니다. 원래 감독은 퇴임한 것으로 처리합니다. 선수 능력치는 2024~2026 기록을 합산해 평균으로 보정한 값입니다.</div></div><span class="sp"></span>
-        <label class="small" style="display:flex;align-items:center;gap:6px">감독 이름 <input id="mgrNameIn" type="text" maxlength="10" value="${esc(ui.mgrName || '')}" placeholder="나" style="width:110px"></label><button class="primary big" data-act="newgame">감독 시작</button>${has ? '<button class="big" data-act="continue">이어하기</button>' : ''}</div>
+        <button class="primary big" data-act="startNext">다음: 감독 프로필 →</button>${has ? '<button class="big" data-act="continue">이어하기</button>' : ''}</div>
       <details class="card adv" ${ui.seed ? 'open' : ''}><summary class="small">고급 설정</summary><div class="small muted" style="margin:6px 0">시드: 성장·부상·드래프트·경기 결과 등 모든 우연의 출발값입니다. 비워 두면 게임마다 무작위로 정해지고, 같은 숫자와 같은 선택이면 같은 결과가 재현됩니다.</div>
         <label class="small muted">시드(선택) <input type="text" id="seedIn" inputmode="numeric" value="${esc(ui.seed)}" style="width:110px" placeholder="무작위"></label></details></div>`;
   }
@@ -3864,7 +3882,10 @@
     clutchDone() { const c = ui.clutch; ui.clutch = null; if (c) openResultSheet(c.before); autosave(); render(); },
     clutchLive() { const c = ui.clutch; if (!c || c.res) return; ui.clutch = null; openLiveCtx(c.ctx, `승부처 — ${c.info.head}, 여기서부터 직접 지휘합니다`); },
     pickteam(a) { ui.team = a; render(); },
-    newgame() { const seed = parseInt(($('#seedIn') || {}).value, 10); ui.seed = ($('#seedIn') || {}).value || ''; L = League.create(KBO_BASE, ui.team, Number.isFinite(seed) ? seed : 1 + Math.floor(Math.random() * 99999)); ui.mgrName = (($('#mgrNameIn') || {}).value || '').trim(); if (L.setMgrName) { L.setMgrName(ui.mgrName || '나'); if (L._mgrSeat) L._mgrSeat(); } ui.screen = 'home'; window.scrollTo(0, 0); autosave(); render(); },
+    startNext() { const si = $('#seedIn'); if (si) ui.seed = si.value || ''; ui.startStep = 2; window.scrollTo(0, 0); render(); },
+    startBack() { const mi = $('#mgrNameIn'); if (mi) ui.mgrName = mi.value; ui.startStep = 1; render(); },
+    pickBg(a) { const mi = $('#mgrNameIn'); if (mi) ui.mgrName = mi.value; ui.mgrBg = a; render(); },
+    newgame() { const si = $('#seedIn'); if (si) ui.seed = si.value || ''; const seed = parseInt(ui.seed, 10); L = League.create(KBO_BASE, ui.team, Number.isFinite(seed) ? seed : 1 + Math.floor(Math.random() * 99999)); ui.mgrName = (($('#mgrNameIn') || {}).value || '').trim(); if (L.setMgrName) { L.setMgrName(ui.mgrName || '나'); if (L._mgrSeat) L._mgrSeat(); } if (L.setMgrBg) L.setMgrBg(ui.mgrBg || 'coach'); ui.startStep = 1; ui.screen = 'home'; window.scrollTo(0, 0); autosave(); render(); },
     continue() { const s = store.get(SAVE_KEY); if (s) { try { L = League.load(s); ui.screen = 'home'; window.scrollTo(0, 0); render(); } catch (e) { toast('저장 데이터를 읽을 수 없습니다.'); } } },
     negOpen(a) { const [id, kind, topic, evId, rep] = a.split('|'), n = L.S.neg; if (n && n.id === id && n.kind === kind && n.state === 'open' && (!rep || n.replace === rep)) { if (!ui.negBack) ui.negBack = { scroll: window.scrollY, screen: ui.screen, market: ui.market, faTab: ui.faTab, modal: ui.modal }; ui.negOpen = true; ui.modal = null; render(); return; } if (n) L.negClose();
       if (kind === 'meeting' && !evId) { const b = L.meetBlock(id); if (b) { toast(b); return; } }
