@@ -20,4 +20,9 @@ ok(['C', '1B', '2B', '3B', 'SS'].every(pos => A.dream.concat(A.nanum).some(k => 
   L3.resolveEvent(hs.id, 'push'); ok(L3.policy().pitch === 'push' && L3.policy().run === 'high', '승부수 정책'); const hs2 = L3.eventsOpen().find(e => e.type === 'halfsum'); ok(!hs2, '결산 처리됨'); const L4 = mk(4); toBreak(L4); const h4 = L4.eventsOpen().find(e => e.type === 'halfsum'); L4.resolveEvent(h4.id, 'care'); ok(L4.policy().pitch === 'save' && L4.policy().run === 'low', '체력 관리 정책'); }
 // 5) 해마다 한 번만, 저장/불러오기
 { const L5 = run(6); const a = L5.allStar(); L5.advance(10, false); ok(L5.allStar() === a || JSON.stringify(L5.allStar()) === JSON.stringify(a), '한 시즌에 한 번'); const L6 = League.fromJSON(JSON.parse(JSON.stringify(L5.S))); ok(L6.allStar() && L6.allStar().dream.length === a.dream.length, '저장 후 유지'); }
+/* 전력 부호 회귀: 같은 타자 명단에 더 좋은 투수(_runsP 큼)를 붙인 쪽이 더 강해야 한다 */
+{ const L7 = mk(3); const ps = Object.values(L7.S.players).filter(p => p.type === 'P' && !p.retired).map(p => ({ p, v: L7._runsP(p) })).sort((a, b) => b.v - a.v); const bs = Object.values(L7.S.players).filter(p => p.type === 'B' && !p.retired).slice(0, 9).map(p => ({ id: p.id, kind: 'B' }));
+  const good = bs.concat(ps.slice(0, 6).map(x => ({ id: x.p.id, kind: 'P' }))), bad = bs.concat(ps.slice(-6).map(x => ({ id: x.p.id, kind: 'P' })));
+  ok(ps[0].v > 0 && ps[0].v > ps[ps.length - 1].v, '좋은 투수일수록 _runsP 양수·큼'); ok(L7._asStrength(good) > L7._asStrength(bad), '좋은 투수 명단의 전력이 더 높음(부호)');
+  ok(L7._asStrength(good, new Set(good.filter(k => k.kind === 'P').map(k => k.id))) === L7._asStrength(bs), '휴식 선수는 전력에서 제외'); }
 console.log('allstar tests ok', n);

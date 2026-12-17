@@ -7057,9 +7057,12 @@ table.dfut .dn2{display:block;color:var(--muted);font-size:11px}
     this._halfSummary();
   };
   /* 올스타전 결과(간이 계산): 명단의 능력치 합으로 득점 기대를 정하고 시드 난수로 결정 */
+  /* 한쪽 명단의 전력(득점 기대 보정용): 타자 득점 가치 합 + 투수 실점 억제 가치 합 × 0.6.
+     _runsP = (리그 평균 − 허용 득점 가치) × 750 이라 좋은 투수일수록 양수 → 더한다(예전에는 빼고 있어 좋은 투수가 많은 쪽이 약하게 계산됐다) */
+  proto._asStrength = function (list, rest) { const S = this.S; rest = rest || new Set(); return (list || []).filter(k => !rest.has(k.id)).reduce((a, k) => { const p = S.players[k.id]; if (!p) return a; return a + (k.kind === 'B' ? this._runsB(p, true) : this._runsP(p) * 0.6); }, 0); };
   proto._asFinish = function (rest) {
     const S = this.S, A = this.allStar(); if (!A || A.res) return A && A.res;
-    const r = rngFor(S.seed, S.year, 8800, 1), strength = side => A[side].filter(k => !rest.has(k.id)).reduce((a, k) => { const p = S.players[k.id]; if (!p) return a; return a + (k.kind === 'B' ? this._runsB(p, true) : -this._runsP(p) * 0.6); }, 0);
+    const r = rngFor(S.seed, S.year, 8800, 1), strength = side => this._asStrength(A[side], rest);
     const z = strength('dream') - strength('nanum'), pois = m => { let L2 = Math.exp(-m), k = 0, p = 1; do { k++; p *= r.random(); } while (p > L2); return k - 1; };
     let rd = pois(clamp(4.6 + z * 0.02, 3.2, 6.4)), rn = pois(clamp(4.6 - z * 0.02, 3.2, 6.4)), ext = false; if (rd === rn) { ext = true; if (r.random() < 0.5 + clamp(z * 0.004, -0.15, 0.15)) rd++; else rn++; }
     const win = rd > rn ? 'dream' : 'nanum', cand = A[win].filter(k => k.kind === 'B' && !rest.has(k.id)), tot = cand.reduce((a, k) => a + Math.exp(Math.max(-2, Math.min(3, k.v / 2))), 0); let x = r.random() * tot, mvp = cand[0];
