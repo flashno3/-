@@ -1561,3 +1561,11 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
   .rtool:not(.more) .rtx { display: none; }
   .rtool .rtrow:first-child h2 { flex: none; }
 }
+/* 밝은 촘촘형 확장: 기록·트레이드·FA 묶음 머리줄 */
+.tgrp { background: var(--accent-soft); color: var(--fg); font-size: 12px; padding: 5px 10px; cursor: pointer; user-select: none; border-top: 1px solid var(--line); }
+.tgrp:first-child { border-top: 0; } .tgrp b { color: var(--accent); } .tgrp .gar { color: var(--muted); display: inline-block; width: 1em; }
+.tchead { padding: 7px 10px; border-bottom: 1px solid var(--line); }
+.tcard table.rec thead th { position: sticky; top: 0; z-index: 1; }
+.rtool .dmore { margin-left: 2px; }
+.tcard table.rec td.l { white-space: nowrap; }
+.ttmsg > p:first-child { margin-top: 0; }
