@@ -95,6 +95,19 @@
   /* 연도별 성장(재정 성장 가정, league.js econ() 참조): 다음 시즌 객단가·MD/기타·모기업 광고·운영비를 올리고, 예산 기준 매출(lastRev)에도 확정된 성장분을 더한다
    * (안 더하면 '작년 매출 − 올해 운영비'가 되어 성장 속도만큼 예산이 줄어든다). 중계권은 2027~2031 균등 분배 144억 고정. */
   const r1e = x => Math.round(x * 10) / 10;
+  /* 모기업 지원 자동 조정(균형 재검토 A1, ⚠ 게임 설정): KBO 구단은 모기업 광고·지원으로 적자를 메우고 흑자가 크면 지원을 줄이는 구조다
+     (2025 감사보고서 10개 구단 영업이익 평균 약 35억 = 매출의 약 4.5%, 절반 가까이가 적자 — finance_2025.csv).
+     결산 때 '포스트시즌 배당·우승 보너스를 뺀 영업이익'이 목표(정규 매출의 3%)를 넘으면 다음 시즌 모기업 광고·지원 수입을 초과분의 50%만큼 줄이고,
+     목표에 못 미치면 같은 비율로 되돌린다. 범위는 기준 지원액(시작 값 × 연 성장률)의 30~100% — 지원을 기준보다 늘리지는 않는다(적자 운영으로 예산을 키울 수 없게).
+     모기업 의존도 0%(키움)는 조정할 지원이 없다. 모든 구단(내 구단 포함)에 같은 규칙. S.parAdjOff = true 면 끈다(이전과 동일). */
+  const PADJ = { tgt: 0.03, k: 0.5, lo: 0.3, hi: 1.0 };
+  proto.parAdjTerms = function () { return Object.assign({}, PADJ); };
+  proto._parAdjust = function (t, f, core, regRev, parPrev) {
+    if (this.S.parAdjOff) return 0; const E = this.econ();
+    f.parBase = r1e((f.parBase === undefined ? parPrev : f.parBase) * (E.on ? 1 + E.par : 1)); if (!(f.parBase > 0)) return 0;
+    const K = Object.assign({}, PADJ, this.S.parAdjT || {}), ex = core - K.tgt * regRev, np = clamp(f.parAds - K.k * ex, K.lo * f.parBase, K.hi * f.parBase), d = r1e(np - f.parAds);   /* S.parAdjT: 측정·테스트용 계수 덮어쓰기 */
+    if (!d) return 0; f.parAds = r1e(f.parAds + d); f.lastRev = r1e(f.lastRev + d); return d;
+  };
   proto.priceGrowth = function (t, y) {   // 명목 객단가 인상률(해당 연도 대비 전년)
     const E = this.econ(); if (t === 'Twins' || t === 'Bears') { if (y >= 2028 && y <= 2031) return E.priceJam; if (y === 2032) return (1 + E.jamJump) * this.finPriceMult(t, 2031) / this.finPriceMult(t, 2032) - 1; }   // 2032 돔 개장 +30%(임시 구장 ×1.12 해제분 보상)
     return E.price;
@@ -122,11 +135,12 @@
        f.boardExtra = 0; f.pers = null; f.snap = []; f.dead = (f.dead || []).filter(x => x.year > S.year);   // 시즌 한정 이벤트 효과 정리·지난 위약금 소멸
       f.dem = Math.min(this._dem(f) * clamp(1 + 0.35 * (wp - 0.5) + (champ ? 0.03 : 0), 0.92, 1.1), 2.2 * Math.max(f.cap, this.finCap(t, S.year + 1)));   // 잠재 수요도 성적에 따라 오르내린다(좌석으로 잘리지 않음, 좌석의 2.2배까지)
       const att0Old = f.att0; f.att0 = Math.min(Math.max(this.finCap(t, S.year + 1), f.cap), Math.round(f.att0 * clamp(1 + 0.35 * (wp - 0.5) + (champ ? 0.03 : 0), 0.92, 1.1)));   // 성적이 좋으면 다음 해 기준 관중 상승(수요는 임시 구장의 좌석 축소로 사라지지 않게 처음 수용량 이내로만 제한)
-      if (this.econ().on) this._econStep(t, f, v, att0Old);   // 연도별 가격·수익·비용 성장
+      const parPrev = f.parAds; if (this.econ().on) this._econStep(t, f, v, att0Old);   // 연도별 가격·수익·비용 성장
+      { const pa = this._parAdjust(t, f, op - div - bonus + prize, v.rev, parPrev); row.teams[t].parAdj = pa; row.teams[t].parNext = f.parAds; }   /* 모기업 지원 자동 조정(다음 시즌분) */
       f.gate = 0; f.games = 0;
     }
     S.fin.hist.push(row); if (S.fin.hist.length > 20) S.fin.hist.shift();
-    const my = row.teams[S.userTeam]; news(this, `재정 결산 ${S.year}: 매출 ${my.rev}억 · 선수단 ${my.pay}억 · 영업이익 ${my.op >= 0 ? '+' : ''}${my.op}억${my.ps ? ` (포스트시즌 배당 ${my.ps}억${my.bonus ? ` + 모기업 보너스 ${my.bonus}억, 선수단 포상 ${my.prize}억` : ''})` : ''} · 이사회 신뢰도 ${my.trust}(${my.dTrust >= 0 ? '+' : ''}${my.dTrust})`);
+    const my = row.teams[S.userTeam]; news(this, `재정 결산 ${S.year}: 매출 ${my.rev}억 · 선수단 ${my.pay}억 · 영업이익 ${my.op >= 0 ? '+' : ''}${my.op}억${my.ps ? ` (포스트시즌 배당 ${my.ps}억${my.bonus ? ` + 모기업 보너스 ${my.bonus}억, 선수단 포상 ${my.prize}억` : ''})` : ''} · 이사회 신뢰도 ${my.trust}(${my.dTrust >= 0 ? '+' : ''}${my.dTrust})${my.parAdj ? ` · 모기업 지원 ${my.parAdj > 0 ? '+' : ''}${my.parAdj}억 조정(다음 시즌 ${my.parNext}억)` : ''}`);
   };
 
 });

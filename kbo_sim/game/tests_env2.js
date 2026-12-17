@@ -2,7 +2,8 @@
 const fs=require('fs'),assert=require('assert');const {League,rngFor}=require(__dirname+'/src/league.js');require(__dirname+'/src/offseason.js');
 const base=JSON.parse(fs.readFileSync(__dirname+'/src/gamedata.json'));let n=0;const ok=(c,m)=>{n++;if(!c)throw new assert.AssertionError({message:m})};
 const L=League.create(base,'Lions',4);L.faAdvance(75);L.closeFA();const E=L.engine();const T=['Lions','Tigers','Bears','Twins','Giants','Wiz','Landers','Dinos','Heroes','Eagles'];
-const sim=(N,seed)=>{let hw=0,aw=0,R=0,G=0;const s={K:0,BB:0,HR:0,PA:0,'1B':0,'2B':0,'3B':0,HBP:0,SF:0};for(let i=0;i<N;i++){const h=T[i%10],a=T[(i*7+3)%10];if(h===a)continue;const r=rngFor(seed,i,1,1),st=E.newStats();const [rh,ra]=E.game(h,a,1+i%140,1+i%140,r,st,null);G++;R+=rh+ra;for(const k in s)s[k]+=st[k]||0;if(rh>ra)hw++;else if(ra>rh)aw++}
+const sim=(N,seed)=>{let hw=0,aw=0,R=0,G=0;const s={K:0,BB:0,HR:0,PA:0,'1B':0,'2B':0,'3B':0,HBP:0,SF:0};for(let i=0;i<N;i++){let h=T[i%10],a=T[(i*7+3)%10];if(Math.floor(i/10)%2)[h,a]=[a,h];if(h===a)continue;   /* 같은 짝을 홈·원정 번갈아(고정 짝이면 구단 전력 차가 홈 승률에 섞인다) */
+const r=rngFor(seed,i,1,1),st=E.newStats();const [rh,ra]=E.game(h,a,1+i%140,1+i%140,r,st,null);G++;R+=rh+ra;for(const k in s)s[k]+=st[k]||0;if(rh>ra)hw++;else if(ra>rh)aw++}
  const H=s['1B']+s['2B']+s['3B']+s.HR,ab=s.PA-s.BB-s.HBP-s.SF;return {home:hw/(hw+aw),rpg:R/G/2,avg:H/ab,k:s.K/s.PA,bb:s.BB/s.PA,hr:s.HR/s.PA}};
 // 상수·정규화: 3바퀴째 배율의 선발 타석 가중 평균이 1(리그 평균 불변)
 {const w=[0.377,0.350,0.273],t=E.env.tto;ok(t.length===3,'3구간');for(let j=0;j<4;j++){const m=w.reduce((a,x,i)=>a+x*t[i][j],0);ok(Math.abs(m-1)<0.004,`배율 ${j} 가중 평균 ${m}`)}

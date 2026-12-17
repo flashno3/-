@@ -159,6 +159,14 @@
     out.mult = 1 + TRAIN_K * tot * (this.investMult ? this.investMult('train', p) : 1); return out;   // 훈련 시설 투자: 훈련 보정 ×1.05~1.15(투자하지 않으면 1)
   };
   proto._trainMult = function (p) { return this._trainEff(p).mult; };
+  /* AI 구단 기본 훈련(균형 재검토 B1): 사용자 구단의 '종합 타격/종합 투구 · 보통'을 시즌 내내 한 것과 같은 식(1 + 0.18 × 코치 보정)을 적용한다.
+     코치 보정은 사용자와 같은 식(담당 분야 코치 능력 평균, 1 + 0.006 × (능력 − 60), 0.8~1.25). 개별 슬롯·기술 습득·포지션 훈련·훈련 시설은 AI에 없다.
+     리그 전체 수준은 새 시즌 normalizeTalent가 성장분에서 덜어 내 그대로 유지된다. ⚠ AI 훈련 방침은 게임 설정 */
+  proto._aiTrainEff = function (p) {
+    const out = { mult: 1, w: {}, speed: 0, range: 0, stamina: 0 }, S = this.S, t = p.team; if (!S.teams[t] || t === S.userTeam || S.aiTrainOff) return out;
+    const info = FOC[sideOf(p)].all, avg = S.coach ? info.coach.reduce((a, f) => a + this.coachRating(t, f), 0) / info.coach.length : 60;
+    out.mult = 1 + TRAIN_K * info.base * clamp(1 + 0.006 * (avg - 60), 0.8, 1.25); return out;
+  };
   proto._trainInjFor = function (p) {
     const ef = this.trainEffCfg(p), it = ef.inten, side = sideOf(p);
     return (INT_INJ[it] || 1) * (ef.f2 ? ef.r * focInjMul(side, ef.focus, p.age) + (1 - ef.r) * focInjMul(side, ef.f2, p.age) : focInjMul(side, ef.focus, p.age));

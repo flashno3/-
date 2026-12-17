@@ -85,7 +85,7 @@
     } else if (a <= 26 && p.pot > 0) { const g2 = Math.min(p.pot, 0.4) * (0.6 + 0.8 * r.random()) * pf; gain = Math.max(gain, g2); p.pot = Math.max(0, p.pot - Math.max(0, g2)); }
     const dv = a <= 28 && this.S.coach ? this._devEffects(p) : null;   // 육성 방향·코치진 효과(28세 이하)
     if (dv && gain > 0) gain *= dv.mul;
-    const te = p.team === this.S.userTeam && this._trainEff ? this._trainEff(p) : { mult: 1, w: {}, speed: 0, range: 0, stamina: 0 };   // 시즌 중 훈련(팀·개별·캠프) 누적 효과
+    const te = p.team === this.S.userTeam && this._trainEff ? this._trainEff(p) : this._aiTrainEff ? this._aiTrainEff(p) : { mult: 1, w: {}, speed: 0, range: 0, stamina: 0 };   /* AI 구단은 기본 훈련(training.js _aiTrainEff) */   // 시즌 중 훈련(팀·개별·캠프) 누적 효과
     if (gain > 0) gain *= te.mult; const tw = gain > 0 ? te.w : {};
     p.grw = { y: this.S.year, g: gain > 0 ? Math.round(gain * 1e4) / 1e4 : 0 };   // 이번 오프시즌 성장분(능력 이동 단위) — 새 시즌 리그 수준 맞춤 때 성장분에서 덜어 냄(league.js normalizeTalent)
     if (te.mult > 1 && p.peak !== undefined && a <= 25) p.peak = clamp(p.peak + TRAIN_PEAK * (te.mult - 1), 25, 85);   // 25세 이하 유망주: 꾸준한 훈련은 성장 속도뿐 아니라 정점도 조금 끌어올린다(⚠ 계수 가정)

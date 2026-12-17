@@ -488,7 +488,7 @@
       for (const p of this.faList()) { const t = p.faInfo && p.faInfo.from; if (!t || t === S.userTeam || p.team !== 'FA' || (m.bids[p.id] || []).some(b => b.team === t)) continue;
         const star = this.faStar(p, t); if (!star || !(rs.random() < 0.4 + 0.4 * star.s)) continue; if (S.teams[t].ids.length >= ROSTER_MAX - 4) continue;
         const deal = this._aiDeal(t, p); if (!deal) continue;
-        (m.bids[p.id] = m.bids[p.id] || []).push({ team: t, per: Math.round(deal.per * 100) / 100, ceil: Math.round(deal.per * (1.08 + 0.12 * rs.random()) * 100) / 100, y: deal.years, day: d, star: true });
+        (m.bids[p.id] = m.bids[p.id] || []).push({ team: t, per: Math.round(deal.per * 100) / 100, ceil: (() => { const c0 = Math.round(deal.per * (1.08 + 0.12 * rs.random()) * 100) / 100; return this.aiBidCeil ? this.aiBidCeil(t, p, deal, c0) : c0; })(), y: deal.years, day: d, star: true });   /* 남는 돈이 있으면 입찰 상한 가산(aiinvest.js) */
         if (this._faFeedAdd) this._faFeedAdd('bid', `${KO0[t]}이(가) 프랜차이즈 스타 ${p.ko}를 붙잡기 위해 ${deal.years}년 연 ${deal.per.toFixed(1)}억을 제시했습니다.${deal.special ? ' (이사회 특별 승인 예정)' : ''}`, p.id); }
     }
     for (const t of teams) {
@@ -501,7 +501,7 @@
         if (!(r.random() < (this.war(p) >= 2 ? 0.7 : 0.45))) continue;
         if (p.faInfo && p.faInfo.from && p.faInfo.from !== t && this.legendBound && this.legendBound(p, p.faInfo.from) && r.random() < 0.8) continue;   // 레전드 스틸 억제: 타 구단의 영구결번 후보는 입찰 확률을 1/5로
         const deal = this._aiDeal(t, p); if (!deal) continue;
-        (m.bids[p.id] = m.bids[p.id] || []).push({ team: t, per: Math.round(deal.per * 100) / 100, ceil: Math.round(deal.per * (1.02 + 0.1 * r.random()) * 100) / 100, y: deal.years, day: d }); if (this._faFeedAdd) this._faFeedAdd('bid', `${KO0[t]}이(가) ${p.ko}에게 ${deal.years}년 연 ${deal.per.toFixed(1)}억을 제시했습니다.`, p.id); break;
+        (m.bids[p.id] = m.bids[p.id] || []).push({ team: t, per: Math.round(deal.per * 100) / 100, ceil: (() => { const c0 = Math.round(deal.per * (1.02 + 0.1 * r.random()) * 100) / 100; return this.aiBidCeil ? this.aiBidCeil(t, p, deal, c0) : c0; })(), y: deal.years, day: d });   /* 남는 돈이 있으면 입찰 상한 가산(aiinvest.js) */ if (this._faFeedAdd) this._faFeedAdd('bid', `${KO0[t]}이(가) ${p.ko}에게 ${deal.years}년 연 ${deal.per.toFixed(1)}억을 제시했습니다.`, p.id); break;
       }
     }
   };

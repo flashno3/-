@@ -17,7 +17,7 @@ const nextSeason=L=>{const S=L.S,off=L.startOffseason();for(const id of off.rep.
  S.year=2028;S.phase='offseason';ok(near(L.salInfl(),Math.pow(1.05,2)),'오프시즌(2028 종료 후)에는 2029 시즌 기준');S.phase='regular';ok(near(L.salInfl(),1.05),'정규시즌 2028 = 1.05');
  S.econ={on:false};S.year=2035;ok(L.salInfl()===1&&L.price(p)===v0,'끄면 이전과 같은 가격');}
 // 3) 시즌 정산 후 갱신: 객단가·MD·광고·운영비·예산 기준 매출
-{const L=League.create(base,'Lions',5);L.faAdvance(75);L.closeFA();const S=L.S;const keep={};for(const t of Object.keys(S.teams)){const f=S.fin.teams[t];keep[t]={price:f.price,other:f.other,par:f.parAds,opex:f.opex,att0:f.att0,parts:Object.assign({},f.parts)}}
+{const L=League.create(base,'Lions',5);L.S.parAdjOff=true;/* 성장 규칙만 확인: 모기업 지원 자동 조정은 tests_balance.js */L.faAdvance(75);L.closeFA();const S=L.S;const keep={};for(const t of Object.keys(S.teams)){const f=S.fin.teams[t];keep[t]={price:f.price,other:f.other,par:f.parAds,opex:f.opex,att0:f.att0,parts:Object.assign({},f.parts)}}
  season(L);L.startOffseason();
  for(const t of Object.keys(S.teams)){const f=S.fin.teams[t],k=keep[t],gP=L.priceGrowth(t,2028),attG=f.att0/k.att0-1,gMD=(t==='Twins'||t==='Bears')?0.0275:0.0575;
   ok(near(f.price/k.price,1+gP,1e-12),`${t} 객단가 +${(gP*100).toFixed(2)}%`);ok(near(f.other,Math.round(k.other*(1+attG)*(1+1.3*gMD)*10)/10,0.051),`${t} MD·기타 (1+관중증가)(1+1.3×객단가 인상) ${k.other} → ${f.other}`);
@@ -27,7 +27,7 @@ const nextSeason=L=>{const S=L.S,off=L.startOffseason();for(const id of off.rep.
  // 예산(FA 여유자금)이 성장 속도만큼 줄어들지 않음: 정산 직후 예산 기준 매출 ≥ 올해 실제 매출 − 소폭
  for(const t of Object.keys(S.teams)){const row=S.fin.hist[S.fin.hist.length-1].teams[t],f=S.fin.teams[t];ok(f.lastRev>=(row.rev-row.ps-row.bonus)*0.97,`${t} 예산 기준 매출이 실제 매출보다 작아지지 않음`)}}
 // 4) 끄면 정산이 이전과 같음(객단가·광고·운영비 그대로)
-{const L=League.create(base,'Lions',5);L.S.econ={on:false};L.faAdvance(75);L.closeFA();const S=L.S;const keep={};for(const t of Object.keys(S.teams)){const f=S.fin.teams[t];keep[t]={price:f.price,other:f.other,par:f.parAds,opex:f.opex}}
+{const L=League.create(base,'Lions',5);L.S.econ={on:false};L.S.parAdjOff=true;L.faAdvance(75);L.closeFA();const S=L.S;const keep={};for(const t of Object.keys(S.teams)){const f=S.fin.teams[t];keep[t]={price:f.price,other:f.other,par:f.parAds,opex:f.opex}}
  season(L);L.startOffseason();for(const t of Object.keys(S.teams)){const f=S.fin.teams[t];ok(f.price===keep[t].price&&f.other===keep[t].other&&f.parAds===keep[t].par&&f.opex===keep[t].opex,`${t} 끄면 불변`)}}
 // 5) 장기 안정성: 9시즌 동안 매출·손익·예산이 폭주하거나 붕괴하지 않음
 {const L=League.create(base,'Lions',9);L.faAdvance(75);L.closeFA();const S=L.S;const hist={};

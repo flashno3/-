@@ -15,6 +15,23 @@
   const r1 = x => Math.round(x * 10) / 10;
   const K = { budK: 0.8, minScore: 0.6, rev: 6, medTop: 0.9, med: 0.5, farmLow: 1.0, farm: 0.5, scout: 0.6, noise: 0.15, occ: 0.95, dem: 1.15, dem4: 1.3, scoutQ: 0.04 };
   proto.aiInvTerms = function () { return Object.assign({}, K); };
+  /* AI 구단의 '쓸 돈'(균형 재검토 B2, ⚠ 게임 설정): 성향별 목표 연봉 = FA 예산 × (우승 도전 0.92 · 균형 0.8 · 리빌딩 0.65), 남는 돈 = 목표 − 선수단 보수.
+     남는 돈이 있으면 ① FA 경쟁 입찰 상한을 올리고(off_fa.js) ② 핵심 선수(구단 국내 선수 WAR 상위 5명)의 FA 이탈을 줄이며(증액 재계약, off_contract.js) ③ 시설 투자 예산에 남는 돈의 20%를 더한다(아래). */
+  const PAYT = { contend: 0.92, balance: 0.8, rebuild: 0.65 }, SPEND = { bidUp: { contend: 0.1, balance: 0.06, rebuild: 0.03 }, keep: 0.6, keepRaise: 1.1, inv: 0.2 };
+  proto.aiSpendTerms = function () { return { payT: Object.assign({}, PAYT), bidUp: Object.assign({}, SPEND.bidUp), keep: SPEND.keep, keepRaise: SPEND.keepRaise, inv: SPEND.inv }; };
+  proto.aiSpendOn = function () { return this.S.aiSpendOff !== true; };
+  /* FA 입찰 상한(B2 ①): 기본 상한(요구액 × 1.02~1.12 등)에 성향별 가산(우승 도전 +10%p · 균형 +6%p · 리빌딩 +3%p)을 더하되,
+     남는 돈이 그 선수 연 보수보다 적으면 가산하지 않고, 가산분은 FA 여유자금·경쟁균형세 상한(97%) 안으로 자른다(기본 상한은 그대로). */
+  proto.aiBidCeil = function (t, p, deal, ceil0) {
+    const slack = this.aiPaySlack(t); if (!(slack >= deal.per)) return ceil0;
+    const up = SPEND.bidUp[this.aiStyle ? this.aiStyle(t) : 'balance'] || SPEND.bidUp.balance, cost = deal.salary + deal.bonus / deal.years + this.faCompCost(p, t);
+    const lim = Math.min(deal.per + Math.max(0, this.faRoom(t) - cost), (this.cbtCap() * 0.97 - this.cbtPay(t, this.S.phase === 'offseason')) / (this.S.calib.cbtK || 1));
+    return Math.round(Math.max(ceil0, Math.min(ceil0 + deal.per * up, lim)) * 100) / 100;
+  };
+  proto.aiPaySlack = function (t) {
+    const S = this.S; if (!this.aiSpendOn() || t === S.userTeam || !this.finReady() || !S.fin.teams[t]) return 0;
+    const st = this.aiStyle ? this.aiStyle(t) : 'balance'; return r1(this.finBudget(t) * (PAYT[st] || PAYT.balance) - this.finPay(t));
+  };
   proto.aiInvOn = function () { return this.S.aiInvOff !== true; };
   proto.setAiInv = function (on) { this.S.aiInvOff = !on; };
   const lastRank = (L, t) => { const h = L.S.fin.hist || [], r = h.length ? h[h.length - 1].teams[t] : null; return r ? r.rank : 5; };
@@ -35,7 +52,7 @@
         const bud0 = r1(K.budK * this.finAllowed(t) * (this.autonomyMult ? this.autonomyMult(t) : 1));
         if (occ >= K.occ && dr >= K.dem && !lastOver(this, t)) { const seats = dr >= K.dem4 ? 4000 : 2000, st = this._stad(t), c0 = this.stadCost(seats, 0.25); if (st.add + seats <= this.stadTerms().MAX_ADD && c0.club / c0.build <= bud0 + 1e-9) { const res = this.stadAsk(seats, 0.25, t); done.push(`${KO[t] || t} 구장 증설 협의 ${res.win ? `승인(+${seats.toLocaleString()}석)` : '결렬'}`); if (res.win) continue; } } }   /* 증설 승인된 해에는 시설 착공 없음(분담금이 예산을 씀) */
       if (lastOver(this, t)) continue;
-      const budget = r1(K.budK * this.finAllowed(t) * (this.autonomyMult ? this.autonomyMult(t) : 1)), c = this._aiInvChoose(t)[0]; if (!c || c.sc < K.minScore) continue;
+      const budget = r1(K.budK * this.finAllowed(t) * (this.autonomyMult ? this.autonomyMult(t) : 1) + SPEND.inv * Math.max(0, this.aiPaySlack(t))), c = this._aiInvChoose(t)[0];   /* 남는 돈의 20%를 시설 투자 예산에 더한다(B2) */ if (!c || c.sc < K.minScore) continue;
       const n = this._instYears(c.cost), per = r1(c.cost / n); if (per > budget + 1e-9) continue;
       const I = this._invT(t, true); I.queue[c.k] = c.lv + 1; I.inst[c.k] = { n, left: n - 1, per, cost: c.cost }; I.paid[c.k] = r1((I.paid[c.k] || 0) + per); I.spent[y] = r1((I.spent[y] || 0) + per); f.evCost = r1((f.evCost || 0) + per);
       done.push(`${KO[t] || t} ${this.investProjects()[c.k].n} ${c.lv + 1}단계`);
