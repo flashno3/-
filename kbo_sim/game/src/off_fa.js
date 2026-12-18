@@ -166,6 +166,10 @@
     const S = this.S, r = rngFor(S.seed, 2027, 88), KRW = 1400 / 1e8, keep = new Set();   // 환율 1$=1,400원(외국인 상한 14억=100만$과 통일, 이전 1,335원)
     for (const c of (this._f27 || [])) {
       let p = Object.values(S.players).find(x => x.foreign && x.ko === c.name && (x.team === c.team));
+      if (c.status === '해외이적') {   /* 보도로 확인된 해외 리그 이적(예: 페덱 → 지바 롯데): 보류선수 명단에 있었어도 시장에 내놓지 않는다(원소속 재계약·다른 구단 영입 불가) */
+        if (p) { S.teams[c.team].ids = S.teams[c.team].ids.filter(x => x !== p.id); p.team = 'FA'; p.active = false; p.faInfo = { from: c.team, grade: null, prev: p.contract.salary }; p.ovs = { y: 2026, real: true, date: c.date }; S.fa = (S.fa || []).filter(x => x !== p.id); }
+        continue;
+      }
       if (!p && c.status === '신규') {
         p = this.makeForeign(r, c.type, c.aq, { name: c.name, fixed: true }); p.virtual = true; p.team = c.team; S.teams[c.team].ids.push(p.id);
         if (c.age) { p.age = c.age; p.ageNews = true; } if (c.throws) p.throws = c.throws;   // 보도된 나이·투구 손(능력치는 가상)
