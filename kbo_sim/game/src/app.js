@@ -1012,7 +1012,7 @@
         ${(() => { const base = L.finBudgetBase ? L.finBudgetBase(t) : 0, cap = L.finPayCap && !S.payCapOff ? L.finPayCap(t) : Infinity; return base > cap + 0.05 ? row('④ 이사회 연봉 예산 한도', '−' + f1(base - cap) + '억', `선수단 예산은 작년 매출 × ${(L.payCapRatio(t) * 100).toFixed(1)}%(리그 평균 비율 × 1.25 또는 우리 구단 시작 비율 × 1.1 중 큰 값) = ${f1(cap)}억까지`) : ''; })()}
         ${f.boardExtra ? row('⑤ 이사회 추가 예산', '+' + f1(f.boardExtra) + '억', '설득·중간 점검으로 승인') : ''}
         ${row('= 선수단 예산', f1(L.finBudget(t)) + '억', '여기서 선수단 보수를 뺀 금액이 FA 여유자금')}
-        ${row('− 선수단 보수(연봉+계약금 상각+위약금·보상금)', '−' + f1(L.finPay(t)) + '억', [v.dead ? `방출 위약금 ${f1(v.dead)}억 포함` : '', f.payCut ? `무단이탈·정지 감액 ${f1(f.payCut)}억은 시즌 손익에만 반영` : ''].filter(Boolean).join(' · '))}
+        ${row('− 선수단 보수(연봉+계약금 상각+위약금·보상금)', '−' + f1(L.finPay(t)) + '억', [v.dead ? `방출 위약금 ${f1(v.dead)}억 포함` : '', f.payCut ? `무단이탈·정지 감액 ${f1(f.payCut)}억은 시즌 손익에만 반영` : '', (() => { const oi = L.fOptInfo ? L.fOptInfo(t) : null; return oi && oi.max > 0 ? `외국인 옵션 최대 ${f1(oi.max)}억 포함(예산은 최대치로 잡고, 시즌 손익은 미지급 예상 ${f1(oi.unpaid)}억을 뺌)` : ''; })()].filter(Boolean).join(' · '))}
         ${row('= FA 여유자금', `<span class="${room >= 0 ? 'pos' : 'neg'}">${room >= 0 ? '+' : ''}${f1(room)}억</span>`, '영입 가능액 · 부족하면 이사회 설득(확률은 신뢰도에 비례)')}
       </tbody></table></div>
       <div class="small" style="margin-top:6px"><b class="${tier[1]}">신뢰도 ${tier[0]}</b> — ${tier[2]}</div>
@@ -1042,7 +1042,15 @@
     const ti = inc.reduce((a, x) => a + x[1], 0), te = exp.reduce((a, x) => a + x[1], 0), mx = Math.max(ti, te) || 1;
     const col = (h, list, tot, cls) => `<div class="fcol"><div class="row small"><b>${h}</b><span class="sp"></span><b class="${cls}">${f1(tot)}억</b></div>${list.map(x => `<div class="fnb"><span class="small">${x[0]}</span><span class="small n">${f1(x[1])}</span><i class="${cls}" style="width:${(x[1] / mx * 100).toFixed(1)}%"></i></div>`).join('')}</div>`;
     return `<div class="card"><h2>손익 흐름 <span class="muted small">시즌 전체 환산 예상 영업이익(억 원) · 포스트시즌 수입 제외</span></h2>${chart || '<div class="small muted">시즌이 시작되면 월말마다 점이 찍힙니다. 지금 예상: <b>' + sg(now.v) + '억</b></div>'}${chart ? '<div class="small muted">실선 = 월말 기록 · 점선 = 지금 시점 예상(남은 홈 경기를 현재 관중으로 환산)</div>' : ''}
-      <div class="fcols">${col('수입', inc, ti, 'pos')}${col('지출', exp, te, 'neg')}</div><div class="small muted" style="margin-top:4px">수입 ${f1(ti)} − 지출 ${f1(te)} = <b class="${ti - te >= 0 ? 'pos' : 'neg'}">${sg(ti - te)}억</b> (위 예상 영업이익과 같은 값)</div></div>`;
+      <div class="fcols">${col('수입', inc, ti, 'pos')}${col('지출', exp, te, 'neg')}</div>${mv.optRef ? `<div class="small muted" style="margin-top:4px">선수단 보수에서 외국인 옵션 미지급 예상 <b>${f1(mv.optRef)}억</b>을 뺐습니다(시즌 중에는 절반 지급으로 보고, 결산 때 실제 WAR로 확정 — 아래 '외국인 옵션').</div>` : ''}<div class="small muted" style="margin-top:4px">수입 ${f1(ti)} − 지출 ${f1(te)} = <b class="${ti - te >= 0 ? 'pos' : 'neg'}">${sg(ti - te)}억</b> (위 예상 영업이익과 같은 값)</div></div>`;
+  }
+  /* V327 외국인 옵션: 선수별 옵션·지금 WAR·지급 조건 진행, 손익 반영액, 지난 결산 내역 */
+  function optCard() {
+    if (!L.fOptInfo) return ''; const f1 = x => (Math.round(x * 10) / 10).toFixed(1), oi = L.fOptInfo(U()), last = (L.S.optLog || []).find(x => x.mine); if (!oi.rows.length && !last) return '';
+    const rows = oi.rows.map(r => `<tr><td class="l"><b>${esc(r.ko)}</b>${r.aq ? ' <span class="muted small">AQ</span>' : ''}</td><td class="n">${f1(r.gsal)}</td><td class="n">${f1(r.opt)}</td><td class="n">${r.war.toFixed(2)}</td><td style="min-width:90px"><span style="display:block;height:8px;border-radius:4px;background:var(--line)"><i style="display:block;height:8px;border-radius:4px;width:${Math.round(r.prog * 100)}%;background:var(--accent)"></i></span><span class="small muted">${Math.round(r.prog * 100)}%</span></td><td class="n">${r.fin ? `<b>${f1(r.paid)}</b>` : `${f1(r.paid)}<div class="small muted">예상</div>`}</td></tr>`).join('');
+    return `<div class="card"><h2>외국인 옵션 <span class="muted small">억 원</span></h2><div class="small muted">계약 연봉 = 보장 + 옵션. 옵션은 결산 때 그 시즌 WAR ${oi.war} 이상이면 전액, 0 이하면 0, 그 사이는 비례로 지급합니다. 결산 전 손익 예상은 절반 지급으로 봅니다. FA 여유자금(예산)은 옵션 최대치를 보수로 잡습니다.</div>
+      ${oi.rows.length ? `<div class="tablewrap"><table><thead><tr><th class="l">선수</th><th>보장</th><th>옵션</th><th>WAR</th><th class="l">지급 조건(WAR ${oi.war})</th><th>지급</th></tr></thead><tbody>${rows}</tbody></table></div><div class="small" style="margin-top:4px">옵션 최대 ${f1(oi.max)}억 · 지급 ${oi.rows.every(r => r.fin) ? '확정' : '예상'} ${f1(oi.paid)}억 · 미지급 ${f1(oi.unpaid)}억 → 선수단 보수에서 제외</div>` : '<div class="small muted">올해 옵션이 걸린 외국인 계약이 없습니다.</div>'}
+      ${last ? `<div class="small muted" style="margin-top:6px">${last.y} 결산: 옵션 ${f1(last.mine.max)}억 중 ${f1(last.mine.paid)}억 지급 — ${last.mine.rows.map(r => `${esc(r.ko)} ${f1(r.paid)}/${f1(r.opt)}(WAR ${r.war.toFixed(1)})`).join(' · ')}</div>` : ''}</div>`;
   }
   function budgetCard() {
     if (!L.budgetPlan) return ''; const S = L.S, b = L.budgetPlan(), K = L.budgetTerms(), f1 = x => (Math.round(x * 10) / 10).toFixed(1), pc = x => (x * 100).toFixed(1) + '%', f = S.fin.teams[U()];
@@ -1069,7 +1077,7 @@
     const rows = TEAMS.map(t => ({ t, f: S.fin.teams[t], v: L.finPreview(t) })).sort((a, b) => b.v.op - a.v.op);
     const me = S.fin.teams[U()], mv = L.finPreview(U()), hist = S.fin.hist.map(h => ({ year: h.year, r: h.teams[U()], ps: h.ps })).reverse();
     const nextCap = me.capchg.filter(c => c[0] >= S.year);
-    return `<div class="kpis finsum"><div class="kpi"><div class="l">예상 영업이익(참고, 평가 아님)</div><div class="v ${mv.op >= 0 ? 'pos' : 'neg'}">${sg(mv.op)}억</div></div><div class="kpi"><div class="l">선수단 보수</div><div class="v">${f1(mv.pay)}억</div></div><div class="kpi"><div class="l">FA 여유자금</div><div class="v ${mv.room >= 0 ? '' : 'neg'}">${f1(mv.room)}억</div></div><div class="kpi"><div class="l">이사회 신뢰도</div><div class="v ${mv.trust < 30 ? 'neg' : ''}">${mv.trust}</div></div></div>${finFlowCard(me, mv)}${budgetCard()}${cbtCard()}
+    return `<div class="kpis finsum"><div class="kpi"><div class="l">예상 영업이익(참고, 평가 아님)</div><div class="v ${mv.op >= 0 ? 'pos' : 'neg'}">${sg(mv.op)}억</div></div><div class="kpi"><div class="l">선수단 보수</div><div class="v">${f1(mv.pay)}억</div></div><div class="kpi"><div class="l">FA 여유자금</div><div class="v ${mv.room >= 0 ? '' : 'neg'}">${f1(mv.room)}억</div></div><div class="kpi"><div class="l">이사회 신뢰도</div><div class="v ${mv.trust < 30 ? 'neg' : ''}">${mv.trust}</div></div></div>${finFlowCard(me, mv)}${optCard()}${budgetCard()}${cbtCard()}
     ${finImpactCard()}
     ${fanCard()}
     ${fanBaseCard()}
@@ -1468,6 +1476,17 @@
       <div class="small muted" style="margin-top:4px">해외 후보는 스카우트 관찰로 능력 추정이 정교해집니다. 계약하면 올해 비용이 바로 확정됩니다.</div>
       <div class="row" style="margin-top:10px"><button class="sm primary" data-act="subSignA" data-a="${id}" ${cands.length ? '' : 'disabled'}>계약</button><button class="sm" data-act="subClose">닫기</button></div></div></div>`;
   }
+  /* V327 입찰 결과: 가장 최근 시장(개막 전·오프시즌)의 외국인 결정 기록 — 누가 몇 구단의 제시를 받아 어디로 갔는지, 우리 제시의 확률과 결과 */
+  function fbResultCard(aq) {
+    const log = L.S.fbLog || []; if (!log.length) return ''; const t = U(), top = log[0], key = x => x.y + '|' + (x.mk || ''), cur = log.filter(x => key(x) === key(top));
+    const mk = top.mk === 'off' ? `${top.y} 시즌 후 오프시즌` : top.mk === 'pre' ? `${top.y} 개막 전` : `${top.y}년`, list = cur.filter(x => x.aq === undefined || !!x.aq === !!aq);
+    const nKBO = cur.filter(x => x.to !== 'OVS').length, nOvs = cur.length - nKBO, mineN = cur.filter(x => x.mine).length, wonN = cur.filter(x => x.mine && x.to === t).length;
+    const nm = x => x === 'OVS' ? '해외 리그' : x === t ? '<b>우리</b>' : KO[x] || x, win = x => (x.offers || []).find(o => o.t === x.to);
+    const rows = list.map(x => { const w = win(x); return `<tr class="${x.to === t ? 'me' : ''}"><td class="l small">${L.faDateStr(x.d)}</td><td class="l"><b>${esc(x.ko)}</b></td><td class="l">${nm(x.to)}${x.pct ? ` <span class="muted small">(${Math.round(x.pct)}%)</span>` : ''}</td><td class="n">${x.n}개 구단</td><td class="n">${w ? `${money(w.tot)}<div class="small muted">보장 ${w.g}%</div>` : '<span class="muted">-</span>'}</td><td class="n">${x.my ? `${money(x.my.tot)}<div class="small ${x.to === t ? 'pos' : 'muted'}">보장 ${x.my.g}% · 확률 ${Math.round(x.my.pct)}% · ${x.to === t ? '성사' : '밀림'}</div>` : x.mine ? '제시함' : '<span class="muted">-</span>'}</td></tr>`; }).join('');
+    return `<div class="card"><div class="row"><h2 style="margin:0">입찰 결과 — ${mk}</h2><span class="sp"></span><span class="muted small">결정 ${cur.length}건 · KBO 구단 ${nKBO} · 해외 리그 ${nOvs}${mineN ? ` · 우리 제시 ${mineN}건 중 ${wonN}건 성사` : ''}</span></div>
+      <div class="small muted" style="margin:4px 0">선수가 결정한 순서입니다. 괄호는 결정 때 그 선택의 확률, '계약 총액'은 고른 구단의 제시(해외 리그는 금액 비공개)입니다.</div>
+      ${list.length ? `<details${list.some(x => x.mine) ? ' open' : ''}><summary class="small">${aq ? '아시아쿼터' : '일반 외국인'} ${list.length}건 보기</summary><div class="tablewrap"><table><thead><tr><th class="l">결정일</th><th class="l">선수</th><th class="l">선택</th><th>제시 받음</th><th>계약 총액</th><th>우리 제시</th></tr></thead><tbody>${rows}</tbody></table></div></details>` : `<div class="small muted">이 시장에서 ${aq ? '아시아쿼터' : '일반 외국인'} 결정은 아직 없습니다.</div>`}</div>`;
+  }
   function screenFAForeign(aq, all) {
     const t = U(), mine = L.foreignOf(t), gen = mine.filter(x => !x.aq), aqs = mine.filter(x => x.aq), room = L.faRoom(t);
     const list0 = all.filter(p => p.foreign && !!p.aq === aq), overN = list0.filter(p => !L.foreignSignable(p, t)).length, showOver = !!ui.faOver;   // 연봉 상한을 넘어 영입할 수 없는 선수는 기본으로 숨긴다
@@ -1485,7 +1504,7 @@
       <div class="small muted" style="margin:6px 0">${rule} FA 등급·보상·계약금은 없습니다. ${fb ? '<b>시장 기간에는 입찰제</b>입니다: 대부분 상한을 요구하므로 금액만으로는 갈리지 않고, 첫 제시 뒤 5일째에 선수가 <b>총액·보장 비중·역할(빈 자리)·구단 매력(직전 순위·시장 규모)·스카우트 관계</b>를 보고 한 구단 또는 해외 리그를 고릅니다. 옵션은 성적(WAR 3 이상 전액)에 따라 지급되고 못 받은 몫은 보수에서 빠집니다. 시장 마감 때 남은 제시는 바로 결정됩니다.' : 'AI 구단은 오프시즌 시장이 열리면 바로(개막 전 FA는 마감 때) 리그 외국인 평균에 못 미치는 선수를 바꾸고 빈 자리를 채웁니다.'}${aq ? '' : ` ${(() => { const c = L.foreignCapInfo(t); return `일반 외국인 3명 연봉 합산 상한 <b>${c.total.toFixed(1)}억</b>(${c.season} 시즌: 400만 달러 ${c.base.toFixed(1)}억${c.bonus > 0 ? ` + 장수 외국인 증액 ${c.bonus.toFixed(1)}억 — ${c.list.filter(x => x.ten > 1).map(x => `${esc(x.name)} ${x.ten}년째 +${x.ten - 1}0만$`).join(', ')}` : ''}), 사용 ${c.pay.toFixed(1)}억 · 남은 여유 <b>${c.room.toFixed(1)}억</b>.`; })()} 시즌 중 교체 영입은 연 ${L.fSwapInfo().max}회까지입니다(사용 ${L.fSwapInfo().n}회).`}</div>
       ${myOffers.length ? `<div class="small" style="margin:4px 0">내 제시 ${myOffers.length}건: ${myOffers.map(x => { const e = L.fbOffers(x.id), o = L.fbMine(x.id), od = L.fbOdds(x).find(y => y.t === t); return `<b>${esc(x.ko)}</b> ${money(o.sal + o.opt)}(${Math.max(0, e.dl - L.S.faMkt.day)}일 뒤 · 선택 확률 ${od ? Math.round(od.pct) : 0}%)`; }).join(' · ')}</div>` : ''}
       ${overN ? `<div class="small muted" style="margin:4px 0">요구 연봉이 상한을 넘어 영입할 수 없는 선수 ${overN}명을 ${showOver ? '함께 표시 중' : '숨겼습니다'}. <button class="sm" data-act="faOverToggle">${showOver ? '숨기기' : '보기'}</button></div>` : ''}
-      ${list.length ? `<div class="tablewrap"><table><thead><tr><th class="l">선수</th><th class="l">포지션</th><th>나이</th><th>OVR</th><th class="l">직전 구단</th><th class="l">세부 능력</th><th>요구 연봉</th>${fb ? '<th title="우리 말고 제시한 구단 수">관심</th><th>최고 제시</th><th title="첫 제시 후 5일째에 선수가 고릅니다">결정까지</th><th>내 제시</th>' : ''}<th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">시장에 나온 선수가 없습니다.</p>'}</div>`;
+      ${list.length ? `<div class="tablewrap"><table><thead><tr><th class="l">선수</th><th class="l">포지션</th><th>나이</th><th>OVR</th><th class="l">직전 구단</th><th class="l">세부 능력</th><th>요구 연봉</th>${fb ? '<th title="우리 말고 제시한 구단 수">관심</th><th>최고 제시</th><th title="첫 제시 후 5일째에 선수가 고릅니다">결정까지</th><th>내 제시</th>' : ''}<th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">시장에 나온 선수가 없습니다.</p>'}</div>${fbResultCard(aq)}`;
   }
   /* ---------------- 라이벌전 · 이 순간 · 경기 되짚기 ---------------- */
   function rivalBlock(opp) {

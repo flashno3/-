@@ -38,7 +38,7 @@ const cand=(L,aq)=>L.faList().filter(x=>x.foreign&&!x.deep&&!!x.aq===!!aq&&L.for
 {const L=League.create(base,'Dinos',8),S=L.S,t=S.userTeam;const c=cand(L)[0];const tot=L.fbMin(c,t);L.signFA(c.id,{sal:Math.round(tot*0.6*10)/10,opt:Math.round(tot*0.4*10)/10});L.faAdvance(75);L.closeFA();
  if(c.team===t){const o=c.contract.opt;ok(o>0,'옵션 계약');ok(near(L.fOptUnpaid(t),Math.round(o*0.5*10)/10,0.051),'시즌 전 예상 = 절반');const v=L.finPreview(t);ok(near(v.optRef,L.fOptUnpaid(t)),'재정 예상에 반영');
   L.advance(300,false);const P=L.startPostseason();let g=0;while(!P.done&&g++<100){if(L.userInPost()){const x=L.startUserPostGame();x.live.playToEnd();L.finishUserPostGame(x)}else L.simPostGame()}
-  const w=L.war(c),exp=Math.round(o*(1-Math.max(0,Math.min(1,w/3)))*10)/10;ok(near(L.fOptUnpaid(t),exp,0.051),'결산 기준 = WAR '+w.toFixed(2));}
+  const w=L.fSeasonWar(c),exp=Math.round(o*(1-Math.max(0,Math.min(1,w/3)))*10)/10;ok(near(L.fOptUnpaid(t),exp,0.051),'결산 기준 = WAR '+w.toFixed(2));}
  else ok(true,'선수가 다른 곳 선택(옵션 시험 생략)');}
 // 7) 끄기: S.fbOff 면 예전처럼 즉시 계약
 {const L=League.create(base,'Dinos',1),S=L.S;S.fbOff=true;ok(!L.fbOn(),'꺼짐');const c=cand(L)[0];ok(L.signFA(c.id)===null,'즉시 계약');ok(c.team===S.userTeam,'바로 우리 선수');L.faAdvance(3);ok(!S.faMkt.fo||!Object.keys(S.faMkt.fo).length,'AI 제시 없음');}
@@ -50,4 +50,17 @@ const cand=(L,aq)=>L.faList().filter(x=>x.foreign&&!x.deep&&!!x.aq===!!aq&&L.for
  ok(!v.some(p=>(/^(카르|로페|스미|브라|해리|로저|필립|콜린|다니|헤이|샌더|프레|그랜)(스|슨|즈|트|드|로|닐|크|또|츠)$/.test(p.ko)&&!['로페스','헤이스','그랜트','브라운','해리스','로저스','필립스','콜린스','다니엘'].includes(p.ko))),'예전 음절 조합 이름 없음');
  const r={a:[0.1,0.9,0.5,0.99],i:0,random(){return this.a[this.i++%4]}};ok(typeof L._fnamePick(0.1,0.2,false)==='string'&&L._fnamePick(0.1,0.2,false).length>=1,'일반 이름');const tw=L._fnamePick(0.66,0.3,true);ok(typeof tw==='string'&&tw.length>=2,'AQ 이름 '+tw);
  const tk=new Set();for(let i=0;i<400;i++)tk.add(L._foreignName(r,false,tk));ok(tk.size===400,'목록 소진 시 대체 이름도 중복 없음');}
+// 10) 입찰 결과 기록: 시장 구분·제시 목록·확률·우리 제시
+{const L=League.create(base,'Dinos',4),S=L.S,t=S.userTeam;const c=cand(L)[0];L.signFA(c.id,{sal:10,opt:Math.max(0,Math.round((L.fbMin(c,t)-10)*10)/10)});L.faAdvance(10);const log=S.fbLog||[];ok(log.length>0,'기록');
+ for(const x of log){ok(x.mk==='pre','개막 전 시장 구분');ok(Array.isArray(x.offers)&&x.offers.length===x.n,'제시 목록 = 제시 구단 수');ok(x.to==='OVS'||x.offers.some(o=>o.t===x.to),'고른 구단은 제시 목록에 있음');ok(x.pct>0&&x.pct<=100,'선택 확률');ok(x.offers.every(o=>o.g>=0&&o.g<=100&&o.tot>0),'총액·보장 비율');if(x.to!=='OVS'){const p=S.players[x.id];const w=x.offers.find(o=>o.t===x.to);ok(Math.abs(p.contract.salary-w.tot)<0.051,'계약 총액 = 기록 총액');}}
+ const me=log.find(x=>x.id===c.id);if(me){ok(me.mine&&me.my&&me.my.pct>=0,'우리 제시 기록');ok((me.to===t)===(c.team===t),'성사 여부 일치');}}
+// 11) 옵션 현황·결산 기록: fOptInfo = fOptUnpaid, 결산 뒤 optLog·재정 기록에 미지급액
+{let done=0;for(const sd of [8,10,11]){if(done)break;const L=League.create(base,'Dinos',sd),S=L.S,t=S.userTeam;for(const c of cand(L).slice(0,3)){const tot=L.fbMin(c,t);L.signFA(c.id,{sal:Math.round(tot*0.6*10)/10,opt:Math.round(tot*0.4*10)/10});}L.faAdvance(75);L.closeFA();
+  const oi=L.fOptInfo(t);if(!oi.rows.length)continue;done=1;ok(near(oi.unpaid,L.fOptUnpaid(t)),'현황 = 손익 반영식');ok(near(oi.max,oi.rows.reduce((a,r)=>a+r.opt,0),0.051),'최대 = 선수별 합');ok(oi.rows.every(r=>!r.fin&&near(r.paid,Math.round(r.opt*0.5*10)/10,0.051)),'시즌 전 절반 예상');
+  L.advance(300,false);const P=L.startPostseason();let g=0;while(!P.done&&g++<100){if(L.userInPost()){const x=L.startUserPostGame();x.live.playToEnd();L.finishUserPostGame(x)}else L.simPostGame()}
+  const fin=L.fOptInfo(t);ok(fin.rows.every(r=>r.fin),'결산 시점 확정');L.startOffseason();const lg=S.optLog&&S.optLog[0];ok(lg&&lg.y===S.year&&lg.mine,'결산 기록');ok(near(lg.mine.paid,fin.paid,0.051)&&near(lg.mine.max,fin.max,0.051),'기록 = 결산 직전 현황');
+  const h=S.fin.hist[S.fin.hist.length-1];ok(near(h.teams[t].optUnpaid,fin.unpaid),'재정 기록에 미지급액');}
+ ok(done,'옵션 계약 성사 시드 있음');}
+// 12) 옵션 기준 WAR = 시즌 실제 기록(능력치 가치 war(p) 아님): 기록이 없으면 0, 기록 WAR과 일치
+{const L=League.create(base,'Dinos',2),S=L.S;const p=L.players(S.userTeam).find(x=>x.type==='B');ok(L.fSeasonWar(p)===0,'개막 전 기록 없음 → 0');L.faAdvance(75);L.closeFA();L.advance(30,false);const q=L.players(S.userTeam).filter(x=>x.type==='B').find(x=>L.saberB(x));ok(q&&near(L.fSeasonWar(q),L.saberB(q).WAR),'타자 = 기록 WAR');const r=L.players(S.userTeam).filter(x=>x.type==='P').find(x=>L.saberP(x));ok(r&&near(L.fSeasonWar(r),L.saberP(r).WAR),'투수 = 기록 WAR');}
 console.log('fbid ok',n);

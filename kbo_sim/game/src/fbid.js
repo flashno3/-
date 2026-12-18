@@ -83,7 +83,10 @@
     if (pick.t === 'OVS') { S.fa = (S.fa || []).filter(x => x !== id); p.ovs = { y: S.year, d: m.day }; const tx = `${p.aq ? '아시아쿼터' : '외국인'} ${p.ko}이(가) 해외 리그 구단과 계약했습니다(KBO ${e.offers.length}개 구단 제시)`; if (this._faFeedAdd) this._faFeedAdd('sign', tx, p.id); news(this, tx); }
     else this._fbSign(pick.t, p, e.offers.find(o => o.t === pick.t));
     if (mineHad && pick.t !== S.userTeam) news(this, `${p.ko}은(는) ${pick.t === 'OVS' ? '해외 리그' : KO0[pick.t] || pick.t}을(를) 택했습니다 — 우리 제시는 밀렸습니다.`);
-    (S.fbLog = S.fbLog || []).unshift({ y: S.year, d: m.day, id, ko: p.ko, to: pick.t, n: e.offers.length, mine: mineHad }); if (S.fbLog.length > 60) S.fbLog.length = 60;
+    /* 결정 기록(입찰 결과 화면): 시장 구분(mk: 개막 전 pre · 오프시즌 off), 제시 목록(총액·보장 비율), 고른 쪽 확률, 우리 제시 */
+    { const my = e.offers.find(o => o.t === S.userTeam), pm = x => { const r = odds.find(y => y.t === x); return r ? Math.round(r.pct * 10) / 10 : 0; };
+      (S.fbLog = S.fbLog || []).unshift({ y: S.year, mk: S.phase === 'offseason' ? 'off' : 'pre', d: m.day, id, ko: p.ko, aq: !!p.aq, to: pick.t, n: e.offers.length, mine: mineHad, pct: pm(pick.t), offers: e.offers.map(o => ({ t: o.t, tot: r1(o.sal + o.opt), g: o.sal + o.opt > 0 ? Math.round(o.sal / (o.sal + o.opt) * 100) : 100 })), my: my ? { tot: r1(my.sal + my.opt), g: my.sal + my.opt > 0 ? Math.round(my.sal / (my.sal + my.opt) * 100) : 100, pct: pm(S.userTeam) } : null });
+      if (S.fbLog.length > 120) S.fbLog.length = 120; }
     return out;
   };
   /* AI 제시: 빈자리마다 한 명(V326 후보 순서) */
@@ -106,12 +109,24 @@
     if (lost && this.gmOn && this.gmOn('foreign') && this._gmForeignFill) try { this._gmForeignFill(); } catch (e) { /* 진행 우선 */ }   /* 위임 단장은 제시가 밀리면 바로 다음 후보에게 제시 */
   };
   proto._fbResolveAll = function () { const S = this.S, m = S.faMkt; if (!m || !m.fo || S.fbOff) return; for (const id of Object.keys(m.fo)) this._fbDecide(id); };
-  /* 옵션 지급: 결산 시점(정규시즌 이후)은 실제 WAR, 시즌 중 예상은 절반 지급으로 본다 */
-  proto.fOptUnpaid = function (t) {
-    const S = this.S; let u = 0;
-    for (const p of this.foreignOf(t)) { const c = p.contract, o = c && c.opt; if (!(o > 0)) continue; const fin = c.optY === S.year && S.phase !== 'regular' && S.phase !== 'preseason', f = fin ? clamp(this.war(p) / FB.optWar, 0, 1) : 0.5; u += o * (1 - f); }
-    return Math.round(u * 10) / 10;
+  /* 옵션 지급: 결산 시점(정규시즌 이후)은 그 시즌 실제 기록 WAR, 그 전 손익 예상은 절반 지급으로 본다 */
+  /* 구단의 외국인 옵션 현황: 선수별 옵션·지금 WAR·지급 비율(확정 여부). fOptUnpaid 와 같은 식 */
+  /* 옵션 기준 WAR = 그 시즌 정규시즌 실제 기록 WAR(saber.js, FanGraphs 방식). war(p)는 능력치로 환산한 가치라 성적 옵션 기준으로 쓰지 않는다(V327 배포본의 오류 수정) */
+  proto.fSeasonWar = function (p) { const x = p.type === 'B' ? (this.saberB && this.saberB(p)) : (this.saberP && this.saberP(p)); return x && isFinite(x.WAR) ? x.WAR : 0; };
+  proto.fOptInfo = function (t) {
+    const S = this.S, rows = []; let max = 0, unpaid = 0;
+    for (const p of this.foreignOf(t)) { const c = p.contract, o = c && c.opt; if (!(o > 0)) continue; const fin = c.optY === S.year && S.phase !== 'regular' && S.phase !== 'preseason', w = c.optY === S.year ? this.fSeasonWar(p) : 0, f = fin ? clamp(w / FB.optWar, 0, 1) : 0.5;
+      max += o; unpaid += o * (1 - f); rows.push({ id: p.id, ko: p.ko, aq: !!p.aq, gsal: c.gsal !== undefined ? c.gsal : r1(c.salary - o), opt: o, war: Math.round(w * 100) / 100, prog: clamp(w / FB.optWar, 0, 1), paid: r1(o * f), fin }); }
+    return { max: r1(max), unpaid: Math.round(unpaid * 10) / 10, paid: r1(max - Math.round(unpaid * 10) / 10), rows, war: FB.optWar };
   };
+  proto.fOptUnpaid = function (t) { return this.fOptInfo(t).unpaid; };
+  /* 결산 기록: 결산 직전(실제 WAR 기준) 옵션 지급 내역을 남기고, 재정 기록 행에도 미지급액을 적는다 */
+  { const o = proto.settleFinance; if (o) proto.settleFinance = function () {
+    const S = this.S, snap = {}; try { for (const t of TEAMS) { const i = this.fOptInfo(t); if (i.max > 0) snap[t] = i; } } catch (e) { /* 진행 우선 */ }
+    const r = o.apply(this, arguments);
+    try { if (Object.keys(snap).length) { const h = S.fin && S.fin.hist && S.fin.hist[S.fin.hist.length - 1]; if (h && h.year === S.year) for (const t in snap) if (h.teams[t]) h.teams[t].optUnpaid = snap[t].unpaid;
+      const mine = snap[S.userTeam]; (S.optLog = S.optLog || []).unshift({ y: S.year, lg: Object.fromEntries(Object.entries(snap).map(([t, i]) => [t, { max: i.max, paid: i.paid }])), mine: mine ? { max: mine.max, paid: mine.paid, rows: mine.rows.map(x => ({ ko: x.ko, opt: x.opt, war: x.war, paid: x.paid })) } : null }); if (S.optLog.length > 5) S.optLog.length = 5; } } catch (e) { /* 진행 우선 */ }
+    return r; }; }
   /* 재정 예상 손익: 연봉(contract.salary)은 보장+옵션 총액이므로 못 받을 옵션만큼 보수에서 뺀다 */
   { const o = proto.finPreview; if (o) proto.finPreview = function (t) { const v = o.apply(this, arguments); const u = this.fOptUnpaid ? this.fOptUnpaid(t) : 0; if (u > 0) { v.pay -= u; v.op += u; v.optRef = u; } return v; }; }
 });
