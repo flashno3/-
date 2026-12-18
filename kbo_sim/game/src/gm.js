@@ -30,6 +30,7 @@
     for (const id of off.rep.expiring.slice()) {
       const p = S.players[id]; if (!p) continue; const o = this.ovr(p);
       if (p.foreign) { if (!this.gmOn('foreign')) continue; const need = (p.aq ? fAvg.a : fAvg.g) - (st === 'win' ? 3 : 2), ask = this.askSalary(p), cap = this.foreignCap ? this.foreignCap(p, t) : ask;
+        { const to = this.tOptDue && this.tOptDue(p); if (to) { if (o >= need) { const e = this.tOptExercise(id); this._gmLog('foreign', e ? `${p.ko} 구단 옵션 행사 실패: ${e}` : `${p.ko} 구단 옵션 행사(${to.sal}억, OVR ${o} ≥ 기준 ${need.toFixed(0)})`); if (!e) continue; } else this._gmLog('foreign', `${p.ko} 구단 옵션 포기(OVR ${o} < 기준 ${need.toFixed(0)}, 바이아웃 ${to.buy}억)`); } }   /* 1+1 옵션: 재계약 기준과 같은 기준으로 행사 */
         if (o >= need && ask <= cap + 1e-9 && p.age <= 35) { const e = this.resign(id); this._gmLog('foreign', e ? `${p.ko} 재계약 실패: ${e}` : `${p.ko} 재계약(OVR ${o} ≥ 기준 ${need.toFixed(0)})`); }
         else this._gmLog('foreign', `${p.ko} 재계약 안 함(OVR ${o}${o < need ? ` < 다른 구단 ${p.aq ? '아시아쿼터' : '일반 외국인'} 평균 기준 ${need.toFixed(0)}` : ''}${ask > cap + 1e-9 ? ' · 연봉 상한 초과' : ''}${p.age > 35 ? ' · 36세 이상' : ''}) → 시장에서 교체`); continue; }
       if (!this.gmOn('resign')) continue;

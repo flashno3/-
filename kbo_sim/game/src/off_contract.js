@@ -111,9 +111,43 @@
     if (this.players(t).filter(q => q.type === p.type && !q.foreign).length <= CUT.minType) return false;
     return rngFor(S.seed, S.year, 34, parseInt(p.id.slice(1)) || 1).random() < CUT.k * af * of * sf;
   };
+  /* 외국인 재계약 1+1(2년 차 구단 옵션, V331). 근거: KBO 2018-09-11 제5차 이사회 — '신규 외국인선수의 다년 계약은 허용되지 않으며, 입단 2년 차부터 재계약 시 다년 계약을 허용'.
+     실제 사례는 대부분 1+1(2년 차는 구단 옵션): NC 데이비슨(2024-11) 2025 150만$ → 2026 170만$ 구단 옵션, 롯데 마차도(2020-12) 65만$ → 80만$, 포기 시 5만$.
+     게임: 계약이 끝난 외국인과 시장에 나가기 전 재계약할 때만 1+1을 맺을 수 있다(시장에서 다시 계약하면 방출 후 재입단과 같이 신규로 보아 1년만).
+       1년 차 = 재계약 연봉, 2년 차 = 1년 차 × 1.1(⚠ 게임 설정, 실제 +13%·+23%), 포기 바이아웃 = 2년 차 연봉의 6%(⚠ 마차도 5/80 기준).
+       시즌이 끝나면 구단이 정한다 — 행사: 2년 차 연봉으로 1년 계약(선수는 거절할 수 없음, 일반 외국인 합산 상한 안이어야 함) · 포기: 바이아웃을 다음 시즌 보수에 넣고 일반 재계약 절차로(재협상·방출).
+       시즌 중 방출해도 옵션은 포기로 보아 바이아웃이 붙는다. contract.tOpt = { y: 옵션 시즌, sal: 2년 차 연봉, buy: 바이아웃 } */
+  const TOPT = { up: 1.1, buy: 0.06 }, r1c = x => Math.round(x * 10) / 10;
+  proto.tOptTerms = function () { return Object.assign({}, TOPT); };
+  proto.tOptDue = function (p) { const o = p && p.contract && p.contract.tOpt; return o && o.y === this.S.year + 1 ? o : null; };   /* 이번 시즌 뒤 결정할 옵션 */
+  proto.tOptQuote = function (p, s1) { const k = p.aq ? 'aq' : 'gen', b = FOREIGN_NEW[k], s2 = r1c(s1 * TOPT.up), cap2 = Math.max(b, s1 + FOREIGN_RAISE[k]); return { s1: r1c(s1), s2: Math.min(s2, r1c(cap2)), buy: r1c(Math.min(s2, cap2) * TOPT.buy) }; };
+  proto._tOptFinY = function () { const ph = this.S.phase; return ph === 'offseason' || ph === 'post' || ph === 'post_done' ? this.S.year + 1 : this.S.year; };
+  proto._tOptDrop = function (p, t, why) {   /* 옵션 포기: 바이아웃을 구단 보수에 반영 */
+    const S = this.S, o = this.tOptDue(p); if (!o) return 0; delete p.contract.tOpt; const f = S.fin && S.fin.teams[t];
+    if (f && o.buy > 0) f.dead = (f.dead || []).concat([{ year: this._tOptFinY(), amt: o.buy, who: `${p.ko}(구단 옵션 포기 바이아웃)` }]);
+    (S.tOptLog = S.tOptLog || []).unshift({ y: S.year, t, id: p.id, ko: p.ko, act: 'drop', sal: o.sal, buy: o.buy, why: why || '' }); if (S.tOptLog.length > 60) S.tOptLog.length = 60;
+    if (t === S.userTeam) news(this, `${p.ko} 구단 옵션 포기(바이아웃 ${o.buy}억)`); return o.buy;
+  };
+  proto._tOptRoom = function (p, t, sal) { return p.aq || !this.foreignRoom || sal <= this.foreignRoom(t, p.id, p) + 1e-9; };
+  proto._tOptUse = function (p, t) {   /* 옵션 행사 */
+    const S = this.S, o = this.tOptDue(p); if (!o) return '결정할 구단 옵션이 없습니다.'; if (!this._tOptRoom(p, t, o.sal)) return `일반 외국인 합산 상한(${this.foreignRoom(t, p.id, p)}억 남음)을 넘어 옵션을 행사할 수 없습니다.`;
+    p.contract = this._newContract(p, o.sal, 1); p.salHist = (p.salHist || []).slice(-2).concat([o.sal]);
+    (S.tOptLog = S.tOptLog || []).unshift({ y: S.year, t, id: p.id, ko: p.ko, act: 'use', sal: o.sal, buy: o.buy }); if (S.tOptLog.length > 60) S.tOptLog.length = 60; return null;
+  };
+  proto._tOptSet = function (p, s1) { const q = this.tOptQuote(p, s1); p.contract.tOpt = { y: this.S.year + 2, sal: q.s2, buy: q.buy }; return q; };
+  proto.tOptExercise = function (id) {   /* 내 구단: 오프시즌 결산 단계에서 옵션 행사 */
+    const S = this.S, p = S.players[id], off = S.off; if (!off || !off.rep.expiring.includes(id)) return '재계약 대상이 아닙니다.';
+    const o = this.tOptDue(p), e = this._tOptUse(p, S.userTeam); if (e) return e; off.rep.expiring = off.rep.expiring.filter(x => x !== id); news(this, `${p.ko} 구단 옵션 행사 (${o.sal}억, 1년)`); return null;
+  };
+  proto.resign1p1 = function (id) {   /* 내 구단: 계약 만료 외국인과 1+1 재계약(요구액 그대로) */
+    const S = this.S, p = S.players[id], off = S.off; if (!off || !off.rep.expiring.includes(id)) return '재계약 대상이 아닙니다.'; if (!p.foreign) return '1+1 구단 옵션은 외국인 재계약에만 있습니다.';
+    const s1 = this.resignAsk(p); this._tOptDrop(p, S.userTeam, '1+1 재계약'); p.contract = this._newContract(p, s1, 1); const q = this._tOptSet(p, s1); p.salHist = (p.salHist || []).slice(-2).concat([q.s1]);
+    off.rep.expiring = off.rep.expiring.filter(x => x !== id); news(this, `${p.ko} 1+1 재계약 (${q.s1}억, 2년 차 ${q.s2}억 구단 옵션 · 포기 시 ${q.buy}억)`); return null;
+  };
   proto.release = function (t, id, exercise) {
     const S = this.S, p = S.players[id]; if (!p || p.team !== t) return;
     if (p.sub) delete p.sub; if (p.rehab) delete p.rehab;
+    if (this.tOptDue(p)) this._tOptDrop(p, t, '방출');   /* 1+1 옵션 포기 → 바이아웃 */
     p.faInfo = { from: t, grade: exercise && !p.foreign ? this.faGrade(p, t) : null, prev: p.contract.salary, year: S.year + 1 };   // FA 자격이 있으면 등급·보상 정보를 남긴다(year = 이 FA가 뛰게 될 시즌)
     S.teams[t].ids = S.teams[t].ids.filter(x => x !== id); p.active = false; p.team = 'FA'; p.contract = { salary: this.askSalary(p), years: 1 };
     S.fa = S.fa || []; S.fa.push(id); this.invalidate(); if (t === S.userTeam) this.repairSettings(t);
@@ -172,6 +206,10 @@
         if (p.foreign || this.faEligible(p) || p.contract.salary >= 2 || p.age >= 35) rep.expiring.push(id); else { const a = this._blendAsk(p); p.contract = this._newContract(p, a, 1); p.salHist = (p.salHist || []).slice(-2).concat([a]); rep.auto = (rep.auto || 0) + 1; }
         continue;
       }
+      if (p.foreign && this.tOptDue(p)) {   /* AI 1+1 옵션: 재계약 기준선 이상이고 합산 상한 안이면 행사, 아니면 포기(바이아웃) 후 일반 절차 */
+        const fb = fBar[t] ? fBar[t][p.aq ? 1 : 0] : null, good = fb !== null ? this.ovr(p) >= fb + (p.age > 35 ? 3 : 0) : this.ovr(p) >= (p.aq ? 45 : 56);
+        if (good && !this._tOptUse(p, t)) continue; this._tOptDrop(p, t, good ? '합산 상한' : '기준 미달');
+      }
       const o = this.ovr(p), elig = !p.foreign && this.faEligible(p);
       if (!elig && this._aiCut(p, t, o, cutN)) { this.release(t, id, false); p.faInfo.cut = true; cutN[t] = (cutN[t] || 0) + 1; (rep.cuts = rep.cuts || []).push(id); continue; }   /* AI 구단 연말 방출 */
       // 모든 비FA 계약은 1년. FA 자격자는 약 20~30%가 FA를 신청하고(가치가 높을수록 신청), 나머지는 1년 재계약. 미자격자·외국인은 구단이 재계약을 우선한다
@@ -181,7 +219,7 @@
       let ask = p.foreign ? this.askSalary(p) : this.resignAsk(p) * (kc ? SK.keepRaise : 1); if (kc) ask = Math.round(ask * 100) / 100; let fBlock = false; if (p.foreign) { const fc = this.foreignCap ? this.foreignCap(p, t) : Math.max(FOREIGN_NEW[p.aq ? 'aq' : 'gen'], p.contract.salary + FOREIGN_RAISE[p.aq ? 'aq' : 'gen']); if (ask * 0.93 > fc + 1e-9) fBlock = true; ask = Math.min(ask, fc); }   // 외국인: 합산 상한·아시아쿼터 인상 한도(foreigncap.js) — 요구가 상한을 크게 넘으면 재계약 불가
       const inc = Math.max(0, ask - this.cbtVal(p) * (S.calib.cbtK || 1)), over = inc > 0.05 && this.cbtPay(t, true) + inc > this.cbtCap() * 0.97;   // AI 구단은 상한을 넘기게 되는 증액 재계약은 하지 않는다(증액이 없으면 재계약)
       if (keep && over && !elig && !p.foreign) ask = p.contract.salary;   // 상한 때문에 증액할 수 없으면 현 연봉으로 재계약
-      if (keep && !fBlock && (!over || (!elig && !p.foreign))) { p.contract = this._newContract(p, ask, 1); p.salHist = (p.salHist || []).slice(-2).concat([ask]); } else { this.release(t, id, true); if (p.foreign && fBar[t]) p.noReturn = { t, y: S.year }; }   /* V326: 재계약하지 않은 AI 외국인은 이번 오프시즌 원소속 복귀 불가 */
+      if (keep && !fBlock && (!over || (!elig && !p.foreign))) { p.contract = this._newContract(p, ask, 1); p.salHist = (p.salHist || []).slice(-2).concat([ask]); if (p.foreign && fBar[t] && this.ovr(p) >= fBar[t][p.aq ? 1 : 0] + 3 && p.age <= 32 && rngFor(S.seed, S.year, 7570, parseInt(String(id).replace(/\D/g, '')) || 0).random() < 0.35) this._tOptSet(p, ask); }   /* AI 1+1(⚠ 게임 설정): 기준선 +3 이상·32세 이하 재계약의 35% */ else { this.release(t, id, true); if (p.foreign && fBar[t]) p.noReturn = { t, y: S.year }; }   /* V326: 재계약하지 않은 AI 외국인은 이번 오프시즌 원소속 복귀 불가 */
     }
     if (rep.cuts && rep.cuts.length) { const cs = rep.cuts.map(x => S.players[x]); news(this, `보류선수 명단 제외(방출): AI 구단 국내 선수 ${cs.length}명 — ${cs.slice(0, 6).map(q => `${q.ko}(${(LG.OFFC.KO0[q.faInfo.from] || q.faInfo.from)}, ${q.age}세)`).join('·')}${cs.length > 6 ? ' 외' : ''}`); }
     if (this._mgrOffseason) this._mgrOffseason();   // 시즌 뒤 AI 구단 감독 교체(mgrseat.js)
@@ -195,6 +233,7 @@
   proto.resign = function (id) {   // 재계약은 모두 1년(연봉 계약). FA 자격자가 여러 해 계약을 원하면 FA 시장에서 계약금을 포함해 협상한다
     const S = this.S, p = S.players[id], ask = this.resignAsk(p), off = S.off;
     if (!off || !off.rep.expiring.includes(id)) return '재계약 대상이 아닙니다.';
+    if (this.tOptDue(p)) this._tOptDrop(p, S.userTeam, '재계약(옵션 대신)');
     p.contract = this._newContract(p, ask, 1); p.salHist = (p.salHist || []).slice(-2).concat([ask]); off.rep.expiring = off.rep.expiring.filter(x => x !== id); news(this, `${p.ko} 재계약 (${ask}억, 1년)`); return null;
   };
   proto.resignAll = function () { const off = this.S.off; if (!off) return 0; let n = 0; for (const id of off.rep.expiring.slice()) { const p = this.S.players[id]; if (p.foreign) continue; if (!this.resign(id)) n++; } return n; };   // 외국인을 제외한 전원을 1년 재계약

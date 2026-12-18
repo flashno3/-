@@ -121,10 +121,11 @@
     return { head, body: sent.join(' '), quotes, st, hero: hero && hero.p.id, imp };
   };
   /* 팬 반응 재료(실제 경기 기록만): 수훈 타자 줄 · 승/패/세이브 투수 줄 · 결승 이닝 · 팀 안타 · 경기 직후 순위·연승연패. 반응 문구는 이 값만 인용한다 */
+  /* 투수 줄: 박스에 기록이 있으면 아웃 0개(타자만 상대하고 강판)여도 '0이닝 n실점'으로 적는다(예전에는 줄이 비어 화면에 undefined) */
   proto._fanFacts = function (o, st, table) {
     const S = this.S, box = o.box || {}, P = S.players, fx = { k: st.kind, m: st.margin, n: st.innN, cb: st.comeback || 0 };
     if (st.tie) return fx;
-    const pl = id => { const b = box.pit && box.pit[id]; return b && (b.outs || b.BF) ? { id, ln: `${ipS(b.outs || 0)} ${b.R || 0}실점`, o: b.outs || 0, r: b.R || 0 } : (P[id] ? { id } : null); };
+    const pl = id => { const b = box.pit && box.pit[id]; return b ? { id, ln: `${ipS(b.outs || 0)} ${b.R || 0}실점`, o: b.outs || 0, r: b.R || 0 } : (P[id] ? { id } : null); };
     const dec = o.dec || {}, hero = heroOf(this, o, st.win);
     if (hero) fx.hero = { id: hero.p.id, ln: batLine(hero), hr: hero.b.HR || 0, h: hero.h };
     if (dec.W) fx.wp = pl(dec.W); if (dec.L) fx.lp = pl(dec.L); if (dec.SV) fx.sv = pl(dec.SV);

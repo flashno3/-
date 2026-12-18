@@ -33,9 +33,10 @@
     const S = this.S, p = S.players[id], c = p.contract, y0 = this._finYear(), len = S.schedule ? S.schedule.length || 144 : 144;
     const frac = S.phase === 'offseason' || S.phase === 'preseason' ? 1 : clamp(1 - (S.day || 0) / len, 0, 1), am = c.amort && c.years > 0 ? c.amort : 0, rec = [];
     if (c.years >= 1) { rec.push({ year: y0, amt: Math.round((c.salary * frac + am) * 10) / 10 }); for (let i = 1; i < c.years; i++) rec.push({ year: y0 + i, amt: Math.round((c.salary + am) * 10) / 10 }); }
-    const total = rec.reduce((a, x) => a + x.amt, 0), lo = this.loyalty(p, p.team), core = lo && lo.v >= 70 && (p.tn || 0) >= 5;
+    const buy = this.tOptDue && this.tOptDue(p) ? this.tOptDue(p).buy : 0;   /* 1+1 옵션 바이아웃(방출 = 옵션 포기, release 에서 따로 부과) */
+    const total = rec.reduce((a, x) => a + x.amt, 0) + buy, lo = this.loyalty(p, p.team), core = lo && lo.v >= 70 && (p.tn || 0) >= 5;
     const trust = total >= 1 ? -Math.min(6, Math.round((0.5 + total / 10) * 10) / 10) - (core ? 2 : 0) : (core ? -2 : 0);
-    return { rec, total: Math.round(total * 10) / 10, thisYear: rec.length ? rec[0].amt : 0, trust, core };
+    return { rec, total: Math.round(total * 10) / 10, thisYear: Math.round(((rec.length ? rec[0].amt : 0) + buy) * 10) / 10, buy, trust, core };
   };
   proto.releasePlayer = function (id) {   // 내 팀 선수 방출(위약금·신뢰도 반영)
     const S = this.S, t = S.userTeam, p = S.players[id]; if (!p || p.team !== t) return { ok: false, msg: '선수를 찾을 수 없습니다.' };
