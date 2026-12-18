@@ -16,7 +16,7 @@ const base=JSON.parse(fs.readFileSync(__dirname+'/src/gamedata.json'));let n=0;c
  if(lg.pid){const pl=S.players[lg.pid];ok(pl.team===old&&!aProt.has(pl.id)&&S.teams[old].ids.includes(pl.id)&&!S.teams[t].ids.includes(pl.id),'보상선수는 비보호 선수 → 원소속 이동');}
  for(const tm of Object.keys(S.teams))for(const id of S.teams[tm].ids)ok(S.players[id].team===tm,'소속 일관 '+id);}
 // 2) 내 선수가 떠남: 결정 카드(선수 또는 보상금), 선택 즉시 반영
-{let seen=0;for(const seed of [1,2,3,4,5,6]){const L=League.create(base,'Twins',seed)   /* 삼성은 구자욱 보상이 실제 결정(박시후)으로 처리돼 선택 이벤트 없음 → 홍창기 KIA 이적(보상 미결정)의 LG로 시험 */,S=L.S;L.faAdvance(75);L.closeFA();
+{let seen=0;for(const seed of [1,2,3,4,5,6]){const L=League.create(base,'Twins',seed)   /* 구자욱(박시후)·홍창기(박민) 보상은 실제 결정으로 처리돼 선택 이벤트 없음 → 시장에 남은 LG FA(박동원 등)가 게임 안에서 이적할 때의 LG로 시험 */,S=L.S;L.faAdvance(75);L.closeFA();
   const ev=L.eventsOpen().filter(e=>e.type==='comp');for(const e of ev){seen++;ok(e.choices.length>=2&&e.choices[e.choices.length-1].k==='money','선택지 후보+보상금');
    const D=e.data,fa=S.players[D.fa],signer=S.teams[D.signer];const pick=e.choices[0].k.startsWith('p:')?e.choices[0].k:'money';const before=S.compLog.filter(c=>c.pending&&c.id===D.fa).length;ok(before===1,'대기 기록');
    const r=L.resolveEvent(e.id,pick);ok(r.ok,'처리');ok(!S.compLog.some(c=>c.pending&&c.id===D.fa),'대기 기록 정리');

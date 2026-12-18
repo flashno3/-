@@ -91,6 +91,8 @@
     if (up.length || down.length) this._gmLog('active', `개막 1군 재편: 올림 ${up.map(p => `${p.ko}(${this.ovr(p)})`).join(', ') || '없음'} · 내림 ${down.map(p => `${p.ko}(${this.ovr(p)})`).join(', ') || '없음'}`);
     else this._gmLog('active', '개막 1군 재편: 바꿀 선수 없음'); this.invalidate(); return { up: up.length, down: down.length };
   };
+  /* 시장 마감: 입찰제에서는 마감 때 남은 제시가 한꺼번에 결정된다 → 위임 단장이 진 자리는 마감 뒤 남은 후보와 바로 계약해 채운다(AI 구단의 마감 보충 finishFA → _fillForeign 과 같은 시점). 예전에는 빈자리로 시즌을 시작할 수 있었다 */
+  wrap('closeFA', function () { if (!this.gmOn('foreign')) return; const t = this.S.userTeam, F = this.foreignOf(t); if (F.filter(x => !x.aq).length >= 3 && F.filter(x => x.aq).length >= 1) return; this._gmLog('foreign', '시장 마감: 입찰 결과로 빈 외국인 자리를 남은 후보로 채웁니다'); this._gmForeignFill(); });
   wrap('newSeasonSetup', function () { if (this.gmOn('active')) this._gmActive(); });
   /* 지금 맡기기(화면 버튼): 현재 단계에서 할 수 있는 위임 업무를 바로 처리 */
   proto.gmRunNow = function () {

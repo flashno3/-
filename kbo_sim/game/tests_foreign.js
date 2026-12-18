@@ -70,7 +70,7 @@ const gen=(L)=>L.foreignOf(L.S.userTeam).filter(p=>!p.aq);
   const kt=L.foreignOf('Wiz'),h=kt.find(p=>p.ko==='힐리어드'),d=kt.find(p=>p.ko==='대니엘');ok(h&&h.f27real&&h.contract.salary===21&&d&&d.f27real&&d.contract.salary===16.8,'KT 힐리어드 150만$·대니엘 120만$ 재계약');}}
 /* 2027 외국인 계약 미확정 자리는 비워 두고 시작(사용자 요청 2026-12-15): 시작 시 확정 계약자만 소속, 보류 외국인은 원소속만 계약 가능, AI 구단은 FA 마감 때 채운다 */
 {const L=League.create(base,'Lions',3),S=L.S;for(const t of Object.keys(S.teams))ok(L.foreignOf(t).every(p=>p.f27real||p.f27),'시작 외국인은 확정 계약자만 '+t);
- ok(L.foreignOf('Lions').length<4,'삼성 미확정 자리 비어 있음');const dz=Object.values(S.players).find(p=>p.ko==='디아즈'&&p.foreign);ok(dz&&dz.team==='FA'&&!L._rsvBlock(dz,'Lions')&&L._rsvBlock(dz,'Twins'),'디아즈: 삼성만 계약 가능');
+ ok(L.foreignOf('Eagles').length<4,'한화 미확정 자리 비어 있음');const dz=Object.values(S.players).find(p=>p.ko==='페라자'&&p.foreign);ok(dz&&dz.team==='FA'&&!L._rsvBlock(dz,'Eagles')&&L._rsvBlock(dz,'Twins'),'페라자(보류·미계약): 한화만 계약 가능');   /* 삼성은 2026-12-17·18 후라도·디아즈 재계약, 마타 신규로 4명 확정 */
  ok(/보류선수/.test(L.signFA.call(Object.assign(Object.create(Object.getPrototypeOf(L)),L,{S:Object.assign({},S,{userTeam:'Twins'})}),dz.id)||''),'다른 구단 영입 차단 메시지');
  L.faAdvance(75);L.closeFA();for(const t of Object.keys(S.teams))if(t!=='Lions')ok(L.foreignOf(t).length===4,'AI 구단 FA 마감 후 4명 '+t+' '+L.foreignOf(t).length);}
 console.log('foreign tests ok '+n);

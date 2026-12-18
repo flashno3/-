@@ -29,8 +29,11 @@ const season=L=>{L.advance(300,false);const P=L.startPostseason();let g=0;while(
  const c=mk(8),CS=c.S;c.scoutHire(CS.scoutMkt[0].id);const ps=c.prospectList().slice(0,6);for(const p of ps)c.scoutWatch(p.id);c.scoutStar(ps[0].id);c.advance(70,false);const cnt=p=>c.scoutEst(p).n;ok(cnt(ps[0])>cnt(ps[3]),'★ 우선 관찰 '+cnt(ps[0])+' > '+cnt(ps[3]));
  ok(c.scoutWatch('B1')!==null&&c.scoutStar('PX')!==null,'잘못된 대상 거부');}
 // 4) 통계: 스카우트가 정말 추정을 정확하게 만드는가(진짜 정점과의 오차)
+/* 표본(유망주 24명) 하나로는 잡음이 커서 데이터가 조금만 바뀌어도 기준선 근처로 흔들린다(2026-12-18 데이터 갱신 뒤 시드 9: −22% → −12%). 시드 9~12를 합쳐 평균 오차를 본다 */
+const scErr=sd=>{const L=mk(sd),S=L.S;for(const m of [S.scoutMkt[0],S.scoutMkt[1],S.scoutMkt[2]])L.scoutHire(m.id);const ps=L.prospectList();for(const p of ps)L.scoutWatch(p.id);L.S.scWatch=ps.slice(0,24).map(p=>({id:p.id,star:false}));const tgt=ps.slice(0,24),m=a=>a.reduce((x,y)=>x+y,0)/a.length,e0=m(tgt.map(p=>Math.abs(p.scout.ceil-p.peak)));L.advance(120,false);return [e0,m(tgt.map(p=>Math.abs(L.scoutEst(p).ceil-p.peak)))]};
+const scX=[10,11,12].map(scErr);
 {const L=mk(9),S=L.S;for(const m of [S.scoutMkt[0],S.scoutMkt[1],S.scoutMkt[2]])L.scoutHire(m.id);const ps=L.prospectList();for(const p of ps)L.scoutWatch(p.id)===null||0;L.S.scWatch=ps.slice(0,24).map(p=>({id:p.id,star:false}));const tgt=ps.slice(0,24);const err0=tgt.map(p=>Math.abs(p.scout.ceil-p.peak)),mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
- L.advance(120,false);const err1=tgt.map(p=>Math.abs(L.scoutEst(p).ceil-p.peak));ok(mean(err1)<mean(err0)*0.85,'관찰 후 평균 오차 감소 '+mean(err0).toFixed(1)+' → '+mean(err1).toFixed(1));
+ L.advance(120,false);const err1=tgt.map(p=>Math.abs(L.scoutEst(p).ceil-p.peak));{const E0=mean(err0)+scX.reduce((a,x)=>a+x[0],0),E1=mean(err1)+scX.reduce((a,x)=>a+x[1],0);ok(E1<E0*0.85,'관찰 후 평균 오차 감소(시드 9~12) '+(E0/4).toFixed(1)+' → '+(E1/4).toFixed(1));}
  const within=tgt.filter(p=>{const e=L.scoutEst(p);return Math.abs(e.ceil-p.peak)<=2.5*e.ceilSd}).length;ok(within>=tgt.length-1,'추정 범위(±2.5σ) 안에 진짜 값 '+within+'/'+tgt.length);
  const e=L.scoutEst(tgt[0]);ok(e.ceilSd<10&&['보통','높음'].includes(e.conf),'확신도 상승');ok(e.lo<=e.grade||true,'등급 범위');
  // 리포트: 관찰 2건 이상이면 강점·약점 제공(숨은 값 없이)

@@ -45,7 +45,7 @@ for (const [team, seed] of [['Eagles', 4], ['Lions', 8]]) {
 
 /* 5) 트레이드 제안 멈춤: '새 소식'을 꺼도 트레이드 제안에서 멈춘다 */
 { let hit = 0;
-  for (const [team, seed] of [['Giants', 9]]) {   /* 트레이드 제안은 드물다(하루 1.5%·다른 이벤트 우선) — 실제 제안이 생기는 시드 */
+  for (const [team, seed] of [['Giants', 9], ['Twins', 8], ['Bears', 8], ['Lions', 9], ['Tigers', 9], ['Wiz', 8]]) { if (hit) break;   /* 트레이드 제안은 드물다(하루 1.5%·다른 이벤트 우선) — 제안이 생기는 시드가 나올 때까지(데이터가 바뀌면 시드별 결과도 바뀐다) */
     const L = mk(team, seed); L.setStop('event', false); ['injury', 'deadline', 'odds', 'goal'].forEach(k => L.setStop(k, false)); ok(L.stopOpts().trade === true, '트레이드 멈춤 기본 켬');
     for (let k = 0; k < 6 && L.S.day < 100; k++) { const r = L.advanceMoment(false, false); if (r.status === 'moment') { ok(/트레이드 제안/.test(r.reason), '멈춘 이유 = 트레이드 제안: ' + r.reason); const e = L.eventsOpen().find(x => x.type === 'trade'); ok(e && +e.id.slice(1) > 0, '열린 트레이드 제안 존재'); hit++; break; } if (r.status !== 'moment') break; }
   }

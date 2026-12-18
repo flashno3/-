@@ -36,10 +36,12 @@
   /* 새 소식을 게시물로 옮긴다(가장 최근에 처리한 소식 뒤의 것만, 오래된 것부터) */
   proto.snsSync = function () {
     const S = this.S, st = this.snsState(), key = x => `${x.year}|${x.day}|${x.text}`, fresh = [];
-    for (const x of (S.news || [])) { if (st.last && key(x) === st.last) break; fresh.push(x); }
+    let found = !st.last; for (const x of (S.news || [])) { if (st.last && key(x) === st.last) { found = true; break; } fresh.push(x); }
     if (!fresh.length) return 0; st.last = key(fresh[0]); let n = 0; const fol = this.snsFollowers();
+    /* 표시해 둔 마지막 소식이 뉴스 목록에서 바뀌거나 빠지면(같은 날 소식 갱신·목록 정리) 처음부터 다시 훑게 된다 → 이미 올린 게시물(같은 id)은 늘 건너뛰고, 표시를 못 찾았을 때만 마지막 게시 날짜 이전 소식도 건너뛴다(예전에는 전부 중복 게시) */
+    const have = new Set(st.posts.map(q => q.id)), lastYD = !found && st.posts.length ? st.posts[0].y * 1000 + (st.posts[0].d || 0) : -1;
     for (const x of fresh.reverse()) {
-      const p = this._snsFrom(x); if (!p) continue; const h = hh(key(x)), likes = Math.max(1, Math.round(fol * RATE[p.kind] * (0.75 + 0.5 * ((h % 1000) / 999))));
+      if (x.year * 1000 + (x.day || 0) < lastYD) continue; const p = this._snsFrom(x); if (!p) continue; const h = hh(key(x)); if (have.has(h.toString(36))) continue; have.add(h.toString(36)); const likes = Math.max(1, Math.round(fol * RATE[p.kind] * (0.75 + 0.5 * ((h % 1000) / 999))));
       st.posts.unshift({ id: h.toString(36), y: x.year, d: x.day, kind: p.kind, text: p.text, tag: p.tag, likes, cm: Math.max(0, Math.round(likes * (0.03 + 0.03 * ((h >>> 10) % 100) / 99))), fol }); n++;
     }
     if (st.posts.length > MAX) st.posts.length = MAX; return n;

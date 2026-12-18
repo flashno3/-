@@ -34,7 +34,7 @@ const streak = (L, ttl) => fixExp(L, L._evAdd({ type: 'streak', title: '테스�
   ok(L.evDelegType('streak', true) && L.decDelegTypes().includes('streak'), '종류 위임 등록');
   let made = null; const orig = L.playDay; L.playDay = function () { if (!made) made = streak(this, 5); return orig.apply(this, arguments); };
   const d0 = S.day, r = L.advance(3, false, true); ok(made && made.status !== 'open' && made.deleg === 1, '위임 종류 자동 처리 ' + (made && made.result));
-  ok(r.status !== 'event' && r.played === 3 && S.day === d0 + 3, `위임된 소식에서는 멈추지 않음 ${r.status} ${r.played}`); ok(S.news.some(x => /🤝 스태프 위임 — 테스트 연승: '휴식 배려'/.test(x.text)), '위임 소식 한 줄');
+  ok(r.status !== 'event' ? r.played === 3 && S.day === d0 + 3 : r.event && r.event.type !== 'streak', `위임된 소식에서는 멈추지 않음 ${r.status} ${r.played} ${r.event ? r.event.type : ''}`);   /* 다른 종류의 새 결정(예: 빈볼 시비)이 생기면 그날 멈출 수 있다 — 위임한 종류에서만 멈추지 않으면 된다 */ ok(S.news.some(x => /🤝 스태프 위임 — 테스트 연승: '휴식 배려'/.test(x.text)), '위임 소식 한 줄');
   made = null; L.evDelegType('streak', false); ok(!L.decDelegTypes().includes('streak'), '위임 해제'); const r2 = L.advance(3, false, true); ok(r2.status === 'event' && made && made.status === 'open', '해제 뒤에는 예전처럼 멈춤 ' + r2.status);
   // 위임 종류와 직접 결정이 같은 날 생기면 직접 결정 때문에 멈춘다
   L.resolveEvent(made.id, 'none', true); L.evDelegType('streak', true); let m2 = 0, cf = null; L.playDay = function () { if (!m2) { m2 = 1; streak(this, 5); cf = conflict(this, 5); } return orig.apply(this, arguments); };

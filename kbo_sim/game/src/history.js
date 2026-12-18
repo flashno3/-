@@ -66,7 +66,7 @@
   /* 시즌 종료 성장 직전: 그 시즌 OVR 을 이력에 붙인다(오프시즌 성장 계산이 최근 시즌까지 보도록) */
   /* 성장 계산(progress) 직전: 지난 시즌을 이력에 붙이고, 이 선수의 보정값을 계산해 둔다(나이가 바뀌기 전 기준) */
   { const o = proto.progress; if (o) proto.progress = function (p, r, play) {
-    this._histAppend(p, play); const lv = this.histLevel(p); this._hcur = { noise: this.histNoiseMul(p), lv, vet: this.histVetMul(p) };
+    this._histAppend(p, this._histPlay !== undefined ? this._histPlay : play); const lv = this.histLevel(p); this._hcur = { noise: this.histNoiseMul(p), lv, vet: this.histVetMul(p) };
     try { return o.apply(this, arguments); } finally { this._hcur = null; }
   }; }
   proto._histAppend = function (p, play) {
