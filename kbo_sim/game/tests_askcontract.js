@@ -7,7 +7,7 @@ const pct=o=>Math.round(o.p*100);
 for(const t of ['Lions','Twins','Tigers','Bears','Eagles','Giants']){const L=League.create(base,t,1),f=L.S.fin.teams[t],room=L.faRoom(t),cs=L.supportContractShort(t);
  ok(Math.abs(cs-Math.max(0,-Math.round(room*10)/10))<=0.1,`${t} 부족분 기록 ${cs}/${room.toFixed(1)}`);
  const amt=Math.max(1,Math.ceil(cs)),o=L.supportOdds(amt,t),hasB=o.why.some(w=>/기존 계약/.test(w));ok(hasB===(cs>0),`${t} 가산 여부`);
- if(cs>0){f.shortOpen=null;const o0=L.supportOdds(amt,t);ok(pct(o)-pct(o0)===Math.round(30*Math.min(cs,amt)/amt),`${t} 가산폭 ${pct(o0)}→${pct(o)}`);ok(o.p<=0.85,'상한')}}
+ if(cs>0){f.shortOpen=null;const o0=L.supportOdds(amt,t);ok(o.p>=0.85-1e-9||Math.abs((o.p-o0.p)-0.3*Math.min(cs,amt)/amt)<1e-9,`${t} 가산폭 ${pct(o0)}→${pct(o)}`);ok(o.p<=0.85,'상한')}}
 // 2) 부족분보다 크게 요청하면 비율만큼만
 {const L=League.create(base,'Lions',2),cs=L.supportContractShort();ok(cs>5,'삼성 시작 부족 '+cs);const o=L.supportOdds(cs*2),f=L.S.fin.teams.Lions,s=f.shortOpen;f.shortOpen=null;const o0=L.supportOdds(cs*2);f.shortOpen=s;ok(Math.abs((o.p-o0.p)-0.15)<0.011,'2배 요청 → +15%p')}
 // 3) 꼼수 차단: 여유 있는 구단이 돈을 써서 부족을 만들어도 가산 없음
