@@ -31,7 +31,11 @@ for (const seed of [3, 9]) {
   ok(JSON.stringify(League.load(L.save()).S.rum) === JSON.stringify(S.rum), '저장/불러오기');
   console.log(seed, '소문', all.length, JSON.stringify(st));
 }
-ok(['aihi', 'aimid', 'ailo', 'famid', 'fahi', 'minemid'].filter(k => kinds.includes(k)).length >= 5 && kinds.includes('fahi') && kinds.includes('ailo') && kinds.includes('minemid'), '시드 합산: 모든 종류 발생 ' + [...new Set(kinds)].join(','));
+ok(['aihi', 'ailo', 'fahi', 'minemid'].every(k => kinds.includes(k)), '시드 합산: 주요 종류 발생 ' + [...new Set(kinds)].join(','));   /* AI 소문 '중간'(후보 쌍 2개 이상인 날 2~4순위)은 드물다 — 2026-12-18 측정: V325 시드 3 시즌 1건, V326 시드 3·9·5·7 모두 0건(소문 시점 후보 쌍 0개 39회·1개 2회). 'fa'는 'hi'만 생성. 경로는 아래 단위 검사로 확인 */
+{ const L = League.create(base, 'Lions', 3), S = L.S; L.faAdvance(75); L.closeFA(); const got = []; const oa = L._rumAdd; L._rumAdd = function (x) { got.push(x); return oa.call(this, x); };
+  const fake = Object.values(S.players).filter(p => p.team === 'Bears' && !p.foreign).slice(0, 4).map(pb => ({ pb })); L._aiTradePairs = () => fake; L.aiStyle = t => (t === 'Twins' ? 'contend' : t === 'Bears' ? 'rebuild' : 'balance');
+  S.phase = 'regular'; for (let d = 8; d < 105 && !got.some(x => x.kind === 'ai' && x.cred === 'mid'); d++) { S.day = d; L._rumDay(); }
+  ok(got.some(x => x.kind === 'ai' && x.cred === 'mid' && fake.slice(1).some(q => q.pb.id === x.pid)), `AI 소문 '중간' = 후보 쌍 2~4순위 선수(${got.length}건 중)`); }
 /* 소문은 AI 트레이드·순위를 바꾸지 않는다(우리 선수 기분 효과만 빼면 소문이 없는 경우와 같다) */
 { const X = mk(5, 'off'), Y = mk(5, 'nomood'); X.L.advance(300, false); Y.L.advance(300, false);
   ok(Y.L.rumors().length > 0 && X.L.rumors().length === 0, '비교 조건');

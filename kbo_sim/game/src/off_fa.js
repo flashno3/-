@@ -194,13 +194,23 @@
     return p;
   };
   /* AI 구단의 외국인 슬롯 보충: 시장의 외국인 → 없으면 새로 영입 */
+  /* AI 외국인 운영(⚠ 게임 설정, V326 — 위임 구단과 AI의 외국인 수준 격차 해소): 같은 등급(일반/아시아쿼터) 리그 외국인 평균 − 2를 기준선으로 둔다.
+     재계약: 기준선 이상(35세 초과는 +3)이면 85%(해외 리그 이적·협상 결렬 15%), 미만이면 10%. 재계약하지 않은 선수는 그 오프시즌에 원소속 복귀 불가(_noReturn).
+     빈자리: 오프시즌 시장 개장 때 먼저 채우고(openFAMarket), 마감 때 남은 자리를 채운다. AI 스카우트 추정치 순 — KBO 기록이 있으면 실제 OVR, 가상 외국인은 실제 OVR + 구단·선수별 고정 오차 N(0, 4). 원소속 우선은 기준선을 넘는 선수에게만. */
+  const AIF = { gap: 2, keepOk: 0.85, keepLow: 0.1, sd: 4, old: 35, oldAdd: 3 }, idnF = id => parseInt(String(id).replace(/\D/g, '')) || 0;
+  proto.aiForeignTerms = function () { return Object.assign({}, AIF); };
+  proto.aiForeignOn = function () { return !this.S.aiForeignOff; };
+  proto.aiForeignBar = function (t, aq) { const a = []; for (const u of TEAMS) if (u !== t) for (const p of this.foreignOf(u)) if (!!p.aq === !!aq) a.push(this.ovr(p)); return (a.length ? a.reduce((x, y) => x + y, 0) / a.length : (aq ? 45 : 58)) - AIF.gap; };
+  proto.aiFEst = function (p, t) { if (!(this.hiddenForeign && this.hiddenForeign(p))) return this.ovr(p); return this.ovr(p) + gauss(rngFor(this.S.seed, 0, idnF(p.id) * 17 + TEAMS.indexOf(t) + 1, 7530), 0, AIF.sd); };
+  proto.aiForeignKeepP = function (p, bar) { return this.ovr(p) >= bar + (p.age > AIF.old ? AIF.oldAdd : 0) ? AIF.keepOk : AIF.keepLow; };
   proto._fillForeign = function (t, r, initial) {
-    const S = this.S;
+    const S = this.S, on = this.aiForeignOn();
     /* 2027 보류선수 명단에 있는 외국인(데이터에서 resv27 표시 없음)은 원소속 구단이 보류권을 가진다 → 최초 상태에서 다른 구단이 데려가지 않고 원소속으로만 돌아간다(계약 미확정이라 assumed) */
     const rsv = x => !!(x.faInfo && x.faInfo.from && x.faInfo.from in S.teams && x.resv27 !== 'out' && !x.virtual);
     for (const aq of [false, true]) for (let k = 0; k < 4; k++) {   // 최초 상태에서 아시아쿼터 슬롯은 원소속 보류 선수만 채우고, 나머지는 비워 시장 경쟁(FA 협상 기간)에 맡긴다
       const have = this.foreignOf(t).filter(x => !!x.aq === aq).length; if (have >= (aq ? 1 : 3)) break;
-      const pool = this.faList().filter(x => x.foreign && !x.deep && !!x.aq === aq && !this._noReturn(x, t) && this.foreignOK(t, x) && this.foreignSignable(x, t) && !(initial && rsv(x) && x.faInfo.from !== t) && !this._rsvBlock(x, t) && !(initial && aq && !(rsv(x) && x.faInfo.from === t))).sort((a, b) => ((b.faInfo && b.faInfo.from === t) ? 1000 : 0) + this.war(b) - (((a.faInfo && a.faInfo.from === t) ? 1000 : 0) + this.war(a)));
+      const bar = on ? this.aiForeignBar(t, aq) : 0, own = x => !!(x.faInfo && x.faInfo.from === t), sc = on ? (x => { const e = this.aiFEst(x, t); return e + (own(x) && e >= bar ? 1000 : 0); }) : (x => (own(x) ? 1000 : 0) + this.war(x));   /* 켬: 추정 OVR 순(원소속은 기준선 이상만 우선) · 끔: 예전 WAR 순 */
+      const pool = this.faList().filter(x => x.foreign && !x.deep && !!x.aq === aq && !this._noReturn(x, t) && this.foreignOK(t, x) && this.foreignSignable(x, t) && !(initial && rsv(x) && x.faInfo.from !== t) && !this._rsvBlock(x, t) && !(initial && aq && !(rsv(x) && x.faInfo.from === t))).sort((a, b) => sc(b) - sc(a));
       let cand = pool[0];
       if (!cand && initial && aq) break;
       if (!cand) { const tp = aq ? (r.random() < 0.7 ? 'P' : 'B') : (this.foreignOf(t).filter(x => !x.aq && x.type === 'P').length >= 2 ? 'B' : (this.foreignOf(t).filter(x => !x.aq && x.type === 'B').length >= 1 ? 'P' : (r.random() < 0.75 ? 'P' : 'B'))); cand = this.makeForeign(r, tp, aq); cand.team = 'FA'; (S.fa = S.fa || []).push(cand.id); }
@@ -441,7 +451,9 @@
      - 선수 평가 점수 = 연 보수 × (1 + 0.15 × 계약금 비중) × (1 − 1%×|기간−선호 기간|) × (원소속 구단 +2%).
      - 내 제시 점수가 최고 입찰 이상이면 즉시 계약, 아니면 5일간 보류(매일 재평가). AI 입찰은 1일 이상 경과하면 확률적으로 수락된다. */
   proto.faDateStr = function (day) { const d = new Date(Date.UTC(2001, 0, 1 + day)); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`; };
-  proto.openFAMarket = function () { this.S.faMkt = { day: 0, bids: {}, pend: {}, closed: false }; };
+  proto.openFAMarket = function () { const S = this.S; S.faMkt = { day: 0, bids: {}, pend: {}, closed: false };
+    /* V326: 오프시즌 시장이 열리면 AI 구단이 외국인 빈자리를 먼저 채운다(무작위 순서, 심층 후보 deep 제외). 위임 단장이 시장 최상위 외국인을 매년 먼저 가져가던 격차 해소(⚠ 게임 설정) */
+    if (this.aiForeignOn() && S.phase === 'offseason') { const r = rngFor(S.seed, S.year, 7540); for (const t of TEAMS.filter(t => t !== S.userTeam).sort(() => r.random() - 0.5)) this._fillForeign(t, r); } };
   proto.tradeDeadlineDay = function () { return LIM_DEADLINE; };
   proto.faDaysLeft = function () { const m = this.S.faMkt; return m ? FA_END - m.day : 0; };
   proto._offerScore = function (p, t, y, sal, bon) {

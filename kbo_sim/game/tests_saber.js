@@ -20,7 +20,9 @@ ok(near(wr / pa, 100, 4), '타석 가중 wRC+ ≈ 100 ' + (wr / pa).toFixed(1));
 const tot = war + warP; ok(tot > 230 && tot < 360, '리그 WAR 합 ' + tot.toFixed(0)); ok(war / tot > 0.5 && war / tot < 0.65, '타자 WAR 비중 ' + (war / tot).toFixed(2));
 /* 5) 백분위: 0~100, 방향(ERA 최저 → 높은 백분위, 삼진% 최고 타자 → 낮은 백분위) */
 const qp = Object.keys(S.stats.pit).map(id => [S.players[id], S.stats.pit[id]]).filter(([p, c]) => c.outs >= 300).map(([p]) => [p, L.saberP(p)]).sort((a, b) => a[1].ERA - b[1].ERA);
-ok(L.saberPct('P', 'ERA', qp[0][1].ERA) >= 95 && L.saberPct('P', 'ERA', qp[qp.length - 1][1].ERA) <= 10, 'ERA 백분위 방향');
+{ const pv = L.saberPool('P').vals.ERA, mn = pv[0], mx = pv[pv.length - 1];   /* 백분위 비교 집단(1.5이닝×경기 이상)에는 구원 투수도 있어 규정 이닝 1위가 집단 1위는 아닐 수 있다(2026-12-18 시드 7: 규정 1위 94 — 더 낮은 구원 3명) → 집단 최저·최고로 방향, 규정 투수는 순서로 확인 */
+  ok(L.saberPct('P', 'ERA', mn) >= 95 && L.saberPct('P', 'ERA', mx) <= 5, `ERA 백분위 방향(집단 최저 ${mn.toFixed(2)}·최고 ${mx.toFixed(2)})`);
+  ok(L.saberPct('P', 'ERA', qp[0][1].ERA) >= 85 && L.saberPct('P', 'ERA', qp[qp.length - 1][1].ERA) <= 10 && L.saberPct('P', 'ERA', qp[0][1].ERA) > L.saberPct('P', 'ERA', qp[qp.length - 1][1].ERA), 'ERA 백분위 방향(규정 투수)'); }
 const qb = Object.keys(S.stats.bat).map(id => [S.players[id], S.stats.bat[id]]).filter(([p, c]) => c.PA >= 400).map(([p]) => [p, L.saberB(p)]).sort((a, b) => b[1]['K%'] - a[1]['K%']);
 ok(L.saberPct('B', 'K%', qb[0][1]['K%']) <= 10, '삼진% 많을수록 낮은 백분위'); ok(L.saberPct('B', 'wRC+', 1e9) === 100 && L.saberPct('B', 'wRC+', -1e9) === 0, '백분위 범위');
 /* 6) 시즌 기록 보관: 커리어 행·리그 기록 행에 자책점 */

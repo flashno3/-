@@ -165,6 +165,7 @@
     // 3) 계약 만료
     const cutN = {}, keepC = {};   /* B2 ②: 남는 돈이 있는 AI 구단(리빌딩 제외)은 핵심 선수(구단 국내 선수 WAR 상위 5명)를 증액 재계약으로 붙잡는다 — FA 신청 확률 × 0.6, 재계약 연봉 × 1.1 (aiinvest.js aiSpendTerms) */
     const keepOf = t => { if (keepC[t] !== undefined) return keepC[t]; const on = t !== user && this.aiPaySlack && this.aiPaySlack(t) > 0 && (this.aiStyle ? this.aiStyle(t) : 'balance') !== 'rebuild'; return (keepC[t] = on ? new Set(this.players(t).filter(q => !q.foreign).sort((x, y) => this.war(y) - this.war(x)).slice(0, 5).map(q => q.id)) : null); }; for (const t of TEAMS) keepOf(t);   /* 만료 처리 전에 구단별로 먼저 정한다 */
+    const fBar = {}; if (this.aiForeignOn && this.aiForeignOn()) for (const t of TEAMS) if (t !== user) fBar[t] = [this.aiForeignBar(t, false), this.aiForeignBar(t, true)];   /* V326 AI 외국인 재계약 기준선(만료 처리 전 리그 평균 − 2, off_fa.js AIF) */
     for (const t of TEAMS) for (const id of S.teams[t].ids.slice()) {
       const p = S.players[id]; p.contract.years -= 1; if (p.contract.years > 0) continue;
       if (t === user) {   // 내 팀: 모든 계약이 1년이므로 FA 자격자·외국인·연봉 2억 이상·35세 이상만 직접 협상하고, 나머지는 시장 요구액(연봉 조정 반영)으로 자동 재계약
@@ -175,12 +176,12 @@
       if (!elig && this._aiCut(p, t, o, cutN)) { this.release(t, id, false); p.faInfo.cut = true; cutN[t] = (cutN[t] || 0) + 1; (rep.cuts = rep.cuts || []).push(id); continue; }   /* AI 구단 연말 방출 */
       // 모든 비FA 계약은 1년. FA 자격자는 약 20~30%가 FA를 신청하고(가치가 높을수록 신청), 나머지는 1년 재계약. 미자격자·외국인은 구단이 재계약을 우선한다
       const kc = elig && keepOf(t) && keepOf(t).has(id), SK = kc ? this.aiSpendTerms() : null;
-      const decl = elig ? clamp(0.12 + 0.07 * Math.max(0, this.war(p)) - (p.age >= 36 ? 0.05 : 0), 0.08, 0.5) * (kc ? SK.keep : 1) : 0, keepBase = p.foreign ? clamp(0.25 + (o - 40) * 0.025 - (p.age >= 34 ? 0.25 : 0), 0.08, 0.72) : 1;   // FA 자격이 없는 선수는 시장에 나갈 수 없으므로 구단이 항상 재계약(보유권)
+      const decl = elig ? clamp(0.12 + 0.07 * Math.max(0, this.war(p)) - (p.age >= 36 ? 0.05 : 0), 0.08, 0.5) * (kc ? SK.keep : 1) : 0, keepBase = p.foreign ? (fBar[t] ? this.aiForeignKeepP(p, fBar[t][p.aq ? 1 : 0]) : clamp(0.25 + (o - 40) * 0.025 - (p.age >= 34 ? 0.25 : 0), 0.08, 0.72)) : 1;   // FA 자격이 없는 선수는 시장에 나갈 수 없으므로 구단이 항상 재계약(보유권)
       const keep = r.random() >= decl && r.random() < keepBase;
       let ask = p.foreign ? this.askSalary(p) : this.resignAsk(p) * (kc ? SK.keepRaise : 1); if (kc) ask = Math.round(ask * 100) / 100; let fBlock = false; if (p.foreign) { const fc = this.foreignCap ? this.foreignCap(p, t) : Math.max(FOREIGN_NEW[p.aq ? 'aq' : 'gen'], p.contract.salary + FOREIGN_RAISE[p.aq ? 'aq' : 'gen']); if (ask * 0.93 > fc + 1e-9) fBlock = true; ask = Math.min(ask, fc); }   // 외국인: 합산 상한·아시아쿼터 인상 한도(foreigncap.js) — 요구가 상한을 크게 넘으면 재계약 불가
       const inc = Math.max(0, ask - this.cbtVal(p) * (S.calib.cbtK || 1)), over = inc > 0.05 && this.cbtPay(t, true) + inc > this.cbtCap() * 0.97;   // AI 구단은 상한을 넘기게 되는 증액 재계약은 하지 않는다(증액이 없으면 재계약)
       if (keep && over && !elig && !p.foreign) ask = p.contract.salary;   // 상한 때문에 증액할 수 없으면 현 연봉으로 재계약
-      if (keep && !fBlock && (!over || (!elig && !p.foreign))) { p.contract = this._newContract(p, ask, 1); p.salHist = (p.salHist || []).slice(-2).concat([ask]); } else { this.release(t, id, true); }
+      if (keep && !fBlock && (!over || (!elig && !p.foreign))) { p.contract = this._newContract(p, ask, 1); p.salHist = (p.salHist || []).slice(-2).concat([ask]); } else { this.release(t, id, true); if (p.foreign && fBar[t]) p.noReturn = { t, y: S.year }; }   /* V326: 재계약하지 않은 AI 외국인은 이번 오프시즌 원소속 복귀 불가 */
     }
     if (rep.cuts && rep.cuts.length) { const cs = rep.cuts.map(x => S.players[x]); news(this, `보류선수 명단 제외(방출): AI 구단 국내 선수 ${cs.length}명 — ${cs.slice(0, 6).map(q => `${q.ko}(${(LG.OFFC.KO0[q.faInfo.from] || q.faInfo.from)}, ${q.age}세)`).join('·')}${cs.length > 6 ? ' 외' : ''}`); }
     if (this._mgrOffseason) this._mgrOffseason();   // 시즌 뒤 AI 구단 감독 교체(mgrseat.js)

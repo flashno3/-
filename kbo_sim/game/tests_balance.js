@@ -96,4 +96,22 @@ const nB = S.teams[B].ids.length, nA = S.teams[A].ids.length; const rec = spy(A,
     while (S.day < 110) L.advance(5, false, true); }
   ok(cnt >= 2, `B3 6시즌 마감 전 2대1 ${cnt}건`); console.log(`  B3 마감 전 2대1: 6시즌 ${cnt}건`);
   const a = mk(2), b = mk(2); b.S.aiDeadlineOff = true; while (b.S.day < 110) b.advance(5, false, true); ok(!(b.S.aiTrades || []).some(x => x.pa2), 'B3 끔'); }
+
+/* V326 AI 외국인 운영: 기준선 = 같은 등급 리그 외국인 평균 − 2, 재계약 확률, 추정치, 시장 개장 때 먼저 채우기, 원소속 복귀 불가 */
+{ const L = mk(8), S = L.S, K = L.aiForeignTerms(), T0 = 'Bears';
+  for (const aq of [false, true]) { const a = []; for (const u of Object.keys(S.teams)) if (u !== T0) for (const p of L.foreignOf(u)) if (!!p.aq === aq) a.push(L.ovr(p)); ok(near(L.aiForeignBar(T0, aq), a.reduce((x, y) => x + y, 0) / a.length - K.gap, 1e-9), `F1 기준선 ${aq ? '아시아쿼터' : '일반'}`); }
+  const f = L.foreignOf(T0).find(p => !p.aq), o = L.ovr(f); ok(L.aiForeignKeepP(f, o - 0.1) === (f.age > K.old ? K.keepLow : K.keepOk) && L.aiForeignKeepP(f, o + 0.1) === K.keepLow, 'F1 재계약 확률');
+  ok(L.aiFEst(f, T0) === o, 'F1 KBO 기록 선수는 실제 OVR'); }
+{ const run = off => { const L = mk(4), S = L.S; S.aiForeignOff = off; L.advance(300, false); const P = L.startPostseason(); let g = 0; while (!P.done && g++ < 100) { if (L.userInPost()) { const c = L.startUserPostGame(); c.live.playToEnd(); L.finishUserPostGame(c); } else L.simPostGame(); }
+    const pre = {}; for (const t of Object.keys(S.teams)) pre[t] = new Set(L.foreignOf(t).map(p => p.id));
+    L.startOffseason(); const gone = []; for (const t of Object.keys(S.teams)) if (t !== S.userTeam) for (const id of pre[t]) { const p = S.players[id]; if (p.team !== t && p.team !== 'RET') gone.push([p, t]); }
+    if (!off) for (const [p, t] of gone) ok(p.noReturn && p.noReturn.t === t && L._noReturn(p, t), `F1 재계약하지 않은 ${p.ko} 원소속 복귀 불가`);
+    L.finishContracts(); L.buildDraft(); L.draftAutoRest(); L.finishDraft(); const vac = () => Object.keys(S.teams).filter(t => t !== S.userTeam).reduce((a, t) => a + Math.max(0, 4 - L.foreignOf(t).length), 0), v0 = vac();
+    L.openFAMarket(); const v1 = vac(); L.faAdvance(75); L.closeFA();
+    for (const t of Object.keys(S.teams)) if (t !== S.userTeam) { const fo = L.foreignOf(t); ok(fo.filter(p => !p.aq).length <= 3 && fo.filter(p => p.aq).length <= 1, `F1 ${t} 외국인 슬롯`); if (!off) for (const [p, u] of gone) ok(!(u === t && p.team === t), 'F1 원소속 미복귀'); }
+    const ai = Object.keys(S.teams).filter(t => t !== S.userTeam).flatMap(t => L.foreignOf(t).filter(p => !p.aq)).map(p => L.ovr(p)); return { v0, v1, avg: ai.reduce((a, b) => a + b, 0) / ai.length, gone: gone.length }; };
+  const a = run(true), b = run(false);
+  ok(b.v1 < b.v0 || b.v0 === 0, `F1 시장 개장 때 AI 외국인 빈자리 먼저 채움 ${b.v0}→${b.v1}`); ok(a.v1 === a.v0, 'F1 끔: 개장 때 채우지 않음');
+  ok(b.avg >= a.avg - 0.5, `F1 AI 외국인 평균 OVR 끔 ${a.avg.toFixed(1)} → 켬 ${b.avg.toFixed(1)}`);
+  console.log(`  F1 AI 일반 외국인 평균 OVR(1년 뒤): 끔 ${a.avg.toFixed(1)} → 켬 ${b.avg.toFixed(1)}, 재계약하지 않은 AI 외국인 ${b.gone}명, 개장 때 빈자리 ${b.v0}→${b.v1}`); }
 console.log('balance tests ok', n);
