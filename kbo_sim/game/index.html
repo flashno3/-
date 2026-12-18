@@ -3989,7 +3989,9 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
       const share = this.playShare(p); if (this._legendAccrue) this._legendAccrue(p, share);   // 영구결번 판정용 구단 WAR 누적(읽기 전용 기록)
       const pre = p.team === user ? { o0: this.ovr(p), s0: this.sub(p), a0: p.age, ps: Math.round(share * 100), trd: p.tr && p.tr.y === S.year ? p.tr.total : null } : null;   // 성장 공개 연출용 '성장 전' 기록(읽기 전용)
       const cfI = p.team === user && this._invGrowthCF ? this._invGrowthCF(p, () => rngFor(S.seed, S.year, 32, parseInt(id.slice(1))), share) : null;   /* 투자 성과 회계: 투자 효과를 뺀 성장(같은 난수) */
+      this._histPlay = share;   /* 성적 이력(history.js)에는 실제 출전 비중만 기록 — 육성 시설 보정은 성장 계산에만 쓴다 */
       const d = this.progress(p, rngFor(S.seed, S.year, 32, parseInt(id.slice(1))), p.team === user && this.investFarm && this.investFarm() !== 0 ? clamp(share + this.investFarm(), 0, 1) : (p.team !== user && S.aiInv && S.aiInv[p.team] && this.invLvT('farm', p.team) ? clamp(share + this.invEffT('farm', p.team) * this.investRampT('farm', p.team), 0, 1) : share));   /* AI 구단 육성 시설(로드맵 E) */   /* 운영 예산 감축이면 음수 */
+      this._histPlay = undefined;
       if (cfI) this._invGrowthDone(p, cfI);   // 육성 시설 투자: 내 선수의 출전 비중 보정(투자하지 않으면 그대로)
       if (p.team === user && this._trainRecord) this._trainRecord(p, d);   // 훈련 효과 분석용 기록(읽기 전용)
       if (p.team === user) { rep.prog.push(Object.assign({ id, d }, pre)); (p.ovrHist = p.ovrHist || []).push({ y: S.year + 1, o: this.ovr(p) }); if (p.ovrHist.length > 8) p.ovrHist.shift(); }
@@ -11855,6 +11857,8 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
     if (up.length || down.length) this._gmLog('active', `개막 1군 재편: 올림 ${up.map(p => `${p.ko}(${this.ovr(p)})`).join(', ') || '없음'} · 내림 ${down.map(p => `${p.ko}(${this.ovr(p)})`).join(', ') || '없음'}`);
     else this._gmLog('active', '개막 1군 재편: 바꿀 선수 없음'); this.invalidate(); return { up: up.length, down: down.length };
   };
+  /* 시장 마감: 입찰제에서는 마감 때 남은 제시가 한꺼번에 결정된다 → 위임 단장이 진 자리는 마감 뒤 남은 후보와 바로 계약해 채운다(AI 구단의 마감 보충 finishFA → _fillForeign 과 같은 시점). 예전에는 빈자리로 시즌을 시작할 수 있었다 */
+  wrap('closeFA', function () { if (!this.gmOn('foreign')) return; const t = this.S.userTeam, F = this.foreignOf(t); if (F.filter(x => !x.aq).length >= 3 && F.filter(x => x.aq).length >= 1) return; this._gmLog('foreign', '시장 마감: 입찰 결과로 빈 외국인 자리를 남은 후보로 채웁니다'); this._gmForeignFill(); });
   wrap('newSeasonSetup', function () { if (this.gmOn('active')) this._gmActive(); });
   /* 지금 맡기기(화면 버튼): 현재 단계에서 할 수 있는 위임 업무를 바로 처리 */
   proto.gmRunNow = function () {
@@ -12262,7 +12266,7 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
   /* 시즌 종료 성장 직전: 그 시즌 OVR 을 이력에 붙인다(오프시즌 성장 계산이 최근 시즌까지 보도록) */
   /* 성장 계산(progress) 직전: 지난 시즌을 이력에 붙이고, 이 선수의 보정값을 계산해 둔다(나이가 바뀌기 전 기준) */
   { const o = proto.progress; if (o) proto.progress = function (p, r, play) {
-    this._histAppend(p, play); const lv = this.histLevel(p); this._hcur = { noise: this.histNoiseMul(p), lv, vet: this.histVetMul(p) };
+    this._histAppend(p, this._histPlay !== undefined ? this._histPlay : play); const lv = this.histLevel(p); this._hcur = { noise: this.histNoiseMul(p), lv, vet: this.histVetMul(p) };
     try { return o.apply(this, arguments); } finally { this._hcur = null; }
   }; }
   proto._histAppend = function (p, play) {
@@ -16820,10 +16824,12 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
   /* 새 소식을 게시물로 옮긴다(가장 최근에 처리한 소식 뒤의 것만, 오래된 것부터) */
   proto.snsSync = function () {
     const S = this.S, st = this.snsState(), key = x => `${x.year}|${x.day}|${x.text}`, fresh = [];
-    for (const x of (S.news || [])) { if (st.last && key(x) === st.last) break; fresh.push(x); }
+    let found = !st.last; for (const x of (S.news || [])) { if (st.last && key(x) === st.last) { found = true; break; } fresh.push(x); }
     if (!fresh.length) return 0; st.last = key(fresh[0]); let n = 0; const fol = this.snsFollowers();
+    /* 표시해 둔 마지막 소식이 뉴스 목록에서 바뀌거나 빠지면(같은 날 소식 갱신·목록 정리) 처음부터 다시 훑게 된다 → 이미 올린 게시물(같은 id)은 늘 건너뛰고, 표시를 못 찾았을 때만 마지막 게시 날짜 이전 소식도 건너뛴다(예전에는 전부 중복 게시) */
+    const have = new Set(st.posts.map(q => q.id)), lastYD = !found && st.posts.length ? st.posts[0].y * 1000 + (st.posts[0].d || 0) : -1;
     for (const x of fresh.reverse()) {
-      const p = this._snsFrom(x); if (!p) continue; const h = hh(key(x)), likes = Math.max(1, Math.round(fol * RATE[p.kind] * (0.75 + 0.5 * ((h % 1000) / 999))));
+      if (x.year * 1000 + (x.day || 0) < lastYD) continue; const p = this._snsFrom(x); if (!p) continue; const h = hh(key(x)); if (have.has(h.toString(36))) continue; have.add(h.toString(36)); const likes = Math.max(1, Math.round(fol * RATE[p.kind] * (0.75 + 0.5 * ((h % 1000) / 999))));
       st.posts.unshift({ id: h.toString(36), y: x.year, d: x.day, kind: p.kind, text: p.text, tag: p.tag, likes, cm: Math.max(0, Math.round(likes * (0.03 + 0.03 * ((h >>> 10) % 100) / 99))), fol }); n++;
     }
     if (st.posts.length > MAX) st.posts.length = MAX; return n;
