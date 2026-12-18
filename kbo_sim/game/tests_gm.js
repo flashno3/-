@@ -29,4 +29,17 @@ const sig = L => Object.keys(L.S.teams).map(t => t + ':' + L.S.teams[t].ids.slic
   const cands = L.faList().filter(x => x.foreign && !x.aq && L.foreignOK('Wiz', x) && L.hiddenForeign(x)); ok(cands.length >= 2, '가상 외국인 후보 ' + cands.length);
   const worst = cands.slice().sort((a, b) => L.ovr(a) - L.ovr(b))[0], fe = L.fEst.bind(L); L.fEst = p => p === worst ? { exact: false, o: 99, sd: 3, n: 1, conf: '높음' } : Object.assign({}, fe(p), { o: 10 });
   L._gmForeignFill(); ok(worst.team === 'Wiz' || !!(L.fbMine && L.fbMine(worst.id)), `실제 능력이 가장 낮아도 추정치가 가장 높은 후보에게 영입·제시(${worst.ko} OVR ${L.ovr(worst)})`); }
+// 4) V329 외국인 재계약 기준: 같은 등급(일반/아시아쿼터) 다른 구단 평균 − 2(균형) — 두 등급을 섞지 않는다
+{ const L = League.create(base, 'Wiz', 9), S = L.S; L.setGm('foreign', true); L.setGm('style', 'bal'); L.faAdvance(75); L.closeFA(); const t = S.userTeam, mine = L.foreignOf(t); ok(mine.some(p => p.aq) && mine.some(p => !p.aq), '일반·AQ 보유');
+  const avg = aq => { const a = []; for (const u of Object.keys(S.teams)) if (u !== t) for (const p of L.foreignOf(u)) if (!!p.aq === aq) a.push(L.ovr(p)); return a.reduce((x, y) => x + y, 0) / a.length; };
+  const calls = []; L.resign = id => { calls.push(id); return null; }; S.off = { rep: { expiring: mine.map(p => p.id) } }; L._gmResign();
+  for (const p of mine) { const need = avg(!!p.aq) - 2, cap = L.foreignCap(p, t), want = L.ovr(p) >= need && L.askSalary(p) <= cap + 1e-9 && p.age <= 35; ok(calls.includes(p.id) === want, `${p.aq ? 'AQ' : '일반'} ${p.ko} OVR ${L.ovr(p)} 기준 ${need.toFixed(1)} → ${want ? '재계약' : '교체'}`); }
+  ok(avg(true) < avg(false) - 5, `AQ 평균 ${avg(true).toFixed(1)} < 일반 평균 ${avg(false).toFixed(1)}(섞으면 AQ 기준이 과도)`); S.off = null; }
+// 5) V329 보수적 선택: 추정치가 같으면 오차가 작은 후보, 추정치 − 0.5 × 오차 순
+{ const L = League.create(base, 'Wiz', 7), S = L.S; L.setGm('foreign', true); L.faAdvance(75); L.closeFA();
+  for (const p of L.foreignOf('Wiz').filter(x => !x.aq).slice(0, 1)) { S.teams.Wiz.ids = S.teams.Wiz.ids.filter(x => x !== p.id); p.team = 'FA'; S.fa.push(p.id); }
+  S.faMkt = { day: 0, bids: {}, pend: {}, closed: false }; L.faRoom = () => 999;
+  const cands = L.faList().filter(x => x.foreign && !x.aq && L.foreignOK('Wiz', x) && L.hiddenForeign(x) && L.foreignSignable(x, 'Wiz')); ok(cands.length >= 2, '후보 2명 이상');
+  const [a, b] = cands, fe = L.fEst.bind(L); L.fEst = p => p === a ? { exact: false, o: 80, sd: 6, n: 0 } : p === b ? { exact: false, o: 78, sd: 1, n: 5 } : Object.assign({}, fe(p), { o: 10, sd: 1 });
+  L._gmForeignFill(); ok(b.team === 'Wiz' || !!(L.fbMine && L.fbMine(b.id)), '80±6(→77) 대신 78±1(→77.5) 선택'); ok(!(a.team === 'Wiz' || (L.fbMine && L.fbMine(a.id))), '오차 큰 후보 제외'); }
 console.log('gm tests ok', n);

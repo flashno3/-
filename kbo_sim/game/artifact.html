@@ -11715,17 +11715,19 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
   proto._gmLog = function (area, text) { const S = this.S, g = this._gmObj(), y = S.phase === 'offseason' || area === 'draft' ? S.year + 1 : S.year; let e = g.log.find(x => x.y === y); if (!e) { e = { y, items: [] }; g.log.unshift(e); g.log.sort((a, b) => b.y - a.y); if (g.log.length > 6) g.log.length = 6; }   /* 9월 드래프트는 그 신인이 뛸 해(다음 오프시즌 보고서)로 묶는다 */ e.items.push({ area, text }); if (e.items.length > 60) e.items.shift(); };
   proto.gmReport = function (y) { const g = this.gm(); return y === undefined ? (g.log[0] || null) : (g.log.find(e => e.y === y) || null); };
   const top26 = (L, t) => { const a = L.players(t).filter(p => !p.foreign).map(p => L.ovr(p)).sort((x, y) => y - x); return a[Math.min(25, a.length - 1)] || 40; };
-  const lgForeignAvg = (L, t) => { const a = []; for (const u of Object.keys(L.S.teams)) if (u !== t) for (const p of L.foreignOf(u)) a.push(L.ovr(p)); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : 55; };
-  const vis = (L, p) => { const e = L.fEst ? L.fEst(p) : { exact: true, o: L.ovr(p) }; return e.o; };   // 감독에게 보이는 능력(가상 외국인은 스카우트 추정)
+  /* 같은 등급(일반/아시아쿼터) 다른 구단 외국인 평균 OVR. V329: 예전에는 두 등급을 섞어 평균(약 60)을 냈다 → 아시아쿼터(평균 약 48)는 58 이상이어야 재계약돼 사실상 매년 교체됐고, 일반 외국인 기준은 낮아졌다(AI는 V326부터 등급별) */
+  const lgForeignAvg = (L, t, aq) => { const a = []; for (const u of Object.keys(L.S.teams)) if (u !== t) for (const p of L.foreignOf(u)) if (!!p.aq === !!aq) a.push(L.ovr(p)); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : (aq ? 45 : 58); };
+  const VIS_SD = 0.5;   /* V329 보수적 선택(⚠ 게임 설정): 후보 순서 = 추정치 − 0.5 × 추정 오차. 오차가 큰 추정치 중 최고값을 고르면 과대평가된 선수를 잡는다(측정: 위임 구단 아시아쿼터 제시 때 추정 − 실제 +10.6, AI +5.9). 스카우트 관찰이 쌓이면 오차가 줄어 자연히 덜 깎인다 */
+  const vis = (L, p) => { const e = L.fEst ? L.fEst(p) : { exact: true, o: L.ovr(p) }; return e.exact ? e.o : e.o - VIS_SD * (e.sd || 0); };   // 감독에게 보이는 능력(가상 외국인은 스카우트 추정)
 
   /* ① 재계약: 오프시즌 시작 직후 만료 명단에서 결정(외국인은 외국인 분야가 켜져 있으면 그쪽 기준) */
   proto._gmResign = function () {
-    const S = this.S, off = S.off, t = S.userTeam; if (!off || !off.rep) return; const st = this.gm().style, cut = top26(this, t) - (st === 'win' ? 2 : 0), fAvg = lgForeignAvg(this, t);
+    const S = this.S, off = S.off, t = S.userTeam; if (!off || !off.rep) return; const st = this.gm().style, cut = top26(this, t) - (st === 'win' ? 2 : 0), fAvg = { g: lgForeignAvg(this, t, false), a: lgForeignAvg(this, t, true) };
     for (const id of off.rep.expiring.slice()) {
       const p = S.players[id]; if (!p) continue; const o = this.ovr(p);
-      if (p.foreign) { if (!this.gmOn('foreign')) continue; const need = fAvg - (st === 'win' ? 3 : 2), ask = this.askSalary(p), cap = this.foreignCap ? this.foreignCap(p, t) : ask;
+      if (p.foreign) { if (!this.gmOn('foreign')) continue; const need = (p.aq ? fAvg.a : fAvg.g) - (st === 'win' ? 3 : 2), ask = this.askSalary(p), cap = this.foreignCap ? this.foreignCap(p, t) : ask;
         if (o >= need && ask <= cap + 1e-9 && p.age <= 35) { const e = this.resign(id); this._gmLog('foreign', e ? `${p.ko} 재계약 실패: ${e}` : `${p.ko} 재계약(OVR ${o} ≥ 기준 ${need.toFixed(0)})`); }
-        else this._gmLog('foreign', `${p.ko} 재계약 안 함(OVR ${o}${o < need ? ` < 다른 구단 외국인 평균 기준 ${need.toFixed(0)}` : ''}${ask > cap + 1e-9 ? ' · 연봉 상한 초과' : ''}${p.age > 35 ? ' · 36세 이상' : ''}) → 시장에서 교체`); continue; }
+        else this._gmLog('foreign', `${p.ko} 재계약 안 함(OVR ${o}${o < need ? ` < 다른 구단 ${p.aq ? '아시아쿼터' : '일반 외국인'} 평균 기준 ${need.toFixed(0)}` : ''}${ask > cap + 1e-9 ? ' · 연봉 상한 초과' : ''}${p.age > 35 ? ' · 36세 이상' : ''}) → 시장에서 교체`); continue; }
       if (!this.gmOn('resign')) continue;
       let need = cut + (p.age >= 36 ? 3 : 0); if (st === 'rebuild') need += p.age >= 31 ? 4 : p.age <= 26 ? -4 : 0; else if (p.age <= 24) need -= 3;   /* 36세 이상은 기준선 +3 */
       const ask = this.resignAsk(p), inc = Math.max(0, ask - this.cbtVal(p)), capOk = !this.cbtCap || this.cbtPay(t, true) + inc <= this.cbtCap() * 0.98 || o >= cut + 8;
