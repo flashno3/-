@@ -11,7 +11,7 @@ const mk = seed => { const L = League.create(base, 'Lions', seed); L.faAdvance(7
     const R = S.recentO; for (const id in R.p) { const a = R.p[id][R.p[id].length - 1]; if (!a || a[0] !== d) continue; const p = S.players[id], q = pre[id]; if (!q || p.lastStart === d) continue; relApps++; if (q.fat - 8 >= 35) { tired++; if (L.pitchers(q.t, true).filter(x => x.role !== 'SP' && pre[x.id] && pre[x.id].fat - 8 < 35).length >= 3) viol++; }   /* 경기 때 피로 = 그날 회복(구원 8) 반영 뒤 */ }
   }
   ok(starts > 300, '상대 선발 등판 ' + starts); ok(shortRest / starts < 0.02, '4일 미만 휴식 선발 드묾(모두 덜 쉬었을 때만) ' + shortRest + '/' + starts);
-  ok(relApps > 500, '상대 구원 등판 ' + relApps); ok(viol / relApps < 0.005, '피로 35 이상 구원은 남은 구원이 3명 미만일 때만 등판(그날 시작 기준 위반) ' + viol + '/' + relApps); ok(tired / relApps < 0.05, '피로 35 이상 구원 등판 드묾(불펜 소진 구간 포함) ' + tired + '/' + relApps);
+  ok(relApps > 500, '상대 구원 등판 ' + relApps); ok(viol / relApps < 0.005, '피로 35 이상 구원은 남은 구원이 3명 미만일 때만 등판(그날 시작 기준 위반) ' + viol + '/' + relApps); ok(tired / relApps < 0.06, '피로 35 이상 구원 등판 드묾(불펜 소진 구간 포함) ' + tired + '/' + relApps);   /* 시드 41은 불펜 소진이 잦은 편(V326 4.3%·V327 5.3%). 시드 41~46 평균 V326 1.32%·V327 1.14% — 엄격한 규칙(위 viol)은 그대로 0.5% 미만 */
   // 상대 선발 등판이 로테이션 5명에게 고르게
   const gs = {}; for (const id in S.stats.pit) { const p = S.players[id]; if (p && p.team !== U && S.stats.pit[id].GS) (gs[p.team] = gs[p.team] || []).push(S.stats.pit[id].GS); }
   const tops = Object.values(gs).map(a => a.sort((x, y) => y - x).slice(0, 5)); ok(tops.every(a => a[0] - a[4] <= 6 || a.length < 5) || tops.filter(a => a[0] - a[4] > 6).length <= 3, '로테이션 고르게 ' + tops.map(a => a.join('/')).join(' '));

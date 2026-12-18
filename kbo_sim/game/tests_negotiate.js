@@ -28,7 +28,7 @@ const txt=neg=>neg.log.map(x=>x.text).join('\n');
  ok(S.neg.state==='broke','결렬');ok(L.negBlock(p.id,'fa')&&/다시 협상/.test(L.negBlock(p.id,'fa')),'결렬 후 잠금');ok(p.team==='FA','선수는 시장에 남음');
  ok(S.story.some(e=>/결렬/.test(e.text)),'결렬 스토리');}
 // 3) 외국인: 상한·즉시 1군
-{const L=mkFA(7),S=L.S,t=S.userTeam;const fp=L.faList().find(x=>x.foreign&&!x.aq&&L.negBlock(x.id,'foreign')===null)||L.faList().find(x=>x.foreign&&L.negBlock(x.id,'foreign')===null);
+{const L=mkFA(7),S=L.S,t=S.userTeam;{const f0=L.faList().find(x=>x.foreign&&!L._rsvBlock(x,t));if(f0&&L.fbOn())ok(/입찰제/.test(L.negBlock(f0.id,'foreign')||''),'시장 기간 외국인 협상 차단(입찰제)');}S.fbOff=true;/* 협상 테이블 경로는 입찰을 끈 경우·시즌 중 교체에서 쓴다 */const fp=L.faList().find(x=>x.foreign&&!x.aq&&L.negBlock(x.id,'foreign')===null)||L.faList().find(x=>x.foreign&&L.negBlock(x.id,'foreign')===null);
  if(fp){const r=L.negStart(fp.id,'foreign');ok(r.ok&&S.neg.speaker==='ag','외국인은 에이전트가 말함');const tm=L._negTerms(fp,'foreign');const act0=L.players(t).filter(x=>x.active).length;
   const over=L.negOffer({years:1,salary:tm.cap+1,bonus:0});ok(!over.ok,'상한 초과 불가');const b=L.negBest(fp.id);
   if(b&&b.salary<=tm.cap){const res=L.negOffer(b);ok(res.signed&&fp.team===t&&fp.reg1,'외국인 계약');ok(fp.active||act0>=29,'외국인 즉시 1군 등록');ok(!fp.active||L.players(t).filter(x=>x.active).length<=29,'엔트리 제한');}}}
@@ -54,7 +54,7 @@ const txt=neg=>neg.log.map(x=>x.text).join('\n');
 // 9) 스토리·언론
 {const L=mkRS(13),S=L.S;ok(!S.story||Array.isArray(S.story),'story 배열');L._news('트레이드: A ↔ B');ok(S.story[0].kind==='trade'&&S.press[0].kind==='trade','뉴스→스토리·언론');L._news('부상: X — 약 45일');ok(S.story[0].imp===3,'장기 부상 중요도');const top=L.storyTop(S.year,5);ok(top.length>=1,'올해의 이야기');}
 // 10) 외국인 교체 영입: 슬롯이 가득 차 있어도 기존 외국인을 내보내는 조건으로 협상, 성사 시에만 방출
-{const L=mkFA(14,'Twins'),S=L.S,t=S.userTeam;const gen=L.foreignOf(t).filter(x=>!x.aq);ok(gen.length===3,'일반 외국인 3명 보유');const cand=L.faList().find(x=>x.foreign&&!x.aq&&!L.foreignOK(t,x));ok(cand,'슬롯 부족 후보');
+{const L=mkFA(14,'Twins'),S=L.S,t=S.userTeam;S.fbOff=true;/* 교체 협상은 입찰을 끈 경우·시즌 중 교체 경로(시장 기간 차단은 3)에서 확인) */const gen=L.foreignOf(t).filter(x=>!x.aq);ok(gen.length===3,'일반 외국인 3명 보유');const cand=L.faList().find(x=>x.foreign&&!x.aq&&!L.foreignOK(t,x));ok(cand,'슬롯 부족 후보');
  ok(L.negBlock(cand.id,'foreign')&&/슬롯|보유 한도/.test(L.negBlock(cand.id,'foreign')),'교체 없이는 불가');const rep=gen.find(g=>{L._replacing=g.id;const k=L.foreignOK(t,cand);L._replacing=null;return k});ok(rep,'교체 가능한 선수');
  ok(L.negBlock(cand.id,'foreign',rep.id)===null,'교체 조건이면 협상 가능');const r=L.negStart(cand.id,'foreign',{replace:rep.id});ok(r.ok&&S.neg.replace===rep.id,'교체 협상 시작');
  L.negOffer({years:1,salary:0.3});ok(rep.team===t,'결렬·미충족 시 방출되지 않음');const tm=L._negTerms(cand,'foreign'),b=L.negBest(cand.id);

@@ -41,9 +41,9 @@
   proto._gmForeignFill = function () {
     const S = this.S, t = S.userTeam; let n = 0;
     for (const aq of [false, true]) for (let k = 0; k < 4; k++) {
-      const have = this.foreignOf(t).filter(x => !!x.aq === aq).length; if (have >= (aq ? 1 : 3)) break;
-      const pool = this.faList().filter(x => x.foreign && !x.deep && !!x.aq === aq && this.foreignOK(t, x) && (!this.foreignSignable || this.foreignSignable(x, t))).sort((a, b) => vis(this, b) - vis(this, a));
-      let done = false, why = ''; for (const c of pool.slice(0, 6)) { const e = this.signFA(c.id); if (e) why = e; if (!e) { const est = this.fEst ? this.fEst(c) : null; this._gmLog('foreign', `${aq ? '아시아쿼터' : '외국인'} ${c.ko} 영입(${est && !est.exact ? `추정 OVR ${Math.round(est.o)}±${est.sd}` : `OVR ${this.ovr(c)}`})`); n++; done = true; break; } }
+      const have = this.foreignOf(t).filter(x => !!x.aq === aq).length + (this.fbPend ? this.fbPend(t, aq) : 0); if (have >= (aq ? 1 : 3)) break;
+      const pool = this.faList().filter(x => x.foreign && !x.deep && !!x.aq === aq && this.foreignOK(t, x) && !(this.fbMine && this.fbMine(x.id)) && (!this.foreignSignable || this.foreignSignable(x, t))).sort((a, b) => vis(this, b) - vis(this, a));
+      let done = false, why = ''; for (const c of pool.slice(0, 6)) { const e = this.signFA(c.id); if (e) why = e; if (!e) { const est = this.fEst ? this.fEst(c) : null; this._gmLog('foreign', `${aq ? '아시아쿼터' : '외국인'} ${c.ko} ${c.team === t ? '영입' : '제시'}(${est && !est.exact ? `추정 OVR ${Math.round(est.o)}±${est.sd}` : `OVR ${this.ovr(c)}`})`); n++; done = true; break; } }
       if (!done) { this._gmLog('foreign', `${aq ? '아시아쿼터' : '외국인'} 빈자리 채우지 못함(${why || (pool.length ? '조건에 맞는 후보·예산 부족' : '시장에 후보 없음')})`); break; }
     }
     return n;

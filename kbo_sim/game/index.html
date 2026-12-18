@@ -4163,7 +4163,24 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
    * 등급(최근 3년 연봉 순위): A(팀 3위 이내 & 리그 30위 이내) / B(팀 10위 이내 & 리그 60위 이내) / C(그 외, 만 35세 이상).
    *   재자격: 직전 A·B였던 두 번째 FA는 B, 세 번째 이상이거나 직전 C는 C. 보상: A 보호 20명 + 전년 연봉 200% 또는 300%, B 25명 + 100% 또는 200%, C 150%(선수 없음).
    * 외부 FA 영입은 구단당 스토브리그 3명. 외국인: 일반 3명(같은 포지션 3명 불가) + 아시아쿼터 1명, 신규 상한 100만$(14억)·AQ 20만$(2.8억). */
-  const FSUR = ['카르', '로페', '미첼', '스미', '브라', '윌슨', '존슨', '해리', '터너', '로저', '필립', '데이', '콜린', '다니', '레이', '헤이', '모리', '샌더', '프레', '그랜'], FGIV = ['스', '슨', '즈', '트', '드', '로', '닐', '크'];
+  /* 가상 외국인 이름(V327, 사용자 요청 '이름 현실화'): KBO 등록 관례대로 일반 외국인·일본·호주 선수는 성만, 대만 선수는 성명 전체로 표기한다.
+   *  예전에는 음절 두 개를 무작위로 이어 붙여(카르츠·스미또 등) 어색했다. 이름 한 번 뽑을 때 난수 2개를 쓰는 것은 예전과 같아 이후 난수 흐름(능력치·경기)은 바뀌지 않는다.
+   *  역대 KBO에서 특히 널리 알려진 외국인 선수의 성 일부(페르난데스·라모스·가르시아·모건 등)는 뺐다. 흔한 성이라 과거 KBO 선수와 성이 같은 경우는 있을 수 있다(가상 인물). */
+  const FN_G = ['곤잘레스', '구티에레스', '나바로', '도밍게스', '디아스', '라미레스', '로메로', '로살레스', '로페스', '루이스', '리베라', '마르티네스', '마르테', '메디나', '멘도사', '모랄레스', '몬테로', '무뇨스', '바스케스', '발데스', '베가', '벨라스케스', '비야누에바', '산체스', '산타나', '소토', '수아레스', '아길라르', '알바레스', '에스코바르', '에스피날', '오르티스', '올리베로스', '카마초', '카브레라', '카스티요', '칼데론', '코르테스', '콘트레라스', '크루스', '토레스', '파레데스', '페냐', '페레스', '플로레스', '피네다', '헤레라', '히메네스', '게레로', '데헤수스', '몰리나', '파체코', '세구라', '우리베', '피게로아', '갤러거', '그랜트', '노리스', '니콜슨', '더피', '던컨', '라슨', '랭포드', '러셀', '레너드', '로렌스', '리처즈', '매켄지', '맥과이어', '머피', '밀러', '바넷', '배럿', '버크', '베일리', '보웬', '브래들리', '블랙', '쇼', '스콧', '스튜어트', '스펜서', '애덤스', '앤더슨', '에번스', '엘리스', '오닐', '와그너', '워커', '웨스트', '윌리엄스', '존스턴', '질레스피', '카터', '캠벨', '커크', '켄트', '콜먼', '쿠퍼', '크레이그', '클라크', '터커', '토머스', '톰프슨', '파머', '파커', '패터슨', '페리', '포터', '폭스', '풀러', '프랭클린', '피셔', '하퍼', '해밀턴', '헤일', '헨더슨', '호프먼', '홀', '휴스', '힉스', '길버트', '놀런', '라이트', '리드', '맥도널드', '무어', '반스', '볼드윈', '브래디', '셸턴', '슐츠', '스타크', '오스본', '와이어트', '웰치', '체이스', '하트', '아라우호', '아르세', '아빌레스', '바레토', '벨로', '보니야', '브리토', '세르반테스', '시스네로스', '코로나', '델가도', '에체베리아', '에스테베스', '파하르도', '프랑코', '갈반', '가예고스', '고메스', '과르다도', '이바라', '하라', '라라', '레온', '리라', '루고', '마차도', '말도나도', '마린', '메히아', '미란다', '모레노', '네그론', '누녜스', '오초아', '올모스', '오로스코', '파디야', '팔라시오스', '피사로', '킨테로', '키로스', '레이나', '로블레스', '살라사르', '세라노', '시에라', '솔라노', '테하다', '트레비뇨', '우르비나', '바예호', '바르가스', '벨레스', '비달', '비예가스', '사발라', '사모라', '앨런', '에이버리', '베넷', '블레어', '보이드', '브레넌', '버틀러', '칼훈', '챔버스', '코너', '크로퍼드', '대니얼스', '딘', '딕슨', '도일', '더글러스', '에머슨', '펠프스', '플레처', '포드', '프레이저', '게인스', '고든', '그레이엄', '그리핀', '헤인스', '하딘', '하킨스', '헤이스', '홀랜드', '허드슨', '헌트', '잭슨', '젠킨스', '키넌', '킹슬리', '랭', '린치', '매덕스', '마셜', '메이슨', '매컬러', '메리트', '마일스', '먼로', '모리스', '내시', '뉴먼', '오언스', '페인', '퍼킨스', '피터스', '프라이스', '퀸', '레이놀즈', '로빈슨', '로스', '샌퍼드', '셰퍼드', '심스', '슬레이터', '스톤', '설리번', '스완슨', '테이트', '타운센드', '밴스', '월리스', '월시', '워드', '웹스터', '휠러', '휘트먼', '윈터스', '우즈', '영'];
+  const FN_GIV = ['마이크', '크리스', '조시', '라이언', '매트', '닉', '제이크', '루이스', '호세', '카를로스', '미겔', '안드레스', '타일러', '케빈', '에디'];
+  const FN_JP = ['이와타', '코마츠', '나카야마', '하시모토', '마에다', '스즈키', '오가와', '후지이', '타나카', '사토', '야마다', '요시다', '미야자와', '키무라', '와타나베', '이토', '나카무라', '코바야시', '카토', '야마모토', '마쓰모토', '이노우에', '사사키', '야마구치', '오카다', '하세가와', '이시카와', '모리타', '시미즈', '아베', '콘도', '니시무라', '오노', '무라카미', '엔도', '아오키', '사카모토', '후쿠다', '타케우치', '오타'];
+  const FN_TW = ['린', '천', '황', '장', '왕', '리', '우', '류', '차이', '양', '쉬', '정'], FN_TWG = ['웨이룬', '즈하오', '쥔제', '위안', '젠훙', '보원', '청한', '쯔위안', '자하오', '이팅', '청룽', '관위', '스제', '위청', '하오란', '진룽'];
+  const FN_AU = ['블랙번', '오코너', '하우얼', '피어스', '매슈스', '존스', '매카시', '킹', '쿡', '번스'];
+  const FN_AQ = FN_JP.concat(FN_TW.map(x => '#' + x), FN_AU);   // 일본 약 64% · 대만 19% · 호주 16%
+  proto._fnamePick = function (a, b, aq) {
+    if (!aq) return FN_G[Math.floor(((a + b) % 1) * FN_G.length)];
+    const x = FN_AQ[Math.floor(a * FN_AQ.length)]; return x[0] === '#' ? x.slice(1) + FN_TWG[Math.floor(b * FN_TWG.length)] : x;
+  };
+  /* 성이 모두 쓰였을 때: 이름 + 성(일반) */
+  proto._fnameFallback = function (aq, taken) {
+    for (const g of FN_GIV) for (const sn of (aq ? FN_AU.concat(FN_JP) : FN_G)) { const nm = aq && FN_JP.includes(sn) ? sn + ' ' + ['유토', '켄지', '쇼타', '하루토', '류세이', '소마', '타쿠미'][FN_GIV.indexOf(g) % 7] : g + ' ' + sn; if (!taken.has(nm)) return nm; }
+    let k = 2, nm; do { nm = (aq ? '이와타 ' : '로블레스 ') + k++; } while (taken.has(nm)); return nm;
+  };
   /* 새 계약: 비FA는 모두 1년(연봉 계약). FA 다년계약은 계약금(현금, 계약 시 지급)을 포함하며 경쟁균형세 보수는 (계약금 + 연봉 × 연수) ÷ 연수 */
   proto._newContract = function (p, salary, years, bonus) { const c = { salary, years }; if (bonus > 0) { c.bonus = bonus; c.yrs0 = years; c.amort = Math.round(bonus / years * 100) / 100; c.total = Math.round((bonus + salary * years) * 10) / 10; if (!p.foreign) c.cbt = Math.round((bonus + salary * years) / years * 100) / 100; } return c; };
   /* AI 구단의 상한 점검용: 이 계약을 맺으면 늘어나는 경쟁균형세 보수 */
@@ -4318,7 +4335,7 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
   };
   /* 아시아쿼터 시장: 작년(2026) 아시아쿼터 선수 중 2027 계약이 확정되지 않은 선수는 시장에 나오고(위 비확정 처리),
    * 여기에 가상 명단(일본·대만·호주 등 가상 인물)을 더해 구단별 선택지를 만든다. 미계약 슬롯은 FA 마감 때 AI가 원소속 우선으로 보충 */
-  const AQ_NAMES = ['이와타', '코마츠', '나카야마', '하시모토', '마에다', '스즈키', '오가와', '후지이', '천유', '린즈하오', '장젠', '맥도널', '켈리', '산토스'];
+  const AQ_NAMES = ['이와타', '코마츠', '나카야마', '하시모토', '마에다', '스즈키', '오가와', '후지이', '천보원', '린즈하오', '장쥔제', '맥도널드', '블랙번', '오코너'];
   proto._aqPool = function (r) {
     const S = this.S, used = new Set(Object.values(S.players).map(p => p.ko)); let n = 0;
     for (const nm of AQ_NAMES) { if (n >= 9) break; if (used.has(nm)) continue;
@@ -4339,7 +4356,7 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
     const p = this.makeRookie(r, type), tg = clamp(aq ? 44 + gauss(r, 0, 5) : (type === 'P' ? 51 : 57) + gauss(r, 0, 8), 30, 80);
     p.age = aq ? 22 + Math.floor(r.random() * 8) : 25 + Math.floor(r.random() * 10); p.peak = undefined; delete p.peak; delete p.scout; p.pot = 0; p.rookie = undefined; p.foreign = true; p.aq = !!aq; p.draft = undefined; p.virtual = true;
     for (let k = 0; k < 8; k++) { const g = (tg - this.ovr(p)) / 14; if (Math.abs(g) < 0.06) break; this._gain(p, g, r, 0); }
-    const nm = opts.name || (FSUR[Math.floor(r.random() * FSUR.length)] + FGIV[Math.floor(r.random() * FGIV.length)]); p.name = p.ko = nm; p.stamina = Math.max(p.stamina || 0, 45);
+    const nm = opts.name || this._fnamePick(r.random(), r.random(), aq); p.name = p.ko = nm; p.stamina = Math.max(p.stamina || 0, 45);
     p.fa = { svc: 0, used: 0, last: null, regDays: 0, rem: 0 }; p.contract = { salary: aq ? 2.8 : 10, years: 1 }; p.salHist = [p.contract.salary];
     return p;
   };
@@ -4523,6 +4540,7 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
     if (p.foreign) {
       if (!this.foreignOK(t, p)) return p.aq ? '아시아쿼터는 구단당 1명입니다.' : '일반 외국인은 3명까지이며 같은 포지션 3명은 안 됩니다.';
       if (this.fSwapBlock && this.fSwapBlock()) return this.fSwapBlock();
+      if (this.fbOn && this.fbOn()) return this.fbUserOffer(p, offer);   /* V327 외국인 입찰: 시장 기간에는 제시만 등록하고 결정일(첫 제시 +5일)·마감 때 선수가 고른다 */
       let ask;
       if (offer && typeof offer === 'object') { const ev = this._negEval(p, Object.assign({ years: 1, bonus: 0 }, offer), 'foreign'); if (!ev.ok) return ev.msg; ask = ev.sal; }   // 협상 테이블: 호감도로 낮춘 요구액 이상·상한 이하
       else ask = Math.min(this.askSalary(p), this.foreignCap(p, t));
@@ -4602,8 +4620,8 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
      - 내 제시 점수가 최고 입찰 이상이면 즉시 계약, 아니면 5일간 보류(매일 재평가). AI 입찰은 1일 이상 경과하면 확률적으로 수락된다. */
   proto.faDateStr = function (day) { const d = new Date(Date.UTC(2001, 0, 1 + day)); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`; };
   proto.openFAMarket = function () { const S = this.S; S.faMkt = { day: 0, bids: {}, pend: {}, closed: false };
-    /* V326: 오프시즌 시장이 열리면 AI 구단이 외국인 빈자리를 먼저 채운다(무작위 순서, 심층 후보 deep 제외). 위임 단장이 시장 최상위 외국인을 매년 먼저 가져가던 격차 해소(⚠ 게임 설정) */
-    if (this.aiForeignOn() && S.phase === 'offseason') { const r = rngFor(S.seed, S.year, 7540); for (const t of TEAMS.filter(t => t !== S.userTeam).sort(() => r.random() - 0.5)) this._fillForeign(t, r); } };
+    /* V326: 오프시즌 시장이 열리면 AI 구단이 외국인 빈자리를 먼저 채운다 — V327부터는 외국인 입찰(fbid.js)이 대신하고, 입찰을 끈 경우(S.fbOff)에만 동작(무작위 순서, 심층 후보 deep 제외). 위임 단장이 시장 최상위 외국인을 매년 먼저 가져가던 격차 해소(⚠ 게임 설정) */
+    if (this.aiForeignOn() && S.phase === 'offseason' && S.fbOff) { const r = rngFor(S.seed, S.year, 7540); for (const t of TEAMS.filter(t => t !== S.userTeam).sort(() => r.random() - 0.5)) this._fillForeign(t, r); } };
   proto.tradeDeadlineDay = function () { return LIM_DEADLINE; };
   proto.faDaysLeft = function () { const m = this.S.faMkt; return m ? FA_END - m.day : 0; };
   proto._offerScore = function (p, t, y, sal, bon) {
@@ -4695,7 +4713,7 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
   /* FA 시장 n일 진행(1월 1일 기준). 반환: 진행한 일수 */
   proto.faAdvance = function (n) {
     const m = this.S.faMkt; if (!m || m.closed) return 0; let k = 0;
-    while (k < n && m.day < FA_END) { this._postBids(m.day); this._resolveBids(m.day, false); if (this._campEvents) this._campEvents(m.day); m.day++; k++; }
+    while (k < n && m.day < FA_END) { this._postBids(m.day); this._resolveBids(m.day, false); if (this._fbDay) this._fbDay(m.day); if (this._campEvents) this._campEvents(m.day); m.day++; k++; }
     this.invalidate(); return k;
   };
   /* FA 마감(개막 전): 입찰 중인 계약을 확정하고 AI가 남은 FA·로스터를 정리한다 */
@@ -4714,7 +4732,7 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
   };
   proto.closeFA = function () {
     const S = this.S, m = S.faMkt;
-    if (m && !m.closed) { this._resolveBids(m.day, true); this.finishFA(); for (const t of TEAMS) if (t !== S.userTeam && S.phase !== 'offseason' && this.players(t).filter(p => p.active).length !== ACTIVE_MAX) this.ensureActive(t); m.closed = true; for (const id in m.pend) delete m.pend[id]; this.invalidate(); }
+    if (m && !m.closed) { this._resolveBids(m.day, true); if (this.fbOn && this.fbOn()) { this._fbAI(m.day); this._fbResolveAll(); } this.finishFA(); for (const t of TEAMS) if (t !== S.userTeam && S.phase !== 'offseason' && this.players(t).filter(p => p.active).length !== ACTIVE_MAX) this.ensureActive(t); m.closed = true; for (const id in m.pend) delete m.pend[id]; this.invalidate(); }
     else if (!m) this.finishFA();
     if (S.phase !== 'offseason') S.faMkt = null;
     if (S.phase !== 'offseason' && S.calib && !S.calib.baseFix) { S.calib.base = this.talentLevel(); S.calib.baseSd = this.talentSpread(); S.calib.baseFix = S.year; }   // 시작 FA 종료 = AI 구단이 빈 외국인 자리를 채운 뒤: 리그 기준선을 이때 다시 잡는다(생성 시 기준선엔 미계약 외국인 자리가 비어 있어 첫 시즌 정규화가 전원을 과하게 깎았음)
@@ -8964,6 +8982,7 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
     if (kind === 'fa' || kind === 'foreign') { if (p.team !== 'FA') return '이미 계약된 선수입니다.'; if (!!p.foreign !== (kind === 'foreign')) return '계약 종류가 맞지 않습니다.'; if (S.teams[t].ids.length >= ROSTER_MAX) return `보유 선수 ${ROSTER_MAX}명 제한입니다.`; }
     if (kind === 'fa') { const info = p.faInfo, ext = info && info.grade && info.from !== t; if (ext && this._faCount(t) >= this.faExtLimit()) return `외부 FA는 올해 FA 권리 행사자 수에 따라 ${this.faExtLimit()}명까지만 영입할 수 있습니다(규약 제173조).`; }
     if (kind === 'foreign') {
+      if (this.fbOn && this.fbOn()) return 'FA 시장 기간의 외국인 계약은 입찰제입니다 — 외국인 탭에서 \'제시\'로 조건을 내면 결정일에 선수가 고릅니다. 보유 한도가 찼다면 먼저 선수를 방출한 뒤 제시하세요.';   /* V327: 협상 테이블로 바로 계약(또는 교체 방출 후 계약)하면 입찰 규칙을 건너뛰게 된다 */
       if (this._rsvBlock && this._rsvBlock(p, t)) return `${p.ko}은(는) ${KO[p.faInfo.from]}의 2027 보류선수라 원소속 구단만 계약할 수 있습니다.`;
       if (rep) { const r = S.players[rep]; if (!r || r.team !== t || !r.foreign) return '교체할 외국인 선수를 찾을 수 없습니다.'; }
       if (this.fSwapBlock && this.fSwapBlock()) return this.fSwapBlock();
@@ -10961,12 +10980,10 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
   /* ---------------- 해외 후보군(외국인·아시아쿼터) ----------------
      시즌 시작 때 그해 오프시즌에 FA 시장에 나올 가상 외국인 후보를 미리 공개한다(일반 18명 + 아시아쿼터 10명). 해외 스카우트가 매주 관찰해 오차를 줄이고,
      시즌이 끝나 계약이 정리되면(finishContracts) 외국인 FA 시장에 합류한다(AI 구단도 같은 시장에서 고른다). */
-  const FOR_SUR = ['카르', '로페', '미첼', '스미', '브라', '윌슨', '존슨', '해리', '터너', '로저', '필립', '데이', '콜린', '다니', '레이', '헤이', '모리', '샌더', '프레', '그랜', '페레', '곤잘', '마르', '디아', '알바', '로드'], FOR_GIV = ['스', '슨', '즈', '트', '드', '로', '닐', '크', '또', '츠'];
-  const AQ_SUR = ['이와타', '코마츠', '나카야마', '하시모토', '마에다', '스즈키', '오가와', '후지이', '타나카', '사토', '야마다', '요시다', '미야자와', '기무라', '천', '린', '장', '왕', '맥도널', '켈리', '산토스', '리'], AQ_GIV = ['유토', '켄지', '쇼타', '하루토', '류세이', '소마', '타쿠미', '웨이', '밍', '제이크', '라이언', '루카스'];
   const FPOOL_G = [11, 7], FPOOL_A = [7, 3];   // 일반(투수·타자) · 아시아쿼터(투수·타자)
   proto._foreignName = function (r, aq, taken) {
-    for (let k = 0; k < 80; k++) { const nm = aq ? AQ_SUR[Math.floor(r.random() * AQ_SUR.length)] + ' ' + AQ_GIV[Math.floor(r.random() * AQ_GIV.length)] : FOR_SUR[Math.floor(r.random() * FOR_SUR.length)] + FOR_GIV[Math.floor(r.random() * FOR_GIV.length)]; if (!taken.has(nm)) { taken.add(nm); return nm; } }
-    let nm, k = 2; do { nm = (aq ? '이와타 ' : '카르') + k++; } while (taken.has(nm)); taken.add(nm); return nm;
+    for (let k = 0; k < 80; k++) { const nm = this._fnamePick(r.random(), r.random(), aq); if (!taken.has(nm)) { taken.add(nm); return nm; } }   /* V327 이름 현실화: 목록·표기 규칙은 off_fa.js _fnamePick */
+    const nm = this._fnameFallback(aq, taken); taken.add(nm); return nm;
   };
   /* 후보군 구성(⚠ 규모는 제공받은 추정 자료 기준): 실질 영입 가능 풀 = 일반 투수 36·타자 30, 아시아쿼터 투수 28·타자 22(연 116명).
    * 앞의 28명(core)은 기존과 같은 난수·같은 ID로 만든 후보이고, 나머지(deep)는 별도 난수로 core 뒤에 만든다(core 후보는 기존과 완전히 같다).
@@ -11728,9 +11745,9 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
   proto._gmForeignFill = function () {
     const S = this.S, t = S.userTeam; let n = 0;
     for (const aq of [false, true]) for (let k = 0; k < 4; k++) {
-      const have = this.foreignOf(t).filter(x => !!x.aq === aq).length; if (have >= (aq ? 1 : 3)) break;
-      const pool = this.faList().filter(x => x.foreign && !x.deep && !!x.aq === aq && this.foreignOK(t, x) && (!this.foreignSignable || this.foreignSignable(x, t))).sort((a, b) => vis(this, b) - vis(this, a));
-      let done = false, why = ''; for (const c of pool.slice(0, 6)) { const e = this.signFA(c.id); if (e) why = e; if (!e) { const est = this.fEst ? this.fEst(c) : null; this._gmLog('foreign', `${aq ? '아시아쿼터' : '외국인'} ${c.ko} 영입(${est && !est.exact ? `추정 OVR ${Math.round(est.o)}±${est.sd}` : `OVR ${this.ovr(c)}`})`); n++; done = true; break; } }
+      const have = this.foreignOf(t).filter(x => !!x.aq === aq).length + (this.fbPend ? this.fbPend(t, aq) : 0); if (have >= (aq ? 1 : 3)) break;
+      const pool = this.faList().filter(x => x.foreign && !x.deep && !!x.aq === aq && this.foreignOK(t, x) && !(this.fbMine && this.fbMine(x.id)) && (!this.foreignSignable || this.foreignSignable(x, t))).sort((a, b) => vis(this, b) - vis(this, a));
+      let done = false, why = ''; for (const c of pool.slice(0, 6)) { const e = this.signFA(c.id); if (e) why = e; if (!e) { const est = this.fEst ? this.fEst(c) : null; this._gmLog('foreign', `${aq ? '아시아쿼터' : '외국인'} ${c.ko} ${c.team === t ? '영입' : '제시'}(${est && !est.exact ? `추정 OVR ${Math.round(est.o)}±${est.sd}` : `OVR ${this.ovr(c)}`})`); n++; done = true; break; } }
       if (!done) { this._gmLog('foreign', `${aq ? '아시아쿼터' : '외국인'} 빈자리 채우지 못함(${why || (pool.length ? '조건에 맞는 후보·예산 부족' : '시장에 후보 없음')})`); break; }
     }
     return n;
@@ -12866,6 +12883,124 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
     const S = this.S, P = this.investProjects(); return Object.keys(S.teams).map(t => { const I = this._invT(t, false), lv = I ? Object.keys(I.eff).reduce((a, k) => a + I.eff[k], 0) : 0, paid = I ? Object.values(I.paid || {}).reduce((a, b) => a + b, 0) : 0, st = S.stad && S.stad[t];
       return { t, lv, paid: r1(paid), seats: st ? st.add : 0, building: (I ? Object.keys(I.queue || {}).length : 0) + (st && st.proj ? 1 : 0), top: I ? Object.keys(I.eff).filter(k => I.eff[k] >= 3).map(k => P[k].n + ' ' + I.eff[k]) : [], cap: this.finReady() ? this.finCap(t) : 0, me: t === S.userTeam }; }).sort((a, b) => b.paid - a.paid || b.lv - a.lv);
   };
+});
+
+/* 외국인 입찰(V327, ⚠ 수치는 모두 게임 설정): 신규 외국인은 대부분 상한(일반 100만 달러 = 14억)을 요구해 금액 경쟁이 성립하지 않는다.
+ *  그래서 FA 시장이 열려 있는 동안 외국인 계약은 즉시 확정이 아니라 '제시'다. 첫 제시 뒤 5일째에 선수가 받은 제시 중 하나 또는 해외 리그를 고른다.
+ *  선수 점수 = 제시 총액(상한 이하) × 보장 비중 계수(0.85 + 0.3 × 보장/총액) × 역할(빈 자리) × 구단 매력(직전 순위·시장 규모) × 스카우트 관계 × 원소속.
+ *  해외 리그 점수 = 요구액 × (0.95 + 0.006 × (OVR − 60) + 0.004 × 시장 경과일), 0.85~1.15.
+ *  선택 확률 = 점수^10 / 합. 옵션은 결산 때 성적(WAR 3 이상 전액, 0이면 0)에 따라 지급되고, 못 받은 옵션은 보수에서 빠진다.
+ *  AI 구단도 같은 규칙으로 빈자리마다 한 명에게 제시한다(V326 기준선·추정치 그대로). 시장 마감 때 남은 제시는 바로 결정하고, 그래도 빈 AI 자리는 예전처럼 채운다.
+ *  S.fbOff = true 이면 예전(즉시 계약) 방식. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) factory(require('./league.js'));
+  else factory(root.KBOLeague);
+})(typeof self !== 'undefined' ? self : this, function (LG) {
+  'use strict';
+  const { proto, TEAMS, clamp, rngFor, KO0, news, ROSTER_MAX, ACTIVE_MAX } = LG.OFFC;
+  const FB = { wait: 5, K: 10, g0: 0.85, g1: 0.3, sp: [1.06, 0.94], rp: [1.04, 0.97], bat: [1.06, 0.94], rank: 0.06, mkt: 0.03, relObs: 0.015, relMax: 0.06, relAI: 0.03, own: 1.03, ovs0: 0.95, ovsO: 0.006, ovsD: 0.004, ovsLo: 0.85, ovsHi: 1.15, optWar: 3, gAI: [0.7, 0.2], gUser: 0.8 };
+  const idn = id => parseInt(String(id).replace(/\D/g, '')) || 0, r1 = x => Math.round(x * 10) / 10;
+  proto.fbTerms = function () { return Object.assign({}, FB); };
+  proto.fbOn = function () { const S = this.S, m = S.faMkt; return !S.fbOff && !!m && !m.closed; };
+  const fo = m => m.fo || (m.fo = {});
+  proto.fbOffers = function (id) { const m = this.S.faMkt; return (m && m.fo && m.fo[id]) || null; };
+  proto.fbMine = function (id) { const e = this.fbOffers(id); return e ? e.offers.find(o => o.t === this.S.userTeam) || null : null; };
+  proto.fbPend = function (t, aq) { const m = this.S.faMkt; if (!m || !m.fo) return 0; let n = 0; for (const id in m.fo) { const p = this.S.players[id]; if (p && !!p.aq === !!aq && m.fo[id].offers.some(o => o.t === t)) n++; } return n; };
+  /* 선수 입장의 구성 요소 */
+  proto._fbRole = function (t, p) {
+    const o = this.ovr(p), mine = this.players(t).filter(q => q.id !== p.id);
+    if (p.type === 'P') { const sp = p.role === 'SP', better = mine.filter(q => q.type === 'P' && (q.role === 'SP') === sp && this.ovr(q) > o).length; return sp ? (better < 4 ? FB.sp[0] : FB.sp[1]) : (better < 3 ? FB.rp[0] : FB.rp[1]); }
+    return mine.some(q => q.type === 'B' && q.pos === p.pos && this.ovr(q) >= o) ? FB.bat[1] : FB.bat[0];
+  };
+  proto._fbAppeal = function (t) {
+    const S = this.S, done = S.results && S.results.length && S.phase === 'offseason', st = done ? this.standings() : null, rk = st ? (st.find(x => x.team === t) || { rank: 5.5 }).rank : 5.5;
+    const F = S.fin && S.fin.teams, avg = F ? TEAMS.reduce((a, x) => a + ((F[x] && F[x].rev0) || 0), 0) / TEAMS.length : 0, rv = F && F[t] && avg > 0 ? F[t].rev0 / avg : 1;
+    return 1 + FB.rank * (5.5 - rk) / 4.5 + FB.mkt * clamp((rv - 1) / 0.3, -1, 1);
+  };
+  proto._fbRel = function (t, p) {
+    if (!(this.hiddenForeign && this.hiddenForeign(p))) return 1;
+    if (t !== this.S.userTeam) return 1 + FB.relAI;
+    const by = (p.fsc && p.fsc.by) || {}, n = Object.values(by).reduce((a, b) => a + (b.n || 0), 0); return 1 + Math.min(FB.relMax, FB.relObs * n);
+  };
+  proto.fbParts = function (p, t, sal, opt) {
+    const tot = sal + opt, g = FB.g0 + FB.g1 * (tot > 0 ? sal / tot : 0), role = this._fbRole(t, p), app = this._fbAppeal(t), rel = this._fbRel(t, p), own = p.faInfo && p.faInfo.from === t ? FB.own : 1;
+    return { tot, g, role, app, rel, own, score: tot * g * role * app * rel * own };
+  };
+  proto._fbOvs = function (p) { const m = this.S.faMkt, d = m ? m.day : 0; return this.askSalary(p) * clamp(FB.ovs0 + FB.ovsO * (this.ovr(p) - 60) + FB.ovsD * d, FB.ovsLo, FB.ovsHi); };
+  /* 제시 유효성: 보유 자리·상한·로스터·보류권 */
+  proto._fbValid = function (p, t, tot) { return !!this.S.teams[t] && this.S.teams[t].ids.length < ROSTER_MAX && this.foreignOK(t, p) && tot <= this.foreignCap(p, t) + 1e-9 && !this._noReturn(p, t) && !this._rsvBlock(p, t); };
+  proto.fbMin = function (p, t) { return r1(Math.min(this.askSalary(p), this.foreignCap(p, t))); };
+  /* 선택 확률: hypo = { t, sal, opt } 이면 그 구단의 제시를 바꿔 넣고 계산 */
+  proto.fbOdds = function (p, hypo) {
+    const e = this.fbOffers(p.id), offers = (e ? e.offers.slice() : []).filter(o => !hypo || o.t !== hypo.t); if (hypo) offers.push(hypo);
+    const list = offers.filter(o => this._fbValid(p, o.t, o.sal + o.opt)).map(o => ({ t: o.t, s: this.fbParts(p, o.t, o.sal, o.opt).score })), ovs = this._fbOvs(p);
+    if (!list.length) return [];
+    const mx = Math.max(ovs, ...list.map(x => x.s)), w = x => Math.pow(x / mx, FB.K), tot = list.reduce((a, x) => a + w(x.s), 0) + w(ovs);
+    return list.map(x => ({ t: x.t, pct: w(x.s) / tot * 100 })).concat([{ t: 'OVS', pct: w(ovs) / tot * 100 }]).sort((a, b) => b.pct - a.pct);
+  };
+  proto._fbPut = function (t, p, sal, opt) {
+    const m = this.S.faMkt, F = fo(m), e = F[p.id] || (F[p.id] = { dl: m.day + FB.wait, offers: [] });
+    e.offers = e.offers.filter(o => o.t !== t); e.offers.push({ t, sal: r1(sal), opt: r1(opt), d: m.day }); return e;
+  };
+  /* 감독 제시: offer = { sal, opt } 또는 { salary } 또는 없음(요구액·보장 80%) */
+  proto.fbUserOffer = function (p, offer) {
+    const S = this.S, t = S.userTeam, cap = this.foreignCap(p, t), min = this.fbMin(p, t), cur = this.fbMine(p.id);
+    let sal, opt; if (offer && typeof offer === 'object' && offer.opt !== undefined) { sal = +offer.sal; opt = +offer.opt; } else { const tot = offer && typeof offer === 'object' && offer.salary ? +offer.salary : min; sal = r1(tot * FB.gUser); opt = r1(tot - sal); }
+    if (!(sal >= 0 && opt >= 0)) return '제시 금액을 확인하세요.'; const tot = r1(sal + opt);
+    if (tot > cap + 1e-9) return `총액(보장+옵션) ${tot.toFixed(1)}억이 상한 ${cap.toFixed(1)}억을 넘습니다.`;
+    if (tot + 1e-9 < min) return `${p.ko}의 요구액은 ${min.toFixed(1)}억입니다.`;
+    if (!cur && this.foreignOf(t).filter(x => !!x.aq === !!p.aq).length + this.fbPend(t, p.aq) >= (p.aq ? 1 : 3)) return p.aq ? '아시아쿼터 자리(1명)에 이미 계약했거나 제시 중인 선수가 있습니다.' : '일반 외국인 3자리가 계약·제시 중인 선수로 모두 찼습니다. 제시를 철회하거나 교체 계약을 이용하세요.';
+    const e = this._fbPut(t, p, sal, opt); news(this, `${p.aq ? '아시아쿼터' : '외국인'} ${p.ko}에게 제시 — 총 ${tot.toFixed(1)}억(보장 ${sal.toFixed(1)} + 옵션 ${opt.toFixed(1)}), ${Math.max(0, e.dl - S.faMkt.day)}일 뒤 결정`); return null;
+  };
+  proto.fbWithdraw = function (id) { const m = this.S.faMkt, e = m && m.fo && m.fo[id]; if (!e) return false; const n = e.offers.length; e.offers = e.offers.filter(o => o.t !== this.S.userTeam); if (!e.offers.length) delete m.fo[id]; return e.offers.length !== n || !m.fo[id]; };
+  /* 결정 */
+  proto._fbSign = function (t, p, o) {
+    const S = this.S, tot = r1(o.sal + o.opt), user = t === S.userTeam; this._doSign(t, p, 1, tot); p.contract.opt = o.opt; p.contract.gsal = o.sal; p.contract.optY = S.year + (S.phase === 'offseason' ? 1 : 0);
+    if (user) { this._foreignJoin(p); if (this._foreignIn) this._foreignIn(p); news(this, `${p.aq ? '아시아쿼터' : '외국인'} ${p.ko} 계약 — 우리 제시를 택했습니다(총 ${tot.toFixed(1)}억 = 보장 ${o.sal.toFixed(1)} + 옵션 ${o.opt.toFixed(1)}, 1년)`); }
+    else {
+      if (S.phase !== 'offseason') { p.reg1 = true; const rp = this.startPool(t); this.autoActive(t, rp.length >= ACTIVE_MAX ? rp : null); this.assignUsage(t); if (S.year === 2027) p.assumed = true; }
+      const tx = `${p.aq ? '아시아쿼터' : '외국인'} ${p.ko} → ${KO0[t] || t} (총 ${tot.toFixed(1)}억, 1년)`; if (this._faFeedAdd) this._faFeedAdd('sign', tx, p.id); news(this, tx);
+    }
+  };
+  proto._fbDecide = function (id) {
+    const S = this.S, m = S.faMkt, e = m.fo[id], p = S.players[id]; if (!p || p.team !== 'FA' || !e) { delete m.fo[id]; return null; }
+    const odds = this.fbOdds(p); delete m.fo[id]; const mineHad = e.offers.some(o => o.t === S.userTeam); if (!odds.length) { if (mineHad) news(this, `${p.ko}에 대한 제시는 조건이 맞지 않아 무효가 됐습니다(보유 자리·상한 확인).`); return null; }
+    const r = rngFor(S.seed, S.year, idn(p.id), 7560 + m.day).random() * 100; let acc = 0, pick = odds[odds.length - 1]; for (const x of odds) { acc += x.pct; if (r < acc) { pick = x; break; } }
+    const out = { id, to: pick.t, n: e.offers.length, odds };
+    if (pick.t === 'OVS') { S.fa = (S.fa || []).filter(x => x !== id); p.ovs = { y: S.year, d: m.day }; const tx = `${p.aq ? '아시아쿼터' : '외국인'} ${p.ko}이(가) 해외 리그 구단과 계약했습니다(KBO ${e.offers.length}개 구단 제시)`; if (this._faFeedAdd) this._faFeedAdd('sign', tx, p.id); news(this, tx); }
+    else this._fbSign(pick.t, p, e.offers.find(o => o.t === pick.t));
+    if (mineHad && pick.t !== S.userTeam) news(this, `${p.ko}은(는) ${pick.t === 'OVS' ? '해외 리그' : KO0[pick.t] || pick.t}을(를) 택했습니다 — 우리 제시는 밀렸습니다.`);
+    (S.fbLog = S.fbLog || []).unshift({ y: S.year, d: m.day, id, ko: p.ko, to: pick.t, n: e.offers.length, mine: mineHad }); if (S.fbLog.length > 60) S.fbLog.length = 60;
+    return out;
+  };
+  /* AI 제시: 빈자리마다 한 명(V326 후보 순서) */
+  proto._fbAI = function (d) {
+    const S = this.S, m = S.faMkt, r = rngFor(S.seed, S.year, 7550 + d), F = fo(m);
+    for (const t of TEAMS.filter(x => x !== S.userTeam).sort(() => r.random() - 0.5)) for (const aq of [false, true]) {
+      let vac = (aq ? 1 : 3) - this.foreignOf(t).filter(x => !!x.aq === aq).length - this.fbPend(t, aq);
+      for (let k = 0; vac > 0 && k < 4; k++) {
+        const bar = this.aiForeignBar(t, aq), own = x => !!(x.faInfo && x.faInfo.from === t), sc = x => { const e = this.aiFEst(x, t); return e + (own(x) && e >= bar ? 1000 : 0); };
+        const c = this.faList().filter(x => x.foreign && !x.deep && !!x.aq === aq && !(F[x.id] && F[x.id].offers.some(o => o.t === t)) && !this._noReturn(x, t) && this.foreignOK(t, x) && this.foreignSignable(x, t) && !this._rsvBlock(x, t)).sort((a, b) => sc(b) - sc(a))[0];
+        if (!c || this.foreignCap(c, t) < (aq ? 1 : 2)) break;
+        const tot = Math.min(this.foreignCap(c, t), Math.max(this.askSalary(c), aq ? 2 : 6)), gs = FB.gAI[0] + FB.gAI[1] * r.random(), sal = r1(tot * gs);
+        this._fbPut(t, c, sal, r1(tot - sal)); vac--;
+      }
+    }
+  };
+  proto._fbDay = function (d) {
+    if (!this.fbOn()) return; const m = this.S.faMkt; this._fbAI(d);
+    let lost = false; for (const id of Object.keys(m.fo || {})) if (m.fo[id] && m.fo[id].dl <= d) { const o = this._fbDecide(id); if (o && o.odds.some(x => x.t === this.S.userTeam) && o.to !== this.S.userTeam) lost = true; }
+    if (lost && this.gmOn && this.gmOn('foreign') && this._gmForeignFill) try { this._gmForeignFill(); } catch (e) { /* 진행 우선 */ }   /* 위임 단장은 제시가 밀리면 바로 다음 후보에게 제시 */
+  };
+  proto._fbResolveAll = function () { const S = this.S, m = S.faMkt; if (!m || !m.fo || S.fbOff) return; for (const id of Object.keys(m.fo)) this._fbDecide(id); };
+  /* 옵션 지급: 결산 시점(정규시즌 이후)은 실제 WAR, 시즌 중 예상은 절반 지급으로 본다 */
+  proto.fOptUnpaid = function (t) {
+    const S = this.S; let u = 0;
+    for (const p of this.foreignOf(t)) { const c = p.contract, o = c && c.opt; if (!(o > 0)) continue; const fin = c.optY === S.year && S.phase !== 'regular' && S.phase !== 'preseason', f = fin ? clamp(this.war(p) / FB.optWar, 0, 1) : 0.5; u += o * (1 - f); }
+    return Math.round(u * 10) / 10;
+  };
+  /* 재정 예상 손익: 연봉(contract.salary)은 보장+옵션 총액이므로 못 받을 옵션만큼 보수에서 뺀다 */
+  { const o = proto.finPreview; if (o) proto.finPreview = function (t) { const v = o.apply(this, arguments); const u = this.fOptUnpaid ? this.fOptUnpaid(t) : 0; if (u > 0) { v.pay -= u; v.op += u; v.optRef = u; } return v; }; }
 });
 
 /* 팬층 성장(장기 L2): 관중 수와 별개로 구단마다 '골수 팬·일반 팬·신규 팬' 규모가 해마다 쌓이고 빠진다. 2026년 = 100(지수).
@@ -14443,12 +14578,15 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
   { const o = proto.executeTrade; proto.executeTrade = function (ai, give) { let b = {}; try { b = topIds(this); } catch (e) { b = {}; } const r = o.apply(this, arguments); try { this._hierExit(b, give || [], '트레이드'); } catch (e) { /* 진행 우선 */ } return r; }; }
   /* 라커룸 분위기에 위계 항목을 더한다(원래 계산 결과는 그대로 두고 새 객체로) */
   { const o = proto.chemistry; proto.chemistry = function () {
-    const base = o.apply(this, arguments), S = this.S; if (this._chemH && this._chemH.base === base && this._chemH.day === S.day) return this._chemH.v;
+    const base = o.apply(this, arguments), S = this.S;
+    /* 캐시 키에 위계 입력(대우·컨디션·불만·깨진 약속·1군·주장·로스터) 서명을 넣는다: 같은 날 면담·이벤트로 대우가 바뀌어도 예전 값이 남던 문제(저장 후 다시 계산한 값과 달랐음, V327 발견) */
+    const sig = (() => { let a = (S.captain || '') + '|' + S.phase + '|'; for (const p of this.players(S.userTeam)) a += p.id + ':' + (p.loyAdj || 0) + ':' + (p.mood && S.day < p.mood.until ? p.mood.v : 0) + ':' + (p.unrest ? p.unrest.stage : '') + ':' + (p.brokenP || 0) + ':' + (p.active ? 1 : 0) + ':' + (p.inj && p.inj.days > 0 ? 1 : 0) + ';'; return a; })();
+    if (this._chemH && this._chemH.base === base && this._chemH.day === S.day && this._chemH.sig === sig) return this._chemH.v;
     const items = base.items.slice(); let v = base.v; const add = (l, x) => { x = Math.round(x * 10) / 10; if (Math.abs(x) >= 0.5) { items.push([l, x]); v += x; } };
     try { const h = this.hierarchy(); if (h && h.lead !== null) add(`팀 리더 지지도 ${h.lead}`, clamp((h.lead - 50) / K.chemDiv, -K.chemMax, K.chemMax));
       const ex = (S.hierExit || []).filter(x => x.y === S.year && x.until > S.day); S.hierExit = ex; for (const x of ex) add(`팀 리더 이탈(${x.who})`, x.v); } catch (e) { /* 진행 우선 */ }
     const out = { v: clamp(Math.round(v), 0, 100), items }; out.tag = out.v >= 62 ? '최고' : out.v >= 55 ? '좋음' : out.v >= 45 ? '보통' : out.v > 35 ? '가라앉음' : '최악'; out.mood = out.v >= 62 ? 1 : out.v <= 35 ? -1 : 0;
-    this._chemH = { base, day: S.day, v: out }; return out; }; }
+    this._chemH = { base, day: S.day, sig, v: out }; return out; }; }
 });
 
 /* KBO 감독 모드: KBO 2차 드래프트(격년, 몰입 4)
@@ -18095,12 +18233,18 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
     const list = list0.filter(p => showOver || L.foreignSignable(p, t)).sort((a, b) => ui.faSort === 'ovr' ? L.fEst(b).o - L.fEst(a).o : ui.faSort === 'age' ? a.age - b.age : L.fSortKey(b) - L.fSortKey(a));   // 가상 외국인은 추정만으로 정렬(진짜 값 비노출)
     const slot = aq ? `아시아쿼터 보유 ${aqs.length}/1명` : `일반 외국인 보유 ${gen.length}/3명 (투수 ${gen.filter(x => x.type === 'P').length} · 타자 ${gen.filter(x => x.type === 'B').length})`;
     const rule = aq ? '아시아쿼터는 구단당 1명, 신규 연봉 상한 2.8억(20만 달러), 재계약 시 직전 연봉 +1.4억까지, 1년 계약입니다.' : '일반 외국인은 구단당 3명(같은 포지션 3명 불가), 신규 계약 1명 14억(100만 달러) 상한, 원소속 재계약은 개인 상한 없이 합산 상한 안에서, 1년 계약입니다.';
+    const fb = L.fbOn && L.fbOn(), fbFull = x => !L.fbMine(x.id) && mine.filter(y => !!y.aq === !!x.aq).length + L.fbPend(t, x.aq) >= (x.aq ? 1 : 3);   /* V327 외국인 입찰: 시장 기간에는 즉시 계약 대신 '제시' — 결정일에 선수가 고른다 */
+    const fbCols = p => { const e = L.fbOffers(p.id), my = L.fbMine(p.id), riv = e ? e.offers.filter(o => o.t !== t) : [], best = riv.slice().sort((a, b) => (b.sal + b.opt) - (a.sal + a.opt))[0], dl = e ? Math.max(0, e.dl - L.S.faMkt.day) : null;
+      return `<td class="n">${riv.length ? `<b>${riv.length}</b>개 구단` : '<span class="muted">-</span>'}</td><td class="n">${best ? `${money(best.sal + best.opt)}<div class="small muted">${KO[best.t] || best.t} · 보장 ${Math.round(best.sal / (best.sal + best.opt) * 100)}%</div>` : '<span class="muted">-</span>'}</td><td class="n">${dl === null ? '<span class="muted small">첫 제시 +5일</span>' : dl === 0 ? '<b class="neg">오늘</b>' : `${dl}일`}</td><td class="n">${my ? `<b>${money(my.sal + my.opt)}</b><div class="small muted">보장 ${f1(my.sal)} + 옵션 ${f1(my.opt)}</div>` : '<span class="muted">-</span>'}</td>`; };
+    const fbBtn = p => { const my = L.fbMine(p.id); return L._rsvBlock(p, t) ? `<span class="muted small" title="원소속 구단의 2027 보류선수 — 원소속 구단만 계약할 수 있습니다">보류권(${KO[p.faInfo.from] || ''})</span>` : L._noReturn(p, t) ? '<span class="muted small" title="올해 우리가 보류 명단에서 제외한 선수">재영입 불가</span>' : fbFull(p) ? `<span class="muted small" title="계약·제시 중인 선수로 보유 한도가 찼습니다">자리 없음</span>` : `<button class="sm ${my ? '' : 'primary'}" data-act="fbOpen" data-a="${p.id}">${my ? '제시 수정' : '제시'}</button>`; };
+    const myOffers = fb ? L.faList().filter(x => x.foreign && !!x.aq === aq && L.fbMine(x.id)) : [];
     const rows = list.map(p => { const ask = L.askSalary(p), over = !L.foreignSignable(p, t), ok = L.foreignOK(t, p), from = p.faInfo && p.faInfo.from;
-      return `<tr${over ? ' class="dim"' : ''}><td class="l"><b>${esc(p.ko)}</b>${from === t ? ' <span class="chip in">원소속</span>' : ''}${L.faStar(p, t) ? ' <span class="chip warn" title="충성도가 높은 우리 출신 스타 — 이사회 특별 승인 대상">프랜차이즈 스타</span>' : ''}</td><td class="l">${pos(p)}</td><td class="n">${p.age}</td><td>${foreignOvr(p)}</td><td class="l small">${from ? KO[from] || '' : '-'}${p.faInfo && p.faInfo.prev ? ` · 직전 ${f1(p.faInfo.prev)}억` : ''}</td><td class="l">${foreignSub(p)}</td><td class="n">${money(ask)}<div class="small muted">상한 ${money(L.foreignCap(p, t))}${over ? ' · <b class="neg">상한 초과</b>' : ''}</div></td><td>${over ? '<span class="muted small" title="요구 연봉이 상한을 넘어 영입할 수 없습니다">영입 불가</span>' : ok ? `<button class="sm primary" data-act="negOpen" data-a="${p.id}|foreign" title="${room >= ask ? '에이전트와 협상합니다' : '팀 예산(FA 여유자금)을 넘는 연봉입니다 — 계약은 가능하지만 시즌 손익에 그대로 반영됩니다'}">협상</button>${room >= ask ? '' : '<div class="small" style="color:var(--warn)">예산 초과</div>'}` :   /* 외국인 계약을 막는 것은 규정(보유 한도·연봉 상한·합산 상한)뿐 — 엔진(signFA)도 예산으로 막지 않는다. 예전에는 버튼만 예산으로 비활성화돼 시작 시 빈 외국인 자리를 채울 수 없었다(2026-12-15) */ `<button class="sm" data-act="foreignSlot" data-a="${p.id}" title="보유 한도가 가득 차 기존 선수와 교체해야 합니다">교체 계약</button>`}</td></tr>`; }).join('');
+      return `<tr${over ? ' class="dim"' : ''}><td class="l"><b>${esc(p.ko)}</b>${from === t ? ' <span class="chip in">원소속</span>' : ''}${L.faStar(p, t) ? ' <span class="chip warn" title="충성도가 높은 우리 출신 스타 — 이사회 특별 승인 대상">프랜차이즈 스타</span>' : ''}</td><td class="l">${pos(p)}</td><td class="n">${p.age}</td><td>${foreignOvr(p)}</td><td class="l small">${from ? KO[from] || '' : '-'}${p.faInfo && p.faInfo.prev ? ` · 직전 ${f1(p.faInfo.prev)}억` : ''}</td><td class="l">${foreignSub(p)}</td><td class="n">${money(ask)}<div class="small muted">상한 ${money(L.foreignCap(p, t))}${over ? ' · <b class="neg">상한 초과</b>' : ''}</div></td>${fb ? fbCols(p) : ''}<td>${over ? '<span class="muted small" title="요구 연봉이 상한을 넘어 영입할 수 없습니다">영입 불가</span>' : fb ? (ok ? fbBtn(p) : '<span class="muted small" title="시장 기간에는 보유 선수를 먼저 방출한 뒤 제시합니다">자리 없음(방출 후 제시)</span>') : ok ? `<button class="sm primary" data-act="negOpen" data-a="${p.id}|foreign" title="${room >= ask ? '에이전트와 협상합니다' : '팀 예산(FA 여유자금)을 넘는 연봉입니다 — 계약은 가능하지만 시즌 손익에 그대로 반영됩니다'}">협상</button>${room >= ask ? '' : '<div class="small" style="color:var(--warn)">예산 초과</div>'}` :   /* 외국인 계약을 막는 것은 규정(보유 한도·연봉 상한·합산 상한)뿐 — 엔진(signFA)도 예산으로 막지 않는다. 예전에는 버튼만 예산으로 비활성화돼 시작 시 빈 외국인 자리를 채울 수 없었다(2026-12-15) */ `<button class="sm" data-act="foreignSlot" data-a="${p.id}" title="보유 한도가 가득 차 기존 선수와 교체해야 합니다">교체 계약</button>`}</td></tr>`; }).join('');
     return `${aq ? '' : subCard()}<div class="card"><div class="row"><h2>${aq ? '아시아쿼터 선수' : '외국인 선수'} 시장</h2><span class="muted small">${slot} · FA 여유자금 ${room.toFixed(1)}억 · 현재 보유: ${mine.map(x => esc(x.ko) + (x.aq ? '(AQ)' : '')).join(', ') || '없음'}</span><span class="sp"></span><select data-sel="fasort"><option value="war" ${ui.faSort === 'war' ? 'selected' : ''}>가치순</option><option value="ovr" ${ui.faSort === 'ovr' ? 'selected' : ''}>능력치순</option><option value="age" ${ui.faSort === 'age' ? 'selected' : ''}>나이순</option></select></div>
-      <div class="small muted" style="margin:6px 0">${rule} FA 등급·보상·계약금·경쟁 입찰이 없습니다. AI 구단은 오프시즌 시장이 열리면 바로(개막 전 FA는 마감 때) 리그 외국인 평균에 못 미치는 선수를 바꾸고 빈 자리를 채웁니다.${aq ? '' : ` ${(() => { const c = L.foreignCapInfo(t); return `일반 외국인 3명 연봉 합산 상한 <b>${c.total.toFixed(1)}억</b>(${c.season} 시즌: 400만 달러 ${c.base.toFixed(1)}억${c.bonus > 0 ? ` + 장수 외국인 증액 ${c.bonus.toFixed(1)}억 — ${c.list.filter(x => x.ten > 1).map(x => `${esc(x.name)} ${x.ten}년째 +${x.ten - 1}0만$`).join(', ')}` : ''}), 사용 ${c.pay.toFixed(1)}억 · 남은 여유 <b>${c.room.toFixed(1)}억</b>.`; })()} 시즌 중 교체 영입은 연 ${L.fSwapInfo().max}회까지입니다(사용 ${L.fSwapInfo().n}회).`}</div>
+      <div class="small muted" style="margin:6px 0">${rule} FA 등급·보상·계약금은 없습니다. ${fb ? '<b>시장 기간에는 입찰제</b>입니다: 대부분 상한을 요구하므로 금액만으로는 갈리지 않고, 첫 제시 뒤 5일째에 선수가 <b>총액·보장 비중·역할(빈 자리)·구단 매력(직전 순위·시장 규모)·스카우트 관계</b>를 보고 한 구단 또는 해외 리그를 고릅니다. 옵션은 성적(WAR 3 이상 전액)에 따라 지급되고 못 받은 몫은 보수에서 빠집니다. 시장 마감 때 남은 제시는 바로 결정됩니다.' : 'AI 구단은 오프시즌 시장이 열리면 바로(개막 전 FA는 마감 때) 리그 외국인 평균에 못 미치는 선수를 바꾸고 빈 자리를 채웁니다.'}${aq ? '' : ` ${(() => { const c = L.foreignCapInfo(t); return `일반 외국인 3명 연봉 합산 상한 <b>${c.total.toFixed(1)}억</b>(${c.season} 시즌: 400만 달러 ${c.base.toFixed(1)}억${c.bonus > 0 ? ` + 장수 외국인 증액 ${c.bonus.toFixed(1)}억 — ${c.list.filter(x => x.ten > 1).map(x => `${esc(x.name)} ${x.ten}년째 +${x.ten - 1}0만$`).join(', ')}` : ''}), 사용 ${c.pay.toFixed(1)}억 · 남은 여유 <b>${c.room.toFixed(1)}억</b>.`; })()} 시즌 중 교체 영입은 연 ${L.fSwapInfo().max}회까지입니다(사용 ${L.fSwapInfo().n}회).`}</div>
+      ${myOffers.length ? `<div class="small" style="margin:4px 0">내 제시 ${myOffers.length}건: ${myOffers.map(x => { const e = L.fbOffers(x.id), o = L.fbMine(x.id), od = L.fbOdds(x).find(y => y.t === t); return `<b>${esc(x.ko)}</b> ${money(o.sal + o.opt)}(${Math.max(0, e.dl - L.S.faMkt.day)}일 뒤 · 선택 확률 ${od ? Math.round(od.pct) : 0}%)`; }).join(' · ')}</div>` : ''}
       ${overN ? `<div class="small muted" style="margin:4px 0">요구 연봉이 상한을 넘어 영입할 수 없는 선수 ${overN}명을 ${showOver ? '함께 표시 중' : '숨겼습니다'}. <button class="sm" data-act="faOverToggle">${showOver ? '숨기기' : '보기'}</button></div>` : ''}
-      ${list.length ? `<div class="tablewrap"><table><thead><tr><th class="l">선수</th><th class="l">포지션</th><th>나이</th><th>OVR</th><th class="l">직전 구단</th><th class="l">세부 능력</th><th>요구 연봉</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">시장에 나온 선수가 없습니다.</p>'}</div>`;
+      ${list.length ? `<div class="tablewrap"><table><thead><tr><th class="l">선수</th><th class="l">포지션</th><th>나이</th><th>OVR</th><th class="l">직전 구단</th><th class="l">세부 능력</th><th>요구 연봉</th>${fb ? '<th title="우리 말고 제시한 구단 수">관심</th><th>최고 제시</th><th title="첫 제시 후 5일째에 선수가 고릅니다">결정까지</th><th>내 제시</th>' : ''}<th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">시장에 나온 선수가 없습니다.</p>'}</div>`;
   }
   /* ---------------- 라이벌전 · 이 순간 · 경기 되짚기 ---------------- */
   function rivalBlock(opp) {
@@ -18487,6 +18631,24 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
       <div class="row" style="justify-content:center;gap:6px"><span class="chip">${pos(p)}</span><span class="chip">${p.age}세</span>${foreignOvr(p)}${L.hiddenForeign(p) ? '' : moodChip(p) + traitChip(p)}</div>
       <div class="row" style="justify-content:space-between">${negMoodBar(n.mood, n.mood0)}<span class="small muted">${meet ? TOPIC_KO[n.topic] || '면담' : `${open ? `라운드 ${Math.min(n.round + 1, n.max)}/${n.max}` : '종료'}`} ${dots}</span></div>${pr}${fac}</div>
       <div class="neg-chat" aria-live="polite">${chat}</div>${negTabs}<div class="neg-panel">${panel}</div></div></div>`;
+  }
+  /* V327 외국인 제시창: 총액·보장 비중을 정하고, 선수가 보는 요소를 최고 경쟁 제시와 비교, 지금 확률 → 이 제시로 바뀌는 확률 */
+  function fbSheet() {
+    const f = ui.fb; if (!f || !L) return ''; const p = P(f.id); if (!p || p.team !== 'FA' || !(L.fbOn && L.fbOn())) { ui.fb = null; return ''; }
+    const t = U(), cap = L.foreignCap(p, t), min = L.fbMin(p, t), tot = Math.max(min, Math.min(cap, f.tot)), sal = Math.round(tot * f.g * 10) / 10, opt = Math.round((tot - sal) * 10) / 10, my = L.fbMine(p.id), e = L.fbOffers(p.id);
+    const me = L.fbParts(p, t, sal, opt), riv = (e ? e.offers.filter(o => o.t !== t) : []).map(o => Object.assign({ t: o.t, o }, L.fbParts(p, o.t, o.sal, o.opt))).sort((a, b) => b.score - a.score)[0];
+    const now = L.fbOdds(p), hyp = L.fbOdds(p, { t, sal, opt }), nm = x => x === 'OVS' ? '해외 리그' : x === t ? '우리' : KO[x] || x, pctOf = (a, x) => { const r = a.find(y => y.t === x); return r ? Math.round(r.pct) : 0; };
+    const bar = (lab, a, b, fmt) => `<div class="row small" style="gap:6px;margin-top:4px"><span style="width:84px">${lab}</span><span style="flex:1"><span style="display:block;height:8px;border-radius:4px;background:var(--line)"><i style="display:block;height:8px;border-radius:4px;width:${Math.max(4, Math.min(100, (a - 0.85) / 0.3 * 100))}%;background:var(--accent)"></i></span></span><b style="width:44px;text-align:right">${fmt(a)}</b><span class="muted" style="width:44px;text-align:right">${b === null ? '-' : fmt(b)}</span></div>`, x2 = v => '×' + v.toFixed(2);
+    const odds = arr => arr.length ? arr.map(x => `<span class="chip${x.t === t ? ' in' : ''}">${nm(x.t)} ${Math.round(x.pct)}%</span>`).join(' ') : '<span class="muted">조건이 맞지 않음</span>';
+    return `<div class="sheet-bg" data-act="fbClose"><div class="sheet" data-stop="1" role="dialog" aria-label="외국인 제시"><div class="grabber"></div><h2>${esc(p.ko)} ${my ? '제시 수정' : '제시'}</h2><div class="small muted">${pos(p)} · ${p.age}세 · 요구 ${money(L.askSalary(p))} · 상한 ${money(cap)} · ${e ? `결정까지 ${Math.max(0, e.dl - L.S.faMkt.day)}일(첫 제시 기준, 수정해도 늘지 않음)` : '첫 제시이므로 5일 뒤 결정'}</div>
+      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><label class="small">총액(억) <input class="num" type="number" step="0.1" min="${min}" max="${cap}" style="width:72px" data-sel="fbtot" value="${tot.toFixed(1)}"></label><label class="small" style="flex:1;min-width:180px">보장 ${Math.round(f.g * 100)}% <input type="range" min="50" max="100" step="5" data-sel="fbg" value="${Math.round(f.g * 100)}" style="width:100%"></label></div>
+      <div class="small" style="margin-top:4px">보장 <b>${money(sal)}</b> + 옵션 <b>${money(opt)}</b> <span class="muted">(옵션은 WAR 3 이상이면 전액, 0이면 0 — 못 받은 몫은 보수에서 빠짐)</span></div>
+      <div class="small muted" style="margin-top:10px">선수가 보는 요소 — 우리 <span style="float:right">${riv ? '최고 경쟁: ' + nm(riv.t) + ' ' + money(riv.tot) : '경쟁 제시 없음'}</span></div>
+      ${bar('보장 비중', me.g, riv ? riv.g : null, x2)}${bar('역할(빈 자리)', me.role, riv ? riv.role : null, x2)}${bar('구단 매력', me.app, riv ? riv.app : null, x2)}${bar('스카우트 관계', me.rel, riv ? riv.rel : null, x2)}${bar('원소속', me.own, riv ? riv.own : null, x2)}
+      <div class="small" style="margin-top:6px">선수 평가 점수 <b>${me.score.toFixed(1)}</b>${riv ? ` · ${nm(riv.t)} ${riv.score.toFixed(1)}` : ''} · 해외 리그 ${L._fbOvs(p).toFixed(1)} <span class="muted">(점수 = 총액 × 요소 곱, 확률 ∝ 점수¹⁰)</span></div>
+      ${L._fbValid(p, t, tot) ? '' : `<div class="small neg" style="margin-top:6px">이 제시는 지금 조건으로는 무효입니다(보유 한도·합산 상한·보류권 확인).</div>`}
+      <div class="small" style="margin-top:8px">지금 선택 확률: ${odds(now)}</div><div class="small" style="margin-top:4px">이 제시면: ${odds(hyp)} <b>${pctOf(now, t)}% → ${pctOf(hyp, t)}%</b></div>
+      <div class="row" style="gap:6px;margin-top:12px"><button class="primary" style="flex:1;min-height:44px" data-act="fbSubmit" data-a="${p.id}">${my ? '제시 수정' : '제시'}</button>${my ? `<button style="min-height:44px" data-act="fbWithdraw" data-a="${p.id}">철회</button>` : ''}<button style="min-height:44px" data-act="fbClose">닫기</button></div></div></div>`;
   }
   function fslotSheet() {
     const id = ui.fslot; if (!id || !L) return ''; const p = P(id); if (!p || p.team !== 'FA') { ui.fslot = null; return ''; }
@@ -19247,7 +19409,7 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
     const rowsA = list.map(p => {
       const tm = L.faTerms(p, U()), fr = p.foreign, o = fr ? null : Object.assign(L.faDefaultOffer(p, U()), (ui.faIn || {})[p.id] || {}), per = o ? (o.bonus + o.salary * o.years) / o.years : 0, bi = fr || !tm.graded ? null : L.faBidInfo(p.id);
       const req = fr ? `<td class="n">${money(Math.min(L.askSalary(p), L.foreignCap(p, U())))}</td><td class="small muted">외국인 1년</td>` : tm.graded ? `<td class="n">${f1(tm.req(tm.pref))}<div class="small muted">시장가 ${f1(tm.mv)}${tm.ext ? ' · 이적 +4%' : ''}${tm.disc > 0 ? ' · <b class="pos">충성 할인 −' + Math.round(tm.disc * 1000) / 10 + '%</b>' : ''}${tm.comp > 1 ? ' · 경쟁 +' + Math.round((tm.comp - 1) * 1000) / 10 + '%' : ''}</div></td><td class="small muted">${tm.pref}년 선호 · 총 ${f1(tm.req(tm.pref) * tm.pref)}억</td>` : `<td class="n">${f1(tm.req(1))}</td><td class="small muted">1년 계약만 가능(FA 자격 없음)</td>`;
-      const offer = fr ? `<button class="sm primary" data-act="negOpen" data-a="${p.id}|foreign">협상</button>` : `<select data-sel="fayears" data-a="${p.id}" ${tm.graded ? '' : 'disabled'}>${Array.from({ length: tm.maxYears }, (_, i) => i + 1).map(y => `<option value="${y}" ${y === o.years ? 'selected' : ''}>${y}년</option>`).join('')}</select> 연봉 <input class="num" type="number" step="0.1" min="0.3" style="width:64px" data-sel="fasal" data-a="${p.id}" value="${o.salary}"> ${tm.graded ? `계약금 <input class="num" type="number" step="0.1" min="0" style="width:64px" data-sel="fabonus" data-a="${p.id}" value="${o.bonus}">` : ''} <button class="sm primary" data-act="signFA" data-a="${p.id}">제시</button> <button class="sm" data-act="negOpen" data-a="${p.id}|fa" title="선수와 마주 앉아 협상합니다">협상</button>`;
+      const offer = fr ? (L.fbOn && L.fbOn() ? `<button class="sm ${L.fbMine(p.id) ? '' : 'primary'}" data-act="fbOpen" data-a="${p.id}">${L.fbMine(p.id) ? '제시 수정' : '제시'}</button>` : `<button class="sm primary" data-act="negOpen" data-a="${p.id}|foreign">협상</button>`) : `<select data-sel="fayears" data-a="${p.id}" ${tm.graded ? '' : 'disabled'}>${Array.from({ length: tm.maxYears }, (_, i) => i + 1).map(y => `<option value="${y}" ${y === o.years ? 'selected' : ''}>${y}년</option>`).join('')}</select> 연봉 <input class="num" type="number" step="0.1" min="0.3" style="width:64px" data-sel="fasal" data-a="${p.id}" value="${o.salary}"> ${tm.graded ? `계약금 <input class="num" type="number" step="0.1" min="0" style="width:64px" data-sel="fabonus" data-a="${p.id}" value="${o.bonus}">` : ''} <button class="sm primary" data-act="signFA" data-a="${p.id}">제시</button> <button class="sm" data-act="negOpen" data-a="${p.id}|fa" title="선수와 마주 앉아 협상합니다">협상</button>`;
       return `<tr><td class="l"><b>${esc(p.ko)}</b>${legendChip(p)}</td><td class="l">${pos(p)}</td><td class="n">${p.age}</td><td>${ovrChip(L.ovr(p))}</td><td class="l">${faChip(p)}${p.faInfo && p.faInfo.from ? ` <span class="muted small">${KO[p.faInfo.from] || ''}</span>` : ''}</td><td class="l">${subHtml(p)}</td>${req}${mk ? `<td class="l small">${bidCell(bi)}</td>` : ''}<td>${offer}${bi && bi.best ? ` <button class="sm" data-act="faBeat" data-a="${p.id}" title="경쟁 입찰을 넘는 최소 제시를 입력칸에 채웁니다">경쟁 이기는 제시</button>` : ''}</td></tr>`;
     });
     const nC = 9 + (mk ? 1 : 0), gOf = p => { const g = p.faInfo && p.faInfo.grade; return !g ? '-' : ['A', 'B', 'C'].includes(g) ? g : 'X'; };   /* 모르는 등급도 빠지지 않게 'X' 묶음 */
@@ -20495,7 +20657,7 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
     document.body.classList.toggle('modal-open', !!ui.modal);
     { const c = L.compOpen().find(x => !(ui.compSeen || (ui.compSeen = {}))[x.id]); if (c && !ui.live && !ui.negOpen && !(ui.comp && L.compOpen().some(x => x.id === ui.comp))) { ui.compSeen[c.id] = true; ui.comp = c.id; ui.compF = 'all'; } }   /* 이미 열린 보상 창은 다른 건으로 바꾸지 않는다(필터·다시 그리기 때 엉뚱한 FA 건으로 넘어가던 문제) */   // 새 FA 보상 선택은 처음 생길 때 바로 창을 띄운다
     const keep = snapInner(root);   // 체크박스·버튼으로 다시 그려도 안쪽 스크롤 상자와 펼침 상태를 유지한다
-    root.innerHTML = JF(shell((S === 'offseason' ? eventCards() + excPromptCard() : S === 'home' ? excPromptCard() : '') + f()) + (ui.modal ? modalPlayer(ui.modal) : '') + compSheet() + arbSheet() + momentSheet() + sheetHtml() + firedModal() + quickSheet() + swapSheet() + posPickSheet() + fslotSheet() + scoutSheet() + growthSheet() + subSheet() + confirmSheet() + cmpSheet() + searchSheet() + cmpTray() + negView() + toastHtml());
+    root.innerHTML = JF(shell((S === 'offseason' ? eventCards() + excPromptCard() : S === 'home' ? excPromptCard() : '') + f()) + (ui.modal ? modalPlayer(ui.modal) : '') + compSheet() + arbSheet() + momentSheet() + sheetHtml() + firedModal() + quickSheet() + swapSheet() + posPickSheet() + fslotSheet() + fbSheet() + scoutSheet() + growthSheet() + subSheet() + confirmSheet() + cmpSheet() + searchSheet() + cmpTray() + negView() + toastHtml());
     summarizeDesc(root); stackTables(root); restoreInner(root, keep); window.scrollTo(0, scroll); ancRestore(root);   /* 스크롤은 펼침 상태·휴대폰 표 변환으로 높이가 다 정해진 뒤 되돌린다(먼저 되돌리면 짧아진 페이지 높이에 걸려 위로 밀림) */
     { const ch = root.querySelector('.neg-chat'); if (ch) ch.scrollTop = ch.scrollHeight; document.body.classList.toggle('modal-open', !!(ui.modal || (ui.negOpen && L.S.neg))); }
     { const gt = root.querySelector('.tabs.grp [aria-selected=true]'); if (gt) { const pr = gt.parentElement; if (pr.scrollWidth > pr.clientWidth) pr.scrollLeft = gt.offsetLeft - pr.offsetLeft - (pr.clientWidth - gt.offsetWidth) / 2; } }   // 휴대폰: 선택된 화면 탭이 보이게
@@ -20846,6 +21008,9 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
     signFADo(a) { const q = k => $(`[data-sel="${k}"][data-a="${a}"]`), y = q('fayears'), sal = q('fasal'), bon = q('fabonus'), e = L.signFA(a, y && sal ? { years: +y.value, salary: +sal.value, bonus: bon ? +bon.value : 0 } : undefined); (ui.faIn = ui.faIn || {})[a] = y && sal ? { years: +y.value, salary: +sal.value, bonus: bon ? +bon.value : 0 } : undefined; if (e && e.startsWith('예산 부족') && y && sal) { ui.persuade = { id: a, offer: { years: +y.value, salary: +sal.value, bonus: bon ? +bon.value : 0 } }; toast(e); autosave(); } else if (e) { toast(e); autosave(); } else { ui.persuade = null; delete ui.faIn[a]; toast(P(a).foreign ? `${P(a).ko} 계약 완료. ${P(a).active ? '1군 엔트리에 등록했습니다.' : '1군 엔트리가 가득 차 2군에서 대기합니다.'}` : `${P(a).ko} 영입 완료. 2군에 등록되었습니다.`); openSignSheet(a); autosave(); } render(); },
     resignAll() { const n = L.resignAll(); toast(`${n}명 재계약했습니다.`); autosave(); render(); },
     foreignSlot(a) { ui.fslot = a; render(); }, fslotClose() { ui.fslot = null; render(); },
+    fbOpen(a) { const p = P(a), my = L.fbMine(a); ui.fb = { id: a, tot: my ? my.sal + my.opt : L.fbMin(p, U()), g: my ? (my.sal + my.opt > 0 ? Math.round(my.sal / (my.sal + my.opt) * 20) / 20 : 0.8) : 0.8 }; render(); }, fbClose() { ui.fb = null; render(); },
+    fbSubmit(a) { const f = ui.fb, p = P(a); if (!f || !p) return; const tot = Math.max(L.fbMin(p, U()), Math.min(L.foreignCap(p, U()), f.tot)), sal = Math.round(tot * f.g * 10) / 10, e = L.signFA(a, { sal, opt: Math.round((tot - sal) * 10) / 10 }); if (e) toast(e); else { const d = L.fbOffers(a); ui.fb = null; toast(`${p.ko}에게 제시했습니다 — ${d ? Math.max(0, d.dl - L.S.faMkt.day) : 5}일 뒤 선수가 결정합니다.`); } autosave(); render(); },
+    fbWithdraw(a) { if (L.fbWithdraw(a)) toast(`${P(a).ko}에 대한 제시를 철회했습니다.`); ui.fb = null; autosave(); render(); },
     resign(a) { const e = L.resign(a); if (e) toast(e); else autosave(); render(); },
     toDraft() { L.finishContracts(); L.buildDraft(); L.S.off.step = 'draft'; autosave(); render(); A.draftRun(); },
     draftRun() { clearInterval(ui.draftT); ui.draftT = setInterval(() => { const d = L && L.dr(), off = L && L.S.off; if (!d || d.done || d.joined || !((off && off.step === 'draft') || ui.screen === 'draft')) { clearInterval(ui.draftT); ui.draftT = null; return; } const r = L.draftAiStep(); if (r.done || r.userTurn) { clearInterval(ui.draftT); ui.draftT = null; autosave(); } softRender(); }, 550); render(); },
@@ -21000,6 +21165,8 @@ table.rost thead th { position: sticky; top: 0; background: var(--surface2); z-i
     else if (sel === 'ttteam') { ui.trade.team = el.value; ui.trade.get.clear(); ui.trade.cash = 0; render(); }
     else if (sel === 'ttcash') { ui.trade.cash = Math.max(0, Math.round((+el.value || 0) * 10) / 10); render(); }
     else if (sel === 'fasort') { ui.faSort = el.value; render(); }
+    else if (sel === 'fbtot' && ui.fb) { const v = parseFloat(el.value); if (isFinite(v)) ui.fb.tot = Math.round(v * 10) / 10; render(); }
+    else if (sel === 'fbg' && ui.fb) { ui.fb.g = (+el.value) / 100; render(); }
     else if (sel === 'gmstyle') { L.setGm('style', el.value); autosave(); render(); }
     else if (sel === 'capg') { L.S.cbt.growth = +el.value; L.invalidate(); autosave(); render(); }
     else if (sel === 'fayears') { const a = el.dataset.a, o = L.faDefaultOffer(P(a), U(), +el.value), sal = $(`[data-sel="fasal"][data-a="${a}"]`), bon = $(`[data-sel="fabonus"][data-a="${a}"]`); if (sal) sal.value = o.salary; if (bon) bon.value = o.bonus; }

@@ -195,6 +195,7 @@
     if (kind === 'fa' || kind === 'foreign') { if (p.team !== 'FA') return '이미 계약된 선수입니다.'; if (!!p.foreign !== (kind === 'foreign')) return '계약 종류가 맞지 않습니다.'; if (S.teams[t].ids.length >= ROSTER_MAX) return `보유 선수 ${ROSTER_MAX}명 제한입니다.`; }
     if (kind === 'fa') { const info = p.faInfo, ext = info && info.grade && info.from !== t; if (ext && this._faCount(t) >= this.faExtLimit()) return `외부 FA는 올해 FA 권리 행사자 수에 따라 ${this.faExtLimit()}명까지만 영입할 수 있습니다(규약 제173조).`; }
     if (kind === 'foreign') {
+      if (this.fbOn && this.fbOn()) return 'FA 시장 기간의 외국인 계약은 입찰제입니다 — 외국인 탭에서 \'제시\'로 조건을 내면 결정일에 선수가 고릅니다. 보유 한도가 찼다면 먼저 선수를 방출한 뒤 제시하세요.';   /* V327: 협상 테이블로 바로 계약(또는 교체 방출 후 계약)하면 입찰 규칙을 건너뛰게 된다 */
       if (this._rsvBlock && this._rsvBlock(p, t)) return `${p.ko}은(는) ${KO[p.faInfo.from]}의 2027 보류선수라 원소속 구단만 계약할 수 있습니다.`;
       if (rep) { const r = S.players[rep]; if (!r || r.team !== t || !r.foreign) return '교체할 외국인 선수를 찾을 수 없습니다.'; }
       if (this.fSwapBlock && this.fSwapBlock()) return this.fSwapBlock();

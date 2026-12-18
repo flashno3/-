@@ -401,12 +401,10 @@
   /* ---------------- 해외 후보군(외국인·아시아쿼터) ----------------
      시즌 시작 때 그해 오프시즌에 FA 시장에 나올 가상 외국인 후보를 미리 공개한다(일반 18명 + 아시아쿼터 10명). 해외 스카우트가 매주 관찰해 오차를 줄이고,
      시즌이 끝나 계약이 정리되면(finishContracts) 외국인 FA 시장에 합류한다(AI 구단도 같은 시장에서 고른다). */
-  const FOR_SUR = ['카르', '로페', '미첼', '스미', '브라', '윌슨', '존슨', '해리', '터너', '로저', '필립', '데이', '콜린', '다니', '레이', '헤이', '모리', '샌더', '프레', '그랜', '페레', '곤잘', '마르', '디아', '알바', '로드'], FOR_GIV = ['스', '슨', '즈', '트', '드', '로', '닐', '크', '또', '츠'];
-  const AQ_SUR = ['이와타', '코마츠', '나카야마', '하시모토', '마에다', '스즈키', '오가와', '후지이', '타나카', '사토', '야마다', '요시다', '미야자와', '기무라', '천', '린', '장', '왕', '맥도널', '켈리', '산토스', '리'], AQ_GIV = ['유토', '켄지', '쇼타', '하루토', '류세이', '소마', '타쿠미', '웨이', '밍', '제이크', '라이언', '루카스'];
   const FPOOL_G = [11, 7], FPOOL_A = [7, 3];   // 일반(투수·타자) · 아시아쿼터(투수·타자)
   proto._foreignName = function (r, aq, taken) {
-    for (let k = 0; k < 80; k++) { const nm = aq ? AQ_SUR[Math.floor(r.random() * AQ_SUR.length)] + ' ' + AQ_GIV[Math.floor(r.random() * AQ_GIV.length)] : FOR_SUR[Math.floor(r.random() * FOR_SUR.length)] + FOR_GIV[Math.floor(r.random() * FOR_GIV.length)]; if (!taken.has(nm)) { taken.add(nm); return nm; } }
-    let nm, k = 2; do { nm = (aq ? '이와타 ' : '카르') + k++; } while (taken.has(nm)); taken.add(nm); return nm;
+    for (let k = 0; k < 80; k++) { const nm = this._fnamePick(r.random(), r.random(), aq); if (!taken.has(nm)) { taken.add(nm); return nm; } }   /* V327 이름 현실화: 목록·표기 규칙은 off_fa.js _fnamePick */
+    const nm = this._fnameFallback(aq, taken); taken.add(nm); return nm;
   };
   /* 후보군 구성(⚠ 규모는 제공받은 추정 자료 기준): 실질 영입 가능 풀 = 일반 투수 36·타자 30, 아시아쿼터 투수 28·타자 22(연 116명).
    * 앞의 28명(core)은 기존과 같은 난수·같은 ID로 만든 후보이고, 나머지(deep)는 별도 난수로 core 뒤에 만든다(core 후보는 기존과 완전히 같다).

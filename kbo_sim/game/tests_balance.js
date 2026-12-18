@@ -102,7 +102,7 @@ const nB = S.teams[B].ids.length, nA = S.teams[A].ids.length; const rec = spy(A,
   for (const aq of [false, true]) { const a = []; for (const u of Object.keys(S.teams)) if (u !== T0) for (const p of L.foreignOf(u)) if (!!p.aq === aq) a.push(L.ovr(p)); ok(near(L.aiForeignBar(T0, aq), a.reduce((x, y) => x + y, 0) / a.length - K.gap, 1e-9), `F1 기준선 ${aq ? '아시아쿼터' : '일반'}`); }
   const f = L.foreignOf(T0).find(p => !p.aq), o = L.ovr(f); ok(L.aiForeignKeepP(f, o - 0.1) === (f.age > K.old ? K.keepLow : K.keepOk) && L.aiForeignKeepP(f, o + 0.1) === K.keepLow, 'F1 재계약 확률');
   ok(L.aiFEst(f, T0) === o, 'F1 KBO 기록 선수는 실제 OVR'); }
-{ const run = off => { const L = mk(4), S = L.S; S.aiForeignOff = off; L.advance(300, false); const P = L.startPostseason(); let g = 0; while (!P.done && g++ < 100) { if (L.userInPost()) { const c = L.startUserPostGame(); c.live.playToEnd(); L.finishUserPostGame(c); } else L.simPostGame(); }
+{ const run = off => { const L = mk(4), S = L.S; S.aiForeignOff = off; S.fbOff = true; /* V326 개장 즉시 보충은 입찰을 끈 경우의 규칙 — 입찰 켬은 아래 F2 */ L.advance(300, false); const P = L.startPostseason(); let g = 0; while (!P.done && g++ < 100) { if (L.userInPost()) { const c = L.startUserPostGame(); c.live.playToEnd(); L.finishUserPostGame(c); } else L.simPostGame(); }
     const pre = {}; for (const t of Object.keys(S.teams)) pre[t] = new Set(L.foreignOf(t).map(p => p.id));
     L.startOffseason(); const gone = []; for (const t of Object.keys(S.teams)) if (t !== S.userTeam) for (const id of pre[t]) { const p = S.players[id]; if (p.team !== t && p.team !== 'RET') gone.push([p, t]); }
     if (!off) for (const [p, t] of gone) ok(p.noReturn && p.noReturn.t === t && L._noReturn(p, t), `F1 재계약하지 않은 ${p.ko} 원소속 복귀 불가`);
@@ -114,4 +114,10 @@ const nB = S.teams[B].ids.length, nA = S.teams[A].ids.length; const rec = spy(A,
   ok(b.v1 < b.v0 || b.v0 === 0, `F1 시장 개장 때 AI 외국인 빈자리 먼저 채움 ${b.v0}→${b.v1}`); ok(a.v1 === a.v0, 'F1 끔: 개장 때 채우지 않음');
   ok(b.avg >= a.avg - 0.5, `F1 AI 외국인 평균 OVR 끔 ${a.avg.toFixed(1)} → 켬 ${b.avg.toFixed(1)}`);
   console.log(`  F1 AI 일반 외국인 평균 OVR(1년 뒤): 끔 ${a.avg.toFixed(1)} → 켬 ${b.avg.toFixed(1)}, 재계약하지 않은 AI 외국인 ${b.gone}명, 개장 때 빈자리 ${b.v0}→${b.v1}`); }
+/* F2 외국인 입찰(V327): 시장 개장 첫날 AI가 빈자리마다 제시 → 계약+제시가 빈자리를 덮고, 마감 뒤 슬롯이 채워진다 */
+{ const L = mk(5), S = L.S; L.advance(300, false); const P = L.startPostseason(); let g = 0; while (!P.done && g++ < 100) { if (L.userInPost()) { const c = L.startUserPostGame(); c.live.playToEnd(); L.finishUserPostGame(c); } else L.simPostGame(); }
+  L.startOffseason(); L.finishContracts(); L.buildDraft(); L.draftAutoRest(); L.finishDraft(); const ai = Object.keys(S.teams).filter(t => t !== S.userTeam), vac = () => ai.reduce((a, t) => a + Math.max(0, 4 - L.foreignOf(t).length), 0), cov = () => ai.reduce((a, t) => a + Math.max(0, 4 - L.foreignOf(t).length - L.fbPend(t, false) - L.fbPend(t, true)), 0);
+  L.openFAMarket(); const v0 = vac(); ok(L.fbOn(), 'F2 입찰 켜짐'); L.faAdvance(1); ok(v0 === 0 || cov() < v0, `F2 첫날 AI 제시로 빈자리 대응 ${v0}→${cov()}`); L.faAdvance(75); L.closeFA();
+  for (const t of ai) { const fo = L.foreignOf(t); ok(fo.filter(p => !p.aq).length === 3 && fo.filter(p => p.aq).length <= 1, `F2 ${t} 마감 뒤 일반 3명`); }
+  console.log(`  F2 입찰: 개장 때 AI 빈자리 ${v0}, 결정 ${(S.fbLog || []).length}건(해외 ${(S.fbLog || []).filter(x => x.to === 'OVS').length})`); }
 console.log('balance tests ok', n);

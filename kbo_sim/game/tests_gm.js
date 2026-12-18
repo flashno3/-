@@ -28,5 +28,5 @@ const sig = L => Object.keys(L.S.teams).map(t => t + ':' + L.S.teams[t].ids.slic
   S.faMkt = { day: 0, bids: {}, pend: {}, closed: false }; L.faRoom = () => 999;
   const cands = L.faList().filter(x => x.foreign && !x.aq && L.foreignOK('Wiz', x) && L.hiddenForeign(x)); ok(cands.length >= 2, '가상 외국인 후보 ' + cands.length);
   const worst = cands.slice().sort((a, b) => L.ovr(a) - L.ovr(b))[0], fe = L.fEst.bind(L); L.fEst = p => p === worst ? { exact: false, o: 99, sd: 3, n: 1, conf: '높음' } : Object.assign({}, fe(p), { o: 10 });
-  L._gmForeignFill(); ok(worst.team === 'Wiz', `실제 능력이 가장 낮아도 추정치가 가장 높은 후보를 영입(${worst.ko} OVR ${L.ovr(worst)})`); }
+  L._gmForeignFill(); ok(worst.team === 'Wiz' || !!(L.fbMine && L.fbMine(worst.id)), `실제 능력이 가장 낮아도 추정치가 가장 높은 후보에게 영입·제시(${worst.ko} OVR ${L.ovr(worst)})`); }
 console.log('gm tests ok', n);

@@ -61,10 +61,13 @@
   { const o = proto.executeTrade; proto.executeTrade = function (ai, give) { let b = {}; try { b = topIds(this); } catch (e) { b = {}; } const r = o.apply(this, arguments); try { this._hierExit(b, give || [], '트레이드'); } catch (e) { /* 진행 우선 */ } return r; }; }
   /* 라커룸 분위기에 위계 항목을 더한다(원래 계산 결과는 그대로 두고 새 객체로) */
   { const o = proto.chemistry; proto.chemistry = function () {
-    const base = o.apply(this, arguments), S = this.S; if (this._chemH && this._chemH.base === base && this._chemH.day === S.day) return this._chemH.v;
+    const base = o.apply(this, arguments), S = this.S;
+    /* 캐시 키에 위계 입력(대우·컨디션·불만·깨진 약속·1군·주장·로스터) 서명을 넣는다: 같은 날 면담·이벤트로 대우가 바뀌어도 예전 값이 남던 문제(저장 후 다시 계산한 값과 달랐음, V327 발견) */
+    const sig = (() => { let a = (S.captain || '') + '|' + S.phase + '|'; for (const p of this.players(S.userTeam)) a += p.id + ':' + (p.loyAdj || 0) + ':' + (p.mood && S.day < p.mood.until ? p.mood.v : 0) + ':' + (p.unrest ? p.unrest.stage : '') + ':' + (p.brokenP || 0) + ':' + (p.active ? 1 : 0) + ':' + (p.inj && p.inj.days > 0 ? 1 : 0) + ';'; return a; })();
+    if (this._chemH && this._chemH.base === base && this._chemH.day === S.day && this._chemH.sig === sig) return this._chemH.v;
     const items = base.items.slice(); let v = base.v; const add = (l, x) => { x = Math.round(x * 10) / 10; if (Math.abs(x) >= 0.5) { items.push([l, x]); v += x; } };
     try { const h = this.hierarchy(); if (h && h.lead !== null) add(`팀 리더 지지도 ${h.lead}`, clamp((h.lead - 50) / K.chemDiv, -K.chemMax, K.chemMax));
       const ex = (S.hierExit || []).filter(x => x.y === S.year && x.until > S.day); S.hierExit = ex; for (const x of ex) add(`팀 리더 이탈(${x.who})`, x.v); } catch (e) { /* 진행 우선 */ }
     const out = { v: clamp(Math.round(v), 0, 100), items }; out.tag = out.v >= 62 ? '최고' : out.v >= 55 ? '좋음' : out.v >= 45 ? '보통' : out.v > 35 ? '가라앉음' : '최악'; out.mood = out.v >= 62 ? 1 : out.v <= 35 ? -1 : 0;
-    this._chemH = { base, day: S.day, v: out }; return out; }; }
+    this._chemH = { base, day: S.day, sig, v: out }; return out; }; }
 });

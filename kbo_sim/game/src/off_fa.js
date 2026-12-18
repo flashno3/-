@@ -13,7 +13,24 @@
    * 등급(최근 3년 연봉 순위): A(팀 3위 이내 & 리그 30위 이내) / B(팀 10위 이내 & 리그 60위 이내) / C(그 외, 만 35세 이상).
    *   재자격: 직전 A·B였던 두 번째 FA는 B, 세 번째 이상이거나 직전 C는 C. 보상: A 보호 20명 + 전년 연봉 200% 또는 300%, B 25명 + 100% 또는 200%, C 150%(선수 없음).
    * 외부 FA 영입은 구단당 스토브리그 3명. 외국인: 일반 3명(같은 포지션 3명 불가) + 아시아쿼터 1명, 신규 상한 100만$(14억)·AQ 20만$(2.8억). */
-  const FSUR = ['카르', '로페', '미첼', '스미', '브라', '윌슨', '존슨', '해리', '터너', '로저', '필립', '데이', '콜린', '다니', '레이', '헤이', '모리', '샌더', '프레', '그랜'], FGIV = ['스', '슨', '즈', '트', '드', '로', '닐', '크'];
+  /* 가상 외국인 이름(V327, 사용자 요청 '이름 현실화'): KBO 등록 관례대로 일반 외국인·일본·호주 선수는 성만, 대만 선수는 성명 전체로 표기한다.
+   *  예전에는 음절 두 개를 무작위로 이어 붙여(카르츠·스미또 등) 어색했다. 이름 한 번 뽑을 때 난수 2개를 쓰는 것은 예전과 같아 이후 난수 흐름(능력치·경기)은 바뀌지 않는다.
+   *  역대 KBO에서 특히 널리 알려진 외국인 선수의 성 일부(페르난데스·라모스·가르시아·모건 등)는 뺐다. 흔한 성이라 과거 KBO 선수와 성이 같은 경우는 있을 수 있다(가상 인물). */
+  const FN_G = ['곤잘레스', '구티에레스', '나바로', '도밍게스', '디아스', '라미레스', '로메로', '로살레스', '로페스', '루이스', '리베라', '마르티네스', '마르테', '메디나', '멘도사', '모랄레스', '몬테로', '무뇨스', '바스케스', '발데스', '베가', '벨라스케스', '비야누에바', '산체스', '산타나', '소토', '수아레스', '아길라르', '알바레스', '에스코바르', '에스피날', '오르티스', '올리베로스', '카마초', '카브레라', '카스티요', '칼데론', '코르테스', '콘트레라스', '크루스', '토레스', '파레데스', '페냐', '페레스', '플로레스', '피네다', '헤레라', '히메네스', '게레로', '데헤수스', '몰리나', '파체코', '세구라', '우리베', '피게로아', '갤러거', '그랜트', '노리스', '니콜슨', '더피', '던컨', '라슨', '랭포드', '러셀', '레너드', '로렌스', '리처즈', '매켄지', '맥과이어', '머피', '밀러', '바넷', '배럿', '버크', '베일리', '보웬', '브래들리', '블랙', '쇼', '스콧', '스튜어트', '스펜서', '애덤스', '앤더슨', '에번스', '엘리스', '오닐', '와그너', '워커', '웨스트', '윌리엄스', '존스턴', '질레스피', '카터', '캠벨', '커크', '켄트', '콜먼', '쿠퍼', '크레이그', '클라크', '터커', '토머스', '톰프슨', '파머', '파커', '패터슨', '페리', '포터', '폭스', '풀러', '프랭클린', '피셔', '하퍼', '해밀턴', '헤일', '헨더슨', '호프먼', '홀', '휴스', '힉스', '길버트', '놀런', '라이트', '리드', '맥도널드', '무어', '반스', '볼드윈', '브래디', '셸턴', '슐츠', '스타크', '오스본', '와이어트', '웰치', '체이스', '하트', '아라우호', '아르세', '아빌레스', '바레토', '벨로', '보니야', '브리토', '세르반테스', '시스네로스', '코로나', '델가도', '에체베리아', '에스테베스', '파하르도', '프랑코', '갈반', '가예고스', '고메스', '과르다도', '이바라', '하라', '라라', '레온', '리라', '루고', '마차도', '말도나도', '마린', '메히아', '미란다', '모레노', '네그론', '누녜스', '오초아', '올모스', '오로스코', '파디야', '팔라시오스', '피사로', '킨테로', '키로스', '레이나', '로블레스', '살라사르', '세라노', '시에라', '솔라노', '테하다', '트레비뇨', '우르비나', '바예호', '바르가스', '벨레스', '비달', '비예가스', '사발라', '사모라', '앨런', '에이버리', '베넷', '블레어', '보이드', '브레넌', '버틀러', '칼훈', '챔버스', '코너', '크로퍼드', '대니얼스', '딘', '딕슨', '도일', '더글러스', '에머슨', '펠프스', '플레처', '포드', '프레이저', '게인스', '고든', '그레이엄', '그리핀', '헤인스', '하딘', '하킨스', '헤이스', '홀랜드', '허드슨', '헌트', '잭슨', '젠킨스', '키넌', '킹슬리', '랭', '린치', '매덕스', '마셜', '메이슨', '매컬러', '메리트', '마일스', '먼로', '모리스', '내시', '뉴먼', '오언스', '페인', '퍼킨스', '피터스', '프라이스', '퀸', '레이놀즈', '로빈슨', '로스', '샌퍼드', '셰퍼드', '심스', '슬레이터', '스톤', '설리번', '스완슨', '테이트', '타운센드', '밴스', '월리스', '월시', '워드', '웹스터', '휠러', '휘트먼', '윈터스', '우즈', '영'];
+  const FN_GIV = ['마이크', '크리스', '조시', '라이언', '매트', '닉', '제이크', '루이스', '호세', '카를로스', '미겔', '안드레스', '타일러', '케빈', '에디'];
+  const FN_JP = ['이와타', '코마츠', '나카야마', '하시모토', '마에다', '스즈키', '오가와', '후지이', '타나카', '사토', '야마다', '요시다', '미야자와', '키무라', '와타나베', '이토', '나카무라', '코바야시', '카토', '야마모토', '마쓰모토', '이노우에', '사사키', '야마구치', '오카다', '하세가와', '이시카와', '모리타', '시미즈', '아베', '콘도', '니시무라', '오노', '무라카미', '엔도', '아오키', '사카모토', '후쿠다', '타케우치', '오타'];
+  const FN_TW = ['린', '천', '황', '장', '왕', '리', '우', '류', '차이', '양', '쉬', '정'], FN_TWG = ['웨이룬', '즈하오', '쥔제', '위안', '젠훙', '보원', '청한', '쯔위안', '자하오', '이팅', '청룽', '관위', '스제', '위청', '하오란', '진룽'];
+  const FN_AU = ['블랙번', '오코너', '하우얼', '피어스', '매슈스', '존스', '매카시', '킹', '쿡', '번스'];
+  const FN_AQ = FN_JP.concat(FN_TW.map(x => '#' + x), FN_AU);   // 일본 약 64% · 대만 19% · 호주 16%
+  proto._fnamePick = function (a, b, aq) {
+    if (!aq) return FN_G[Math.floor(((a + b) % 1) * FN_G.length)];
+    const x = FN_AQ[Math.floor(a * FN_AQ.length)]; return x[0] === '#' ? x.slice(1) + FN_TWG[Math.floor(b * FN_TWG.length)] : x;
+  };
+  /* 성이 모두 쓰였을 때: 이름 + 성(일반) */
+  proto._fnameFallback = function (aq, taken) {
+    for (const g of FN_GIV) for (const sn of (aq ? FN_AU.concat(FN_JP) : FN_G)) { const nm = aq && FN_JP.includes(sn) ? sn + ' ' + ['유토', '켄지', '쇼타', '하루토', '류세이', '소마', '타쿠미'][FN_GIV.indexOf(g) % 7] : g + ' ' + sn; if (!taken.has(nm)) return nm; }
+    let k = 2, nm; do { nm = (aq ? '이와타 ' : '로블레스 ') + k++; } while (taken.has(nm)); return nm;
+  };
   /* 새 계약: 비FA는 모두 1년(연봉 계약). FA 다년계약은 계약금(현금, 계약 시 지급)을 포함하며 경쟁균형세 보수는 (계약금 + 연봉 × 연수) ÷ 연수 */
   proto._newContract = function (p, salary, years, bonus) { const c = { salary, years }; if (bonus > 0) { c.bonus = bonus; c.yrs0 = years; c.amort = Math.round(bonus / years * 100) / 100; c.total = Math.round((bonus + salary * years) * 10) / 10; if (!p.foreign) c.cbt = Math.round((bonus + salary * years) / years * 100) / 100; } return c; };
   /* AI 구단의 상한 점검용: 이 계약을 맺으면 늘어나는 경쟁균형세 보수 */
@@ -168,7 +185,7 @@
   };
   /* 아시아쿼터 시장: 작년(2026) 아시아쿼터 선수 중 2027 계약이 확정되지 않은 선수는 시장에 나오고(위 비확정 처리),
    * 여기에 가상 명단(일본·대만·호주 등 가상 인물)을 더해 구단별 선택지를 만든다. 미계약 슬롯은 FA 마감 때 AI가 원소속 우선으로 보충 */
-  const AQ_NAMES = ['이와타', '코마츠', '나카야마', '하시모토', '마에다', '스즈키', '오가와', '후지이', '천유', '린즈하오', '장젠', '맥도널', '켈리', '산토스'];
+  const AQ_NAMES = ['이와타', '코마츠', '나카야마', '하시모토', '마에다', '스즈키', '오가와', '후지이', '천보원', '린즈하오', '장쥔제', '맥도널드', '블랙번', '오코너'];
   proto._aqPool = function (r) {
     const S = this.S, used = new Set(Object.values(S.players).map(p => p.ko)); let n = 0;
     for (const nm of AQ_NAMES) { if (n >= 9) break; if (used.has(nm)) continue;
@@ -189,7 +206,7 @@
     const p = this.makeRookie(r, type), tg = clamp(aq ? 44 + gauss(r, 0, 5) : (type === 'P' ? 51 : 57) + gauss(r, 0, 8), 30, 80);
     p.age = aq ? 22 + Math.floor(r.random() * 8) : 25 + Math.floor(r.random() * 10); p.peak = undefined; delete p.peak; delete p.scout; p.pot = 0; p.rookie = undefined; p.foreign = true; p.aq = !!aq; p.draft = undefined; p.virtual = true;
     for (let k = 0; k < 8; k++) { const g = (tg - this.ovr(p)) / 14; if (Math.abs(g) < 0.06) break; this._gain(p, g, r, 0); }
-    const nm = opts.name || (FSUR[Math.floor(r.random() * FSUR.length)] + FGIV[Math.floor(r.random() * FGIV.length)]); p.name = p.ko = nm; p.stamina = Math.max(p.stamina || 0, 45);
+    const nm = opts.name || this._fnamePick(r.random(), r.random(), aq); p.name = p.ko = nm; p.stamina = Math.max(p.stamina || 0, 45);
     p.fa = { svc: 0, used: 0, last: null, regDays: 0, rem: 0 }; p.contract = { salary: aq ? 2.8 : 10, years: 1 }; p.salHist = [p.contract.salary];
     return p;
   };
@@ -373,6 +390,7 @@
     if (p.foreign) {
       if (!this.foreignOK(t, p)) return p.aq ? '아시아쿼터는 구단당 1명입니다.' : '일반 외국인은 3명까지이며 같은 포지션 3명은 안 됩니다.';
       if (this.fSwapBlock && this.fSwapBlock()) return this.fSwapBlock();
+      if (this.fbOn && this.fbOn()) return this.fbUserOffer(p, offer);   /* V327 외국인 입찰: 시장 기간에는 제시만 등록하고 결정일(첫 제시 +5일)·마감 때 선수가 고른다 */
       let ask;
       if (offer && typeof offer === 'object') { const ev = this._negEval(p, Object.assign({ years: 1, bonus: 0 }, offer), 'foreign'); if (!ev.ok) return ev.msg; ask = ev.sal; }   // 협상 테이블: 호감도로 낮춘 요구액 이상·상한 이하
       else ask = Math.min(this.askSalary(p), this.foreignCap(p, t));
@@ -452,8 +470,8 @@
      - 내 제시 점수가 최고 입찰 이상이면 즉시 계약, 아니면 5일간 보류(매일 재평가). AI 입찰은 1일 이상 경과하면 확률적으로 수락된다. */
   proto.faDateStr = function (day) { const d = new Date(Date.UTC(2001, 0, 1 + day)); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`; };
   proto.openFAMarket = function () { const S = this.S; S.faMkt = { day: 0, bids: {}, pend: {}, closed: false };
-    /* V326: 오프시즌 시장이 열리면 AI 구단이 외국인 빈자리를 먼저 채운다(무작위 순서, 심층 후보 deep 제외). 위임 단장이 시장 최상위 외국인을 매년 먼저 가져가던 격차 해소(⚠ 게임 설정) */
-    if (this.aiForeignOn() && S.phase === 'offseason') { const r = rngFor(S.seed, S.year, 7540); for (const t of TEAMS.filter(t => t !== S.userTeam).sort(() => r.random() - 0.5)) this._fillForeign(t, r); } };
+    /* V326: 오프시즌 시장이 열리면 AI 구단이 외국인 빈자리를 먼저 채운다 — V327부터는 외국인 입찰(fbid.js)이 대신하고, 입찰을 끈 경우(S.fbOff)에만 동작(무작위 순서, 심층 후보 deep 제외). 위임 단장이 시장 최상위 외국인을 매년 먼저 가져가던 격차 해소(⚠ 게임 설정) */
+    if (this.aiForeignOn() && S.phase === 'offseason' && S.fbOff) { const r = rngFor(S.seed, S.year, 7540); for (const t of TEAMS.filter(t => t !== S.userTeam).sort(() => r.random() - 0.5)) this._fillForeign(t, r); } };
   proto.tradeDeadlineDay = function () { return LIM_DEADLINE; };
   proto.faDaysLeft = function () { const m = this.S.faMkt; return m ? FA_END - m.day : 0; };
   proto._offerScore = function (p, t, y, sal, bon) {
@@ -545,7 +563,7 @@
   /* FA 시장 n일 진행(1월 1일 기준). 반환: 진행한 일수 */
   proto.faAdvance = function (n) {
     const m = this.S.faMkt; if (!m || m.closed) return 0; let k = 0;
-    while (k < n && m.day < FA_END) { this._postBids(m.day); this._resolveBids(m.day, false); if (this._campEvents) this._campEvents(m.day); m.day++; k++; }
+    while (k < n && m.day < FA_END) { this._postBids(m.day); this._resolveBids(m.day, false); if (this._fbDay) this._fbDay(m.day); if (this._campEvents) this._campEvents(m.day); m.day++; k++; }
     this.invalidate(); return k;
   };
   /* FA 마감(개막 전): 입찰 중인 계약을 확정하고 AI가 남은 FA·로스터를 정리한다 */
@@ -564,7 +582,7 @@
   };
   proto.closeFA = function () {
     const S = this.S, m = S.faMkt;
-    if (m && !m.closed) { this._resolveBids(m.day, true); this.finishFA(); for (const t of TEAMS) if (t !== S.userTeam && S.phase !== 'offseason' && this.players(t).filter(p => p.active).length !== ACTIVE_MAX) this.ensureActive(t); m.closed = true; for (const id in m.pend) delete m.pend[id]; this.invalidate(); }
+    if (m && !m.closed) { this._resolveBids(m.day, true); if (this.fbOn && this.fbOn()) { this._fbAI(m.day); this._fbResolveAll(); } this.finishFA(); for (const t of TEAMS) if (t !== S.userTeam && S.phase !== 'offseason' && this.players(t).filter(p => p.active).length !== ACTIVE_MAX) this.ensureActive(t); m.closed = true; for (const id in m.pend) delete m.pend[id]; this.invalidate(); }
     else if (!m) this.finishFA();
     if (S.phase !== 'offseason') S.faMkt = null;
     if (S.phase !== 'offseason' && S.calib && !S.calib.baseFix) { S.calib.base = this.talentLevel(); S.calib.baseSd = this.talentSpread(); S.calib.baseFix = S.year; }   // 시작 FA 종료 = AI 구단이 빈 외국인 자리를 채운 뒤: 리그 기준선을 이때 다시 잡는다(생성 시 기준선엔 미계약 외국인 자리가 비어 있어 첫 시즌 정규화가 전원을 과하게 깎았음)

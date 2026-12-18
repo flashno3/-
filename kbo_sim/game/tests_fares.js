@@ -17,7 +17,7 @@ for(const [seed,team] of [[5,'Lions'],[9,'Tigers']]){const L=League.create(base,
  S.fa=S.fa.filter(x=>x!==p.id);p.team=t;S.teams[t].ids.push(p.id);L._foreignJoin(p);ok(!p.active,'부상 외국인은 1군 등록 안 됨');ok(L.players(t).filter(q=>q.active&&L.isInj(q)).length===0,'1군에 부상자 없음');
  p.inj.retN=now-1;p.inj.ret='2000-01-01';ok(!L.isInj(p));L._foreignJoin(p);ok(p.active||L.players(t).filter(x=>x.active).length>=26,'건강하면 등록')}
 // 협상: 호감도가 오르면 화면의 '선수 기대 연봉 범위'와 실제 요구액이 함께 내려간다
-{const L=League.create(base,'Twins',5);L.faAdvance(5);const S=L.S;const mine=L.foreignOf('Twins')   /* 2027 외국인 4명 확정 구단(삼성은 미확정 자리를 비워 두고 시작) */.find(q=>!q.aq&&!q.sub);const p=Object.values(S.players).find(q=>q.foreign&&q.team==='FA'&&!q.aq&&L.askSalary(q)>2&&!L._rsvBlock(q,S.userTeam));   /* 다른 구단의 2027 보류선수는 계약 불가 */
+{const L=League.create(base,'Twins',5);L.faAdvance(5);const S=L.S;S.fbOff=true;/* 협상 테이블 경로(시장 기간 외국인은 입찰제라 협상 차단 — tests_negotiate 3) */const mine=L.foreignOf('Twins')   /* 2027 외국인 4명 확정 구단(삼성은 미확정 자리를 비워 두고 시작) */.find(q=>!q.aq&&!q.sub);const p=Object.values(S.players).find(q=>q.foreign&&q.team==='FA'&&!q.aq&&L.askSalary(q)>2&&!L._rsvBlock(q,S.userTeam));   /* 다른 구단의 2027 보류선수는 계약 불가 */
  ok(L.negStart(p.id,'foreign',{replace:mine.id}).ok,'협상 시작');const at=m=>{S.neg.mood=m;L._negRangeSync(S.neg);return {r:S.neg.range.slice(),req:L._negEval(p,{years:1,salary:1,bonus:0},'foreign').req}};
  const lo=at(20),hi=at(90);ok(hi.r[1]<lo.r[1]&&hi.r[0]<lo.r[0],'호감도↑ → 범위↓ '+lo.r+' → '+hi.r);ok(hi.req<lo.req,'호감도↑ → 요구액↓ '+lo.req+' → '+hi.req)}
 // 새 시즌 개막: 복귀가 3~4월 이후인 부상자(오프시즌 달력으로는 건강으로 보임)가 1군 엔트리에 올라오지 않는다

@@ -43,6 +43,11 @@ const nav=async(g,s)=>{await pg.evaluate(()=>{const b=document.querySelector('.s
   await pg.evaluate(()=>{const b=[...document.querySelectorAll('button[data-act="negOpen"]')].find(b=>/\|fa$/.test(b.dataset.a));if(b)b.click()});await pg.waitForTimeout(200);await fuDone();await click('button[data-act="negLeave"]');await sweep('협상종료');await click('button[data-act="negDone"]');
   // 3) 외국인 교체 영입
   await click('button[data-act="fatab"][data-a="for"]');await pg.waitForTimeout(150);
+  /* V327 외국인 입찰: 표의 경쟁 열 + 제시창(총액·보장 비중·확률) → 제시 등록 */
+  {await click('button[data-act="fatab"][data-a="for"]');await pg.waitForTimeout(150);ok(await pg.evaluate(()=>/입찰제/.test(document.body.innerText)&&[...document.querySelectorAll('th')].some(x=>/결정까지/.test(x.textContent))&&!!document.querySelector('button[data-act="fbOpen"]')),`${label}: 외국인 표 입찰 열`);   /* 모바일은 머리글을 CSS 라벨로 보여 줘 innerText에 없음 → th 텍스트로 확인 */
+   if(await click('button[data-act="fbOpen"]')){await pg.waitForTimeout(200);ok(!!(await pg.$('[aria-label="외국인 제시"]')),`${label}: 제시창`);await sweep('외국인 제시창');ok(await pg.evaluate(()=>/선택 확률/.test(document.body.innerText)&&/보장/.test(document.body.innerText)),`${label}: 제시창 확률·보장`);
+    await pg.evaluate(()=>{const r=document.querySelector('input[data-sel="fbg"]');if(r){r.value='100';r.dispatchEvent(new Event('change',{bubbles:true}))}});await pg.waitForTimeout(150);ok(await pg.evaluate(()=>/보장 100%/.test(document.body.innerText)),`${label}: 보장 비중 변경`);
+    await click('button[data-act="fbSubmit"]');await pg.waitForTimeout(200);ok(await pg.evaluate(()=>/제시했습니다|보유 한도|자리|무효|요구액|상한/.test(document.body.innerText)),`${label}: 제시 결과 안내`);await sweep('제시 후');}}
   if(await click('button[data-act="foreignSlot"]')){await pg.waitForTimeout(200);ok(!!(await pg.$('[aria-label="외국인 교체"]')),`${label}: 외국인 교체 시트`);await sweep('외국인교체시트');
     if(await click('button[data-act="fslotPick"]:not([disabled])')){await pg.waitForTimeout(250);ok(!!(await pg.$('.negwin')),`${label}: 교체 협상 창`);await click('button[data-act="negFill"]');await click('button[data-act="negSend"]');await sweep('외국인협상');await click('button[data-act="negExit"]')}else await click('button[data-act="fslotClose"]')}
   // 4) 시장 속보 · 4개 탭 선수 모달
