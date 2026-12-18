@@ -958,10 +958,13 @@ def load_faclass():
     f=D+'game/data/fa_class_2027.csv'
     if not os.path.exists(f): return []
     TMC={'한화':'Eagles','LG':'Twins','SSG':'Landers','두산':'Bears','키움':'Heroes','KT':'Wiz','NC':'Dinos','롯데':'Giants','삼성':'Lions','KIA':'Tigers'}
+    def _fadate(r):   # 계약 체결일(이적 FA 1년 양도 금지 기산일): '계약' 칸의 날짜, 없으면 '근거' 칸의 마지막 날짜(구단 공식 발표일), 둘 다 없으면 None
+        a=re.findall(r'\d{4}-\d{2}-\d{2}',r['계약'] or ''); b=re.findall(r'\d{4}-\d{2}-\d{2}',r.get('근거') or '')
+        return a[0] if a else (b[-1] if b else None)
     out=[]
     for r in csv.DictReader(open(f,encoding='utf-8-sig')):
         to=TMC.get((r['계약'] or '').split(' ')[0])   # 계약 칸이 '구단 …'으로 시작하면 이적 계약(예: 'SSG 8년 308억(이적)')
-        out.append(dict(team=TMC[r['팀']],name=r['선수명'],type='P' if r['포지션']=='투수' else 'B',pos=r['포지션'],signed=r['상태']=='계약',note=r['계약'],to=to if to and to!=TMC[r['팀']] else None))
+        out.append(dict(team=TMC[r['팀']],name=r['선수명'],type='P' if r['포지션']=='투수' else 'B',pos=r['포지션'],signed=r['상태']=='계약',note=r['계약'],to=to if to and to!=TMC[r['팀']] else None,date=_fadate(r)))
     return out
 FACLASS=load_faclass()
 # 2027 FA 이적의 실제 보상 결정(fa_comp_2027.csv): 원소속 구단이 지명한 보상선수·보상금 → 게임 시작 때 게임 규칙 대신 실제 결정을 적용

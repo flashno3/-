@@ -237,6 +237,17 @@
       this._doSign(t, cand, 1, ask); if (initial || (S.year === 2027 && S.phase === 'preseason')) cand.assumed = true;
     }
   };
+  /* 이적 FA 양도 금지(보도된 규약 제174조 특례, ⚠ 현행 규약 조문 원문 미확인): 직전 시즌까지 다른 구단 소속이던 FA와 계약한 구단은 계약 후 1년 동안 그 선수를 다른 구단에 양도(트레이드)할 수 없다.
+     원소속 구단에 잔류한 FA는 제한이 없다(실제 규정의 비대칭). 방출은 양도가 아니므로 막지 않으며, 방출 뒤 다른 구단과 계약하면 금지는 끝난다(p.faLock.t ≠ 소속).
+     날짜(일 번호): 오프시즌·개막 전 FA 시장은 1월 1일 + 시장 일차(FA 시장 달력), 그 밖에는 리그 달력(todayN). 끝나는 날 = 계약일 1년 뒤 같은 날(그날부터 양도 가능).
+     p.faLock = { t: 계약 구단, from: 원소속 구단, n0: 계약일, n1: 해제일, est?: 계약일 추정 } */
+  const _dayN = (y, m, d) => Math.floor(Date.UTC(y, m, d) / 864e5);
+  proto.calN = function () { const S = this.S, m = S.faMkt; if (m && (S.phase === 'offseason' || S.phase === 'preseason')) return _dayN(S.phase === 'offseason' && S.off ? S.off.year : S.year, 0, 1) + Math.min(m.day || 0, FA_END); return this.todayN(); };
+  proto._faLockSet = function (p, t, from, n0, est) { const d = new Date(n0 * 864e5); p.faLock = { t, from, n0, n1: _dayN(d.getUTCFullYear() + 1, d.getUTCMonth(), d.getUTCDate()) }; if (est) p.faLock.est = true; };
+  proto.faLockUntil = function (p) { const f = p && p.faLock; return f && f.t === p.team && this.calN() < f.n1 ? f.n1 : 0; };
+  proto.faLocked = function (p) { return !!this.faLockUntil(p); };
+  proto.faLockStr = function (p) { const n = this.faLockUntil(p); if (!n) return ''; const d = new Date(n * 864e5); return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`; };
+  proto.faLockWhy = function (p) { return this.faLocked(p) ? `${p.ko}은(는) FA 이적 계약 후 1년이 지나지 않아 양도할 수 없습니다(${this.faLockStr(p)}부터 가능).` : ''; };
   /* 공통 영입 처리: 팀 이동·계약·FA 행사(재취득 연수 리셋)·보상 */
   proto._doSign = function (t, p, years, ask, bonus) {
     const S = this.S, info = p.faInfo, lbLoss = info && info.from && info.from !== t && p.team === 'FA' && this.legendBound ? this.legendBound(p, info.from) : null, fromT = info && info.from, graded = info && info.grade, comp = graded && info.from !== t ? graded : null;
@@ -245,6 +256,7 @@
     if (t === S.userTeam && this._contractNote) this._contractNote(p, p.foreign ? '외국인' : graded ? 'FA' : '재계약');
     if (graded && p.fa) { p.fa.used += 1; p.fa.last = graded; p.fa.svc = 0; p.fa.rem = 0; }
     if (comp) { this._faCount(t, 1); this._compensate(t, p, info); }
+    if (comp && !p.foreign && fromT in S.teams) this._faLockSet(p, t, fromT, this.calN());   /* 이적 FA: 1년 양도 금지 */
     p.faInfo = undefined; this.invalidate();
     if (lbLoss && this._legendLoss) this._legendLoss(p, fromT, t, 'FA 이적', lbLoss);   // 영구결번 후보를 놓친 구단의 팬 충성도 하락
   };
@@ -353,7 +365,8 @@
     const gr = new Map(); old.forEach(x => gr.set(x.p.id, 'C')); rest.forEach((x, i) => gr.set(x.p.id, i < 6 ? 'A' : i < 16 ? 'B' : 'C'));
     this.S.faClass2027 = ps.map(x => ({ id: x.p.id, grade: gr.get(x.p.id), signed: x.c.signed }));
     for (const { c, p } of ps) {
-      if (c.signed && c.to && p.team === c.to) { (S.pendComp = S.pendComp || []).push({ to: c.to, id: p.id, grade: gr.get(p.id), prev: p.sal26 !== undefined ? p.sal26 : (p.sal || p.contract.salary), from: c.team });   /* 보상 기준 = 2026 공시 연봉 */ continue; }   /* 개막 전 실제 이적 계약(예: 구자욱 삼성→SSG): 보상은 실제 결정 전이라 게임 시작 직후 게임 규칙으로 */
+      if (c.signed && c.to && p.team === c.to) { { const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(c.date || ''); this._faLockSet(p, c.to, c.team, dm ? _dayN(+dm[1], +dm[2] - 1, +dm[3]) : _dayN(2026, 11, 31), !dm); }   /* 실제 이적 계약일부터 1년 양도 금지(날짜 미상이면 2026-12-31 가정) */
+        (S.pendComp = S.pendComp || []).push({ to: c.to, id: p.id, grade: gr.get(p.id), prev: p.sal26 !== undefined ? p.sal26 : (p.sal || p.contract.salary), from: c.team });   /* 보상 기준 = 2026 공시 연봉 */ continue; }   /* 개막 전 실제 이적 계약(예: 구자욱 삼성→SSG): 보상은 실제 결정 전이라 게임 시작 직후 게임 규칙으로 */
       if (c.signed) continue;   // 이미 재계약(FA 계약 CSV 반영)
       p.fa.svc = Math.max(p.fa.svc, this.faReq(p)); p.fa.est = false;
       S.teams[p.team].ids = S.teams[p.team].ids.filter(x => x !== p.id);

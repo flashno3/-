@@ -64,6 +64,7 @@
   proto.tradeLot = function (ps, aiTeam) { return ps.map(p => Math.max(0, this.tradeValue(p, aiTeam) - LOT_R)).sort((a, b) => b - a).reduce((a, x, i) => a + x * (LOT_W[i] !== undefined ? LOT_W[i] : 0.04), 0); };
   /* 양도 제한: 부상 대체 외국인(단기 계약)·재활선수명단에 올라 대체된 외국인은 양도할 수 없다. 외국인 양도 뒤에도 양쪽 구단이 외국인 한도(일반 3명·아시아쿼터 1명, 일반 3명 같은 포지션 불가)를 지켜야 한다. ⚠ 대체 외국인 양도 금지는 규약 문구 확인 전 가정 */
   proto._tradeForeignBlock = function (me, aiTeam, gp, tp) {
+    { const lk = this.faLocked ? [...gp, ...tp].find(p => this.faLocked(p)) : null; if (lk) return this.faLockWhy(lk); }   /* 이적 FA 1년 양도 금지(off_fa.js) */
     const bad = [...gp, ...tp].find(p => p.sub || p.rehab); if (bad) return `${bad.ko}은(는) 부상 대체 계약 중인 외국인이라 양도할 수 없습니다.`;
     const chk = (t, add, rem) => { const cur = this.foreignOf(t).filter(p => !p.sub && !rem.has(p.id)).concat(add.filter(p => p.foreign)), gen = cur.filter(p => !p.aq), aq = cur.filter(p => p.aq); if (gen.length > 3 || aq.length > 1) return `${KO0[t] || t}의 외국인 한도(일반 3명·아시아쿼터 1명)를 넘습니다.`; if (gen.length === 3 && gen.every(p => p.type === gen[0].type)) return `${KO0[t] || t}의 일반 외국인 3명이 같은 포지션이 됩니다.`; return null; };
     return chk(me, tp, new Set(gp.map(p => p.id))) || chk(aiTeam, gp, new Set(tp.map(p => p.id)));
